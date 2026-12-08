@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import numpy as np
-from numpy.typing import ArrayLike
+from numpy.typing import ArrayLike, NDArray
 
 from .affine import AffineTransform
 from .matrices import homogeneous_matrix, rotation_matrix_from_angle
@@ -66,7 +68,7 @@ class PartialAffineTransform(AffineTransform):
         return float(np.sqrt(abs(np.linalg.det(self.linear))))
 
     def components(
-        self, center: tuple[float, float] = (0.0, 0.0)
+        self, center: Sequence[float] | NDArray = (0.0, 0.0)
     ) -> tuple[float, float, tuple[float, float]]:
         """The ``(scale, angle_deg, shift)`` that :meth:`from_components` builds this
         transform from.

@@ -21,6 +21,7 @@ from numpy.typing import NDArray
 from jaxtyping import Float
 
 from ..grids import get_spatial_grid, pixel_frame_vector
+from ..utils import as_resolution
 
 if TYPE_CHECKING:
     from ..hardware.slm import SLM
@@ -565,7 +566,7 @@ class ComplexAmplitude(Tensor):
         self.geometry: FieldGeometry = FieldGeometry(
             wavelength,
             pixel_size,
-            data.shape[-2:],
+            as_resolution(data.shape[-2:]),
             number_of_components=data.shape[COMPONENT_DIM],
         )
 

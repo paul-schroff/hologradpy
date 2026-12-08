@@ -28,7 +28,7 @@ from ...optics.systems import SLMFourierLensModel
 from ...profiles.masks import disc_mask
 from ...roi import ROI
 from ...serialization import SaveableRecord, record_type
-from ...utils import as_image, gpu_to_numpy
+from ...utils import as_image, as_resolution, gpu_to_numpy
 
 # Upper bound of the spot window's width in waists.
 WINDOW_WAISTS = 3.0
@@ -114,7 +114,7 @@ def measure_spot_intensities(
         np.min(camera.pixel_size)
     )
     reach = min(WINDOW_WAISTS * waist, smallest_spacing(sites) / 2)
-    shape = tuple(int(size) for size in camera.sensor_resolution)
+    shape = as_resolution(camera.sensor_resolution)
     windows = _windows(shape, sites, reach)
     inside = np.zeros(shape, dtype=bool)
     for region, disc in windows:

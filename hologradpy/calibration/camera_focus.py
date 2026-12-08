@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
+import torch
 from matplotlib.ticker import MaxNLocator
 from numpy.typing import NDArray
 from scipy.ndimage import gaussian_filter
@@ -188,8 +189,11 @@ def _measure_spot(
     blur = half_side / (2 * _CROP_RADII)
     row, column = np.unravel_index(np.argmax(gaussian_filter(frame, blur)), frame.shape)
     side = 2 * half_side + 1
-    crop = ROI.centered((column, row), (side, side)).trimmed_to(frame.shape).crop(frame)
-    gaussian = Gaussian(crop.shape, tuple(camera.pixel_size))
+    peak = (int(column), int(row))
+    crop = ROI.centered(peak, (side, side)).trimmed_to(frame.shape).crop(frame)
+    gaussian = Gaussian(
+        crop.shape, torch.tensor(camera.pixel_size, dtype=torch.float64)
+    )
     return crop, gaussian.fit(crop, radius_guess, blur_sigma=blur).beam
 
 
@@ -298,7 +302,7 @@ def find_camera_focus(
         defocus=defocus,
         spots=spots,
         beams=beams,
-        pixel_size=tuple(float(pitch) for pitch in camera.pixel_size),
+        pixel_size=camera.pixel_size,
         fit_x=fit_focus(defocus, radii_x),
         fit_y=fit_focus(defocus, radii_y),
         delay_rises_with_level=slm.delay_rises_with_level,

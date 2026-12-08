@@ -19,6 +19,7 @@ from numpy.typing import NDArray
 from array_api_compat import array_namespace, device as array_device
 
 from .serialization import record_type
+from .utils import as_resolution
 
 ArrayLike = TypeVar("ArrayLike", torch.Tensor, NDArray)
 
@@ -39,7 +40,7 @@ class ROI:
     width: int
 
     @classmethod
-    def centered(cls, center: tuple[float, float], size: tuple[int, int]) -> ROI:
+    def centered(cls, center: tuple[float, float], size: tuple[float, float]) -> ROI:
         """An ROI of ``(height, width)`` ``size`` centered on the pixel ``center``,
         ``(column, row)``.
 
@@ -208,7 +209,7 @@ class ROI:
             int(xp.min(cols)) - pad,
             int(xp.max(cols)) + pad + 1,
         )
-        return padded.trimmed_to(image.shape[:2])
+        return padded.trimmed_to(as_resolution(image.shape[:2]))
 
     def crop(self, image: ArrayLike) -> ArrayLike:
         """Crop ``image`` (any array with two trailing spatial axes) to this ROI.

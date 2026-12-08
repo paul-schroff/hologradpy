@@ -12,6 +12,7 @@ from array_api_compat import array_namespace
 from ..analysis.fourier_filter import fourier_filter
 from ..fourier_optics import beam_shaping_focal_length, get_focal_spot_radius
 from ..grids import get_pixel_grid
+from ..utils import as_resolution
 
 ArrayLike = TypeVar("ArrayLike", torch.Tensor, NDArray)
 TiltUnits = Literal["degrees", "radians", "metres", "lines_per_mm"]
@@ -495,7 +496,9 @@ def random_diversity_phase(
     )
     phase = fourier_filter(white, band_mask)
     weights = weights.to(phase).reshape(-1)
-    grid_x, grid_y = get_pixel_grid(tuple(phase.shape), phase.device, phase.dtype)
+    grid_x, grid_y = get_pixel_grid(
+        as_resolution(phase.shape), phase.device, phase.dtype
+    )
     plane_basis = torch.stack((torch.ones_like(grid_x), grid_x, grid_y)).reshape(3, -1)
     # The weighted least-squares plane, from its 3 x 3 normal equations.
     weighted_basis = plane_basis * weights

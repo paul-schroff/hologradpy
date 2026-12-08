@@ -18,17 +18,22 @@ order of ``(x, y)``. Coordinates ``(x, y)`` are physical. :func:`pixel_frame_vec
 from __future__ import annotations
 
 import math
-from typing import TypeVar
+from collections.abc import Iterable
+from typing import TypeVar, overload
 
 import torch
+from numpy.typing import NDArray
 from torch import Tensor
 
 from .utils import resolve_device
 
-T = TypeVar("T")
+# A vector component or an angle, as a number, an array or a tensor.
+NumberOrArray = TypeVar("NumberOrArray", int, float, Tensor, NDArray)
 
 
-def pixel_frame_vector(vector: tuple[T, T]) -> tuple[T, T]:
+def pixel_frame_vector(
+    vector: Iterable[NumberOrArray],
+) -> tuple[NumberOrArray, NumberOrArray]:
     """The ``(column, row)`` components of an ``(x, y)`` vector, or the ``(x, y)``
     components of a ``(column, row)`` vector.
 
@@ -40,13 +45,13 @@ def pixel_frame_vector(vector: tuple[T, T]) -> tuple[T, T]:
         vector: The two components.
 
     Returns:
-        tuple[T, T]: The components in the other frame.
+        tuple[NumberOrArray, NumberOrArray]: The components in the other frame.
     """
     x, y = vector
     return x, -y
 
 
-def pixel_frame_angle(angle_degrees: T) -> T:
+def pixel_frame_angle(angle_degrees: NumberOrArray) -> NumberOrArray:
     """The angle in the pixel frame, from +column towards +row, of an angle in the
     physical frame, from +x towards +y, or the other way round.
 
@@ -57,7 +62,7 @@ def pixel_frame_angle(angle_degrees: T) -> T:
         angle_degrees: The angle in degrees.
 
     Returns:
-        T: The angle in degrees in the other frame.
+        NumberOrArray: The angle in degrees in the other frame.
     """
     return -angle_degrees
 
@@ -167,22 +172,39 @@ def odd_sample_count(extent: float, pitch: float) -> int:
     return max(3, count + 1 - count % 2)
 
 
+@overload
 def metres_to_pixel(
     position: tuple[float, float],
     pixel_size: tuple[float, float],
     resolution: tuple[int, int],
-) -> tuple[float, float]:
+) -> tuple[float, float]: ...
+
+
+@overload
+def metres_to_pixel(
+    position: tuple[NDArray, NDArray],
+    pixel_size: tuple[float, float],
+    resolution: tuple[int, int],
+) -> tuple[NDArray, NDArray]: ...
+
+
+def metres_to_pixel(
+    position: tuple[float, float] | tuple[NDArray, NDArray],
+    pixel_size: tuple[float, float],
+    resolution: tuple[int, int],
+) -> tuple[float | NDArray, float | NDArray]:
     """Plane ``(x, y)`` metres (relative to the center) to the pixel ``(column, row)``,
     the inverse of :func:`get_spatial_grid`.
 
     ``pixel_size`` is ``(y, x)`` metres and ``resolution`` is ``(height, width)``, so
-    x uses the width pitch and y the height pitch.
+    x uses the width pitch and y the height pitch. The row index decreases as y
+    increases. The components of ``position`` are floats or arrays, and the pixel is
+    returned as two values of the same kind.
     """
     center_column, center_row = plane_center(resolution)
-    column, row = pixel_frame_vector(
-        (position[0] / pixel_size[1], position[1] / pixel_size[0])
-    )
-    return column + center_column, row + center_row
+    column = position[0] / pixel_size[1] + center_column
+    row = -(position[1] / pixel_size[0]) + center_row
+    return column, row
 
 
 def metres_to_pixels(
@@ -204,17 +226,37 @@ def metres_to_pixels(
     )
 
 
+@overload
 def pixel_to_metres(
     pixel: tuple[float, float],
     pixel_size: tuple[float, float],
     resolution: tuple[int, int],
-) -> tuple[float, float]:
+) -> tuple[float, float]: ...
+
+
+@overload
+def pixel_to_metres(
+    pixel: tuple[NDArray, NDArray],
+    pixel_size: tuple[float, float],
+    resolution: tuple[int, int],
+) -> tuple[NDArray, NDArray]: ...
+
+
+def pixel_to_metres(
+    pixel: tuple[float, float] | tuple[NDArray, NDArray],
+    pixel_size: tuple[float, float],
+    resolution: tuple[int, int],
+) -> tuple[float | NDArray, float | NDArray]:
     """The pixel ``(column, row)`` to plane ``(x, y)`` metres from the center. The
     inverse of :func:`metres_to_pixel`.
+
+    The components of ``pixel`` are floats or arrays, and the position is returned as
+    two values of the same kind.
     """
     center_column, center_row = plane_center(resolution)
-    x, y = pixel_frame_vector((pixel[0] - center_column, pixel[1] - center_row))
-    return x * pixel_size[1], y * pixel_size[0]
+    x = (pixel[0] - center_column) * pixel_size[1]
+    y = -(pixel[1] - center_row) * pixel_size[0]
+    return x, y
 
 
 def get_frequency_grid(
@@ -253,7 +295,7 @@ def coordinates_to_indices(
     x: torch.Tensor,
     y: torch.Tensor,
     coordinates: torch.Tensor,
-) -> list[tuple[int, int]]:
+) -> list[tuple[Tensor, Tensor]]:
     """Convert coordinates to pixel indices.
 
     Args:
@@ -264,17 +306,17 @@ def coordinates_to_indices(
             ``coordinates[:, 1]``.
 
     Returns:
-        list[tuple[int, int]]: The ``(row, column)`` index of the pixel nearest each
-        coordinate, as ``image[row, column]`` takes it.
+        list[tuple[Tensor, Tensor]]: The ``(row, column)`` index of the pixel nearest
+        each coordinate, as ``image[row, column]`` takes it. Each index is a 0-d
+        tensor on the device of ``x``.
     """
-    indices: list[tuple[int, int]] = []
+    indices: list[tuple[Tensor, Tensor]] = []
     for i in range(coordinates.shape[0]):
-        indices.append(
-            torch.unravel_index(
-                torch.argmin(
-                    (x - coordinates[i, 0]).abs() + (y - coordinates[i, 1]).abs()
-                ),
-                x.shape,
-            )
+        row, column = torch.unravel_index(
+            torch.argmin(
+                (x - coordinates[i, 0]).abs() + (y - coordinates[i, 1]).abs()
+            ),
+            x.shape,
         )
+        indices.append((row, column))
     return indices

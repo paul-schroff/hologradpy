@@ -7,7 +7,7 @@ from torch import Tensor
 
 from ....fourier_transforms import ChirpZPartialAffine
 
-from ....utils import to_canvas
+from ....utils import as_resolution, to_canvas
 from .partial_affine_fourier_lens import PartialAffineFourierLens
 from ...complex_amplitude import ComplexAmplitude
 
@@ -116,9 +116,9 @@ class FourierLensCZT(PartialAffineFourierLens):
         if self.padded_resolution is not None:
             return
         needed = padded_resolution_for_rotation(self._input_resolution, angle)
-        self._padded_resolution = tuple(
-            max(current, need)
-            for current, need in zip(self._padded_resolution, needed)
+        self._padded_resolution = (
+            max(self._padded_resolution[0], needed[0]),
+            max(self._padded_resolution[1], needed[1]),
         )
 
     def _resolve_padding(self: FourierLensCZT) -> tuple[int, int]:
@@ -128,7 +128,7 @@ class FourierLensCZT(PartialAffineFourierLens):
                 float(self.focal_plane_partial_affine.angle.detach()),
             )
 
-        padded = tuple(int(length) for length in self.padded_resolution)
+        padded = as_resolution(self.padded_resolution)
         if any(
             padded[axis] < self._input_resolution[axis] for axis in (0, 1)
         ):

@@ -49,8 +49,9 @@ class GridAdapter(OpticsModule):
         if self.factor == 1:
             return
 
+        height, width = self.resolution_in
         self.set_output_geometry(
-            resolution=tuple(length * self.factor for length in self.resolution_in),
+            resolution=(height * self.factor, width * self.factor),
             pixel_size=self.pixel_size_in / self.factor,
         )
 

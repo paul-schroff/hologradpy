@@ -142,7 +142,7 @@ class SpotArrayMapper(CameraMapper):
             self.camera.preserve_exposure_gain_and_roi(full_sensor=True),
             self.slm_camera_model.bypass_partial_affine(),
         ):
-            pitch = np.asarray(self.camera.pixel_size, dtype=float)  # (y, x) metres
+            pitch = self.camera.pixel_size  # (y, x) metres
             camera_shape = tuple(self.camera.resolution)  # (height, width)
 
             if coarse_mapping is None:
@@ -173,7 +173,7 @@ class SpotArrayMapper(CameraMapper):
             # pitch. The two agree at a camera_zoom of 1.
             if roi_size is None:
                 roi_size = max(
-                    int(round(minimum_separation / pitch.min())), _MIN_ROI_SIZE_PX
+                    int(round(minimum_separation / min(pitch))), _MIN_ROI_SIZE_PX
                 )
 
             if randomize_phases:
@@ -465,13 +465,13 @@ class SpotArrayMapper(CameraMapper):
         """
         pixel_size_out, resolution_out = self.slm_camera_model.output_plane
         # The pitch is (y, x), as the camera's is.
-        simulated_pitch = np.asarray(pixel_size_out, dtype=float)
+        simulated_pitch = pixel_size_out
         column_offset, row_offset = window_offset
         center_column, center_row = plane_center(resolution_out)
         simulated_zod = (center_column - column_offset, center_row - row_offset)
         # Simulated DC is a clean point, so a few focal-spot radii suffice.
         simulated_mask_radius = max(
-            int(round(3.0 * focal_spot_radius / simulated_pitch.min())), 3
+            int(round(3.0 * focal_spot_radius / min(simulated_pitch))), 3
         )
         simulated_masked = simulated_image * (
             ~disc_mask(
@@ -479,7 +479,7 @@ class SpotArrayMapper(CameraMapper):
             )
         )
         simulated_roi_size = max(
-            int(round(minimum_separation / simulated_pitch.min())), _MIN_ROI_SIZE_PX
+            int(round(minimum_separation / min(simulated_pitch))), _MIN_ROI_SIZE_PX
         )
         simulated_spots = self._detect_and_fit(
             simulated_masked, simulated_pitch, simulated_roi_size,
@@ -531,7 +531,7 @@ class SpotArrayMapper(CameraMapper):
                 both.
         """
         pixel_size_out, _ = self.slm_camera_model.output_plane
-        pitch = np.asarray(self.camera.pixel_size, dtype=float)
+        pitch = self.camera.pixel_size
         target_pixels = np.column_stack(
             metres_to_pixel(
                 (targets[:, 0], targets[:, 1]), pixel_size_out, simulated_shape
@@ -542,7 +542,7 @@ class SpotArrayMapper(CameraMapper):
             targets,
             np.asarray(camera_spots.points, dtype=np.float64),
             tolerance=(
-                _MATCH_TOLERANCE_FRACTION * minimum_separation / float(pitch.min())
+                _MATCH_TOLERANCE_FRACTION * minimum_separation / min(pitch)
             ),
         )
         simulated_indices, simulated_targets = self._match_targets(
@@ -645,14 +645,14 @@ class SpotArrayMapper(CameraMapper):
             if working[row, column] <= threshold:
                 break
             peaks.append((float(column), float(row)))
-            blank = disc_mask(working.shape, (column, row), blank_radius)
+            blank = disc_mask(working.shape, (float(column), float(row)), blank_radius)
             working[blank] = 0.0
         return peaks
 
     def _detect_and_fit(
         self,
         image: NDArray,
-        pitch: NDArray,
+        pitch: tuple[float, float],
         roi_size: int,
         radius_guess: float,
         snr_threshold: float,
@@ -736,7 +736,7 @@ class SpotArrayMapper(CameraMapper):
         peak: tuple[float, float],
         roi_size: int,
         radius_guess: float,
-        pitch: NDArray,
+        pitch: tuple[float, float],
         amplitude_threshold: float,
     ) -> GaussianFit | None:
         """Fit a 2D Gaussian to the ROI around a detected peak.
@@ -751,9 +751,11 @@ class SpotArrayMapper(CameraMapper):
 
         # Blur only seeds the centroid guess. Scale it to the spot size (in camera
         # pixels), not the large default that would flatten a small per-spot ROI.
-        blur_sigma = max(float(radius_guess / pitch.min()), 1.0)
+        blur_sigma = max(float(radius_guess / min(pitch)), 1.0)
         try:
-            fit = Gaussian(image.shape, list(pitch), roi).fit(
+            fit = Gaussian(
+                image.shape, torch.tensor(pitch, dtype=torch.float64), roi
+            ).fit(
                 roi.crop(image), beam_radius_guess=radius_guess, blur_sigma=blur_sigma
             )
             beam = fit.beam

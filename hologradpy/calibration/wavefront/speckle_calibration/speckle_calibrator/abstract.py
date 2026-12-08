@@ -157,7 +157,7 @@ class WavefrontSpeckleCalibrator(SpeckleCalibrator, WavefrontCalibratorBase):
         complex_amplitude = ComplexAmplitude(
             torch.tensor(calibrated_field, dtype=torch.complex64),
             wavelength=torch.tensor(self.slm.wavelength),
-            pixel_size=torch.tensor(tuple(self.slm.pixel_size)),
+            pixel_size=torch.tensor(self.slm.pixel_size, dtype=torch.float64),
         )
 
         return WavefrontCalibrationData(

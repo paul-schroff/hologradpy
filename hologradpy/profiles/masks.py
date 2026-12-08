@@ -10,6 +10,7 @@ from numpy.typing import NDArray
 
 from array_api_compat import array_namespace
 
+
 ArrayLike = TypeVar("ArrayLike", torch.Tensor, NDArray)
 
 

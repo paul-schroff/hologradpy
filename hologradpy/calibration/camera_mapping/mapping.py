@@ -12,6 +12,7 @@ from ...geometry import AffineTransform, PartialAffineTransform
 from ...grids import metres_to_pixel, pixel_frame_angle, pixel_to_metres, plane_center
 from ...profiles.masks import disc_mask
 from ...serialization import SaveableRecord, record_type
+from ...utils import as_resolution
 from ...visualizer import VisualizationData
 from ...hardware import as_camera
 from ...hardware.camera import Camera, CameraData, CameraOrientation
@@ -91,9 +92,10 @@ class CameraMapping(SaveableRecord):
     transform: NDArray | Tensor
     """The ``(2, 3)`` affine fitted from camera ``(column, row)`` pixels to model
     ``(column, row)`` pixels."""
-    detected_points: list[tuple[float, float]]
-    """The ``(column, row)`` camera pixels of the measured spots."""
-    calculated_points: list[tuple[float, float]]
+    detected_points: NDArray | list[tuple[float, float]]
+    """The ``(column, row)`` camera pixels of the measured spots, as an ``(N, 2)``
+    array or a list of pairs."""
+    calculated_points: NDArray | list[tuple[float, float]]
     """The ``(column, row)`` model pixels of the same spots, in the same order."""
     spot_fit: FocalSpotFit
     """The focal spot, fitted on the camera."""
@@ -248,8 +250,8 @@ class CameraMapping(SaveableRecord):
         self._check_similarity_in_metres()
         x, y = pixel_to_metres(
             self.zeroth_order_position,
-            tuple(float(size) for size in self.camera_data.pixel_size),
-            tuple(int(size) for size in self.camera_data.sensor_resolution),
+            self.camera_data.pixel_size,
+            as_resolution(self.camera_data.sensor_resolution),
         )
         return (float(x), float(y))
 
@@ -420,9 +422,7 @@ class CameraMapping(SaveableRecord):
                 "The camera mapping records no output plane, so its model pixels "
                 "cannot be converted to metres. Map the camera again to record it."
             )
-        pixel_size = tuple(float(size) for size in self.output_pixel_size)
-        resolution = tuple(int(size) for size in self.output_resolution)
-        return pixel_size, resolution
+        return self.output_pixel_size, as_resolution(self.output_resolution)
 
     @property
     def is_mirrored(self) -> bool:
@@ -476,7 +476,7 @@ class CameraMapping(SaveableRecord):
         current = self.camera_data.orientation_flags
         if current is None:
             return None
-        camera_shape = tuple(int(size) for size in self.camera_data.sensor_resolution)
+        camera_shape = as_resolution(self.camera_data.sensor_resolution)
         matrix = np.asarray(self.transform, dtype=np.float64)
         linear, offset = matrix[:, :2], matrix[:, 2]
 
@@ -575,12 +575,12 @@ class CameraMapping(SaveableRecord):
         """
         if self.output_pixel_size is None:
             return
-        resolution = tuple(int(size) for size in resolution)
-        recorded_pixel_size = tuple(float(size) for size in self.output_pixel_size)
+        resolution = as_resolution(resolution)
+        recorded_pixel_size = self.output_pixel_size
         recorded_resolution = (
             resolution
             if self.output_resolution is None
-            else tuple(int(size) for size in self.output_resolution)
+            else as_resolution(self.output_resolution)
         )
         same_pitch = np.allclose(recorded_pixel_size, pixel_size, rtol=1e-6, atol=0.0)
         if same_pitch and recorded_resolution == resolution:

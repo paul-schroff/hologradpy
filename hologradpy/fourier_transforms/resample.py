@@ -3,7 +3,7 @@ from __future__ import annotations
 import torch
 from torch import Tensor
 
-from ..utils import to_canvas
+from ..utils import as_resolution, to_canvas
 
 
 def fft_resample(field: Tensor, resolution: tuple[int, int]) -> Tensor:
@@ -20,7 +20,7 @@ def fft_resample(field: Tensor, resolution: tuple[int, int]) -> Tensor:
         Complex as the transform leaves it, except that a real input comes back real.
     """
     source = tuple(field.shape[-2:])
-    resolution = tuple(int(length) for length in resolution)
+    resolution = as_resolution(resolution)
     if resolution == source:
         return field
 

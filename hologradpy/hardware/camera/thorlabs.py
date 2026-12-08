@@ -65,7 +65,7 @@ class ThorlabsCamera(Camera):
         self._device.set_trigger_mode("int")  # Software triggers.
         self._sensor_region = ROI(0, 0, *self._raw_shape)
         self._window = _window(self._device.set_roi())
-        self._raw_pixel_size = np.asarray(pixel_size, dtype=np.float64)
+        self._raw_pixel_size = (float(pixel_size[0]), float(pixel_size[1]))
         self._max_pixel_value = 2 ** int(self._device.get_sensor_info().bit_depth) - 1
         self._exposure_bounds: tuple[float, float] | None = (
             None
@@ -84,7 +84,7 @@ class ThorlabsCamera(Camera):
         self._device.start_acquisition(frames_per_trigger=1, auto_start=False)
 
     @property
-    def pixel_size(self) -> NDArray[np.float64]:
+    def pixel_size(self) -> tuple[float, float]:
         """Pixel pitch ``(y, x)`` of the displayed frame in metres."""
         return self._pixel_size
 
@@ -171,10 +171,11 @@ class ThorlabsCamera(Camera):
                 cut_off = _cut_off(window, region)
                 if not any(cut_off):
                     break
-                margins = tuple(
+                top, left, bottom, right = (
                     max(2 * margin, 1) if cut else margin
                     for margin, cut in zip(margins, cut_off)
                 )
+                margins = (top, left, bottom, right)
         finally:
             self._device.start_acquisition(frames_per_trigger=1, auto_start=False)
         if any(cut_off):
@@ -193,7 +194,7 @@ class ThorlabsCamera(Camera):
         """
         if orientation.swaps_axes():
             self._sensor_resolution = (raw_shape[1], raw_shape[0])
-            self._pixel_size = self._raw_pixel_size[::-1].copy()
+            self._pixel_size = (self._raw_pixel_size[1], self._raw_pixel_size[0])
         else:
             self._sensor_resolution = (raw_shape[0], raw_shape[1])
             self._pixel_size = self._raw_pixel_size

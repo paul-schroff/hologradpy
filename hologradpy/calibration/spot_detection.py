@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import Literal, TYPE_CHECKING
 
 import numpy as np
+import torch
 from numpy.typing import NDArray
 from scipy.ndimage import uniform_filter
 from scipy.spatial.distance import pdist
@@ -181,7 +182,8 @@ def detect_spot(
 
     half_window = round(DETECTION_HALF_WIDTH_RADII * spot_radius_px)
     window = (
-        ROI.centered((column, row), (2 * half_window + 1, 2 * half_window + 1))
+        ROI
+        .centered((int(column), int(row)), (2 * half_window + 1, 2 * half_window + 1))
         .trimmed_to(image.shape)
         .crop(image)
     )
@@ -375,7 +377,11 @@ def get_diffraction_spot_position(
 
         # The fit starts at the peak of the frame blurred over one spot radius, so a
         # spot beside the mask starts at its own peak.
-        gaussian = Gaussian(sensor_resolution, camera.pixel_size, roi)
+        gaussian = Gaussian(
+            sensor_resolution,
+            torch.tensor(camera.pixel_size, dtype=torch.float64),
+            roi,
+        )
         spot = gaussian.fit(
             cropped_camera_image,
             beam_radius_guess=focal_spot_radius_guess,
@@ -392,10 +398,8 @@ def get_diffraction_spot_position(
     position = (spot.shift_x, spot.shift_y)
 
     if units == "pixels":
-        position = tuple(
-            int(value)
-            for value in metres_to_pixel(position, camera.pixel_size, sensor_resolution)
-        )
+        column, row = metres_to_pixel(position, camera.pixel_size, sensor_resolution)
+        position = (int(column), int(row))
 
     if verbose:
         if units == "pixels":
@@ -453,9 +457,10 @@ def subpixel_peak(
     ):
         return None
     # Three values along the row, then three along the column.
-    values = np.array(
-        [image[row, column - 1 : column + 2], image[row - 1 : row + 2, column]]
-    )
+    values = np.array([
+        image[row, column - 1 : column + 2],
+        image[row - 1 : row + 2, column],
+    ])
     if (values <= 0).any():
         return 0.0, float(column), float(row)
     logs = np.log(values)

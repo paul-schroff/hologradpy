@@ -23,7 +23,7 @@ class VortexDetector:
     ) -> None:
         self.labels: torch.Tensor
         self.center_coordinates: torch.Tensor
-        self.center_indices: torch.Tensor
+        self.center_indices: list[tuple[torch.Tensor, torch.Tensor]]
         self.charges: torch.Tensor
         self.number_of_vortices: int
         self.zero_crossing_mask: torch.Tensor
@@ -162,7 +162,7 @@ def find_vortex_charge(
     complex_amplitude: ComplexAmplitude,
     x: torch.Tensor,
     y: torch.Tensor,
-    center_indices: torch.Tensor,
+    center_indices: list[tuple[torch.Tensor, torch.Tensor]],
     pad: int = 1,
 ) -> torch.Tensor:
     """Finds the charge of vortices given their centers.

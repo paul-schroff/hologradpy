@@ -42,7 +42,9 @@ class GaussianZernikeBeam(SaveableRecord):
     cutoff_radius: float | None = None
 
     def get_wavefront(
-        self, resolution: tuple[int, int], pixel_size: tuple[float, float]
+        self,
+        resolution: tuple[int, int],
+        pixel_size: tuple[float, float] | torch.Tensor,
     ) -> torch.Tensor:
         """Return the complex field of the beam on a grid of pixels.
 
@@ -52,7 +54,7 @@ class GaussianZernikeBeam(SaveableRecord):
 
         Args:
             resolution: The ``(height, width)`` of the grid, in pixels.
-            pixel_size: The ``(height, width)`` pitch in metres.
+            pixel_size: The ``(height, width)`` pitch in metres, as a pair or a tensor.
 
         Returns:
             torch.Tensor: The complex64 field, of shape ``resolution``.

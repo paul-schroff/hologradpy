@@ -145,7 +145,7 @@ class Zernike:
         return len(self._indices)
 
     @property
-    def indices(self) -> list[int] | None:
+    def indices(self) -> list[tuple[int, int]]:
         self.raise_init_error()
         return self._indices
 
@@ -305,11 +305,13 @@ class Zernike:
         else:
             raise ValueError("Must specify either indices or number_of_radial_orders.")
 
-        indices = [(n, m) for n, m in zip(radial_orders_n, azimuthal_frequencies_m)]
+        nm_indices = [
+            (n, m) for n, m in zip(radial_orders_n, azimuthal_frequencies_m)
+        ]
 
         return (
             self.evaluate_zernike_polynomials(radial_orders_n, azimuthal_frequencies_m),
-            indices,
+            nm_indices,
         )
 
     def get_phase(self, coefficients: torch.Tensor) -> torch.Tensor:

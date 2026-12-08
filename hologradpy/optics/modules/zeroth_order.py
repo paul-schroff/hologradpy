@@ -14,6 +14,7 @@ from .slm_fields.psf import image_plane_to_slm_chirp_z
 from ..complex_amplitude import ComplexAmplitude
 from ...fourier_optics import intensity_nyquist_pixel_size
 from ...fourier_transforms import fft_resample
+from ...utils import as_resolution
 from ...vector_fields import forward_difference
 
 if TYPE_CHECKING:
@@ -156,7 +157,7 @@ class ZerothOrderField(OpticsModule):
         wavelength = float(complex_amplitude.wavelength.reshape(-1)[0])
         pixel_size = complex_amplitude.pixel_size.reshape(-1)
         field_pitch = (float(pixel_size[0]), float(pixel_size[1]))
-        nyquist_pitch = tuple(
+        nyquist_pitch_y, nyquist_pitch_x = (
             float(
                 intensity_nyquist_pixel_size(
                     wavelength, self.focal_length, pitch, count
@@ -164,6 +165,7 @@ class ZerothOrderField(OpticsModule):
             )
             for pitch, count in zip(field_pitch, self.resolution_in)
         )
+        nyquist_pitch = (nyquist_pitch_y, nyquist_pitch_x)
         if self.kernel_pixel_size is not None and not np.allclose(
             self.kernel_pixel_size, nyquist_pitch, rtol=1e-6, atol=0.0
         ):
@@ -180,7 +182,7 @@ class ZerothOrderField(OpticsModule):
             device=complex_amplitude.device, dtype=complex_amplitude.dtype
         )
         self._chirp_z = image_plane_to_slm_chirp_z(
-            tuple(self.kernel.shape),
+            as_resolution(self.kernel.shape),
             self.kernel_pixel_size,
             tuple(self.resolution_in),
             field_pitch,

@@ -8,6 +8,7 @@ from jaxtyping import Float
 
 from ...geometry import homogeneous_matrix, rotation_matrix_from_angle
 from ...grids import pixel_frame_angle, pixel_frame_vector, plane_center
+from ...utils import as_resolution
 from .abstract import capture_init, OpticsModule
 from .learnable_partial_affine import LearnablePartialAffine
 from ..complex_amplitude import ComplexAmplitude
@@ -174,7 +175,7 @@ def warp_image(
         device of ``image``.
     """
     like = {"dtype": image.dtype, "device": image.device}
-    rotation_center = torch.tensor(plane_center(tuple(image.shape)), **like)
+    rotation_center = torch.tensor(plane_center(as_resolution(image.shape)), **like)
     shift_center = torch.tensor(plane_center(resolution_out), **like) - rotation_center
     matrix = _pixel_matrix(
         torch.tensor(pixel_size_in, **like).flip(-1),

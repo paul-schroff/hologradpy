@@ -90,7 +90,8 @@ class VirtualSLM(OpticsModule):
         :meth:`get_spatial_grid_input` describes a different grid.
         """
         factor = self.upscale_factor
-        return tuple(length // factor for length in self.resolution_in)
+        height, width = self.resolution_in
+        return height // factor, width // factor
 
     def get_slm_grid(
         self: VirtualSLM, index: int = 0
@@ -99,10 +100,10 @@ class VirtualSLM(OpticsModule):
         resolution of the SLM.
         """
         factor = self.upscale_factor
-        pixel_size = (self.pixel_size_in[index] * factor).tolist()
+        pitch_y, pitch_x = (self.pixel_size_in[index] * factor).tolist()
         return get_spatial_grid(
             resolution=self.slm_resolution,
-            pixel_size=pixel_size,
+            pixel_size=(pitch_y, pitch_x),
             device=self.pixel_size_in.device,
         )
 
@@ -197,7 +198,7 @@ class VirtualSLM(OpticsModule):
             phase_response=getattr(source, "phase_response", None), **extra
         )
 
-        virtual_slm._slm_pixel_size = tuple(float(size) for size in pixel_size)
+        virtual_slm._slm_pixel_size = pixel_size
         return virtual_slm
 
     @classmethod

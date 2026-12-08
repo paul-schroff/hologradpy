@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import ClassVar
 
 import torch
-from numpy.typing import ArrayLike
+from numpy.typing import NDArray
 
 from ...geometry import AffineTransform
 from ...grids import pixel_frame_vector
@@ -88,8 +88,8 @@ class CameraMapper:
     def _record(
         self,
         affine: AffineTransform,
-        detected_points: ArrayLike,
-        calculated_points: ArrayLike,
+        detected_points: NDArray | list[tuple[float, float]],
+        calculated_points: NDArray | list[tuple[float, float]],
         spot_fit: FocalSpotFit,
         visualization_data: VisualizationData,
         excluded_points: list[tuple[float, float]] | None = None,

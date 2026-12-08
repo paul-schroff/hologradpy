@@ -32,7 +32,7 @@ from ...optics.systems import SLMFourierLensModel
 from ...profiles.amplitude import gaussian_blur
 from ...roi import ROI
 from ...serialization import SaveableRecord, record_type
-from ...utils import ProgressBar, as_image, gpu_to_numpy
+from ...utils import ProgressBar, as_image, as_resolution, gpu_to_numpy
 
 
 @record_type("camera_feedback")
@@ -328,7 +328,7 @@ class FeedbackCorrectorBase(ABC):
         center_column, center_row = center
         height, width = (int(size) for size in self.camera.sensor_resolution)
         placed = ROI.centered(
-            (round(center_column), round(center_row)), tuple(patch.shape[-2:])
+            (round(center_column), round(center_row)), as_resolution(patch.shape[-2:])
         )
         try:
             on_sensor = placed.trimmed_to((height, width))
@@ -415,7 +415,7 @@ class FeedbackCorrectorBase(ABC):
         roi = self._signal_roi
         retriever = self.phase_retriever
         held_loss_factory = retriever.loss_factory
-        sensor_shape = tuple(int(size) for size in self.signal_region.shape[-2:])
+        sensor_shape = as_resolution(self.signal_region.shape[-2:])
         with self.slm_camera_model.restrict_output_to(roi):
             try:
                 retriever.set_target(
@@ -557,7 +557,7 @@ class FeedbackCorrectorBase(ABC):
         signal_roi = self._signal_roi
         region = signal_roi.crop(sensor_region)
         band_mask = intensity_band_mask(
-            self.slm_camera_model, self._mapping, tuple(region.shape)
+            self.slm_camera_model, self._mapping, as_resolution(region.shape)
         )
         return SignalWindow(
             roi=signal_roi,

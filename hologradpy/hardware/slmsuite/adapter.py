@@ -104,7 +104,7 @@ class SLMSuiteCameraAdapter(Camera):
         return self._camera.transform
 
     @property
-    def pixel_size(self) -> NDArray[np.float64]:
+    def pixel_size(self) -> tuple[float, float]:
         """Pixel pitch ``(y, x)`` of the displayed frame in metres.
 
         A quarter turn of the :attr:`orientation` exchanges the sensor's axes in the
@@ -116,7 +116,7 @@ class SLMSuiteCameraAdapter(Camera):
         pixel_size = pixel_size_from_pitch_um(self._camera.pitch_um)
         orientation = self.orientation
         if orientation is not None and orientation.swaps_axes():
-            return pixel_size[::-1].copy()
+            return (pixel_size[1], pixel_size[0])
         return pixel_size
 
     @property
@@ -294,7 +294,7 @@ class SLMSuiteSLMAdapter(SLM):
         self._slm.close()
 
     @property
-    def pixel_size(self) -> NDArray[np.float64]:
+    def pixel_size(self) -> tuple[float, float]:
         """Pixel pitch ``(y, x)`` in metres."""
         return pixel_size_from_pitch_um(self._slm.pitch_um)
 

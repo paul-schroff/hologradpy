@@ -243,7 +243,7 @@ class Camera(ABC):
 
     @property
     @abstractmethod
-    def pixel_size(self) -> NDArray[np.float64]:
+    def pixel_size(self) -> tuple[float, float]:
         """Pixel pitch ``(y, x)`` in metres."""
 
     @property
@@ -630,7 +630,11 @@ class Camera(ABC):
         Args:
             device: The device to build the grid on, the CPU for None.
         """
-        return _spatial_grid(self.resolution, self.pixel_size, device=device)
+        return _spatial_grid(
+            self.resolution,
+            torch.tensor(self.pixel_size, dtype=torch.float64),
+            device=device,
+        )
 
     @contextmanager
     def preserve_roi(self, full_sensor: bool = False) -> Generator[Camera, None, None]:
@@ -1628,7 +1632,7 @@ class CameraData(SaveableRecord):
         return cls(
             name=getattr(camera, "name", ""),
             sensor_resolution=camera.sensor_resolution,
-            pixel_size=tuple(float(v) for v in camera.pixel_size),
+            pixel_size=camera.pixel_size,
             adu_levels=camera.adu_levels,
             exposure=camera.get_exposure(),
             exposure_bounds=camera.exposure_bounds,

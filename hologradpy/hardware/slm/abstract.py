@@ -51,7 +51,7 @@ class SLM(ABC):
 
     @property
     @abstractmethod
-    def pixel_size(self) -> NDArray[np.float64]:
+    def pixel_size(self) -> tuple[float, float]:
         """Pixel pitch ``(y, x)`` in metres."""
 
     @property
@@ -433,10 +433,9 @@ class SLM(ABC):
     @property
     def aperture_extent(self) -> tuple[float, float]:
         """The SLM's physical size as ``(height, width)`` in metres."""
-        return tuple(
-            float(count) * float(pitch)
-            for count, pitch in zip(self.resolution, self.pixel_size)
-        )
+        height, width = self.resolution
+        pitch_y, pitch_x = self.pixel_size
+        return float(height) * float(pitch_y), float(width) * float(pitch_x)
 
     def get_spatial_grid(
         self, device: torch.device | None = None
@@ -446,7 +445,11 @@ class SLM(ABC):
         Args:
             device: The torch device for the grid, or None for the CPU.
         """
-        return _spatial_grid(self.resolution, self.pixel_size, device=device)
+        return _spatial_grid(
+            self.resolution,
+            torch.tensor(self.pixel_size, dtype=torch.float64),
+            device=device,
+        )
 
 
 @record_type("slm_data")
@@ -486,7 +489,7 @@ class SLMData(SaveableRecord):
         return cls(
             name=getattr(slm, "name", ""),
             resolution=slm.resolution,
-            pixel_size=tuple(float(v) for v in slm.pixel_size),
+            pixel_size=slm.pixel_size,
             wavelength=slm.wavelength,
             settle_time=float(slm.settle_time),
             phase_response=slm.phase_response,

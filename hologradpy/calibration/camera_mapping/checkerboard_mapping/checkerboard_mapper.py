@@ -105,7 +105,7 @@ class CheckerboardMapper(CameraMapper):
             self.camera.preserve_exposure_gain_and_roi(full_sensor=True),
             self.slm_camera_model.bypass_partial_affine(),
         ):
-            number_of_corners = tuple([i - 1 for i in number_of_squares])
+            number_of_corners = (number_of_squares[0] - 1, number_of_squares[1] - 1)
 
             if coarse_mapping is None:
                 coarse_mapping = CoarseMapper(
@@ -178,7 +178,9 @@ class CheckerboardMapper(CameraMapper):
                 center_camera, self.camera.pixel_size, camera_shape
             )
             camera_grid = get_spatial_grid(
-                self.camera.resolution, self.camera.pixel_size, device=self.device
+                self.camera.resolution,
+                torch.tensor(self.camera.pixel_size, dtype=torch.float64),
+                device=self.device,
             )
             roi_mask_camera = rectangular_mask(
                 *camera_grid,

@@ -123,7 +123,7 @@ class Gaussian:
     def __init__(
         self,
         resolution: tuple[int, int],
-        pixel_size: tuple[float, float],
+        pixel_size: tuple[float, float] | torch.Tensor,
         roi: ROI | None = None,
     ) -> None:
         """

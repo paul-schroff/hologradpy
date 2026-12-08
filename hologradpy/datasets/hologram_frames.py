@@ -17,6 +17,7 @@ from torch.utils.data import Dataset
 from ..analysis.fourier_filter import intensity_band_mask
 from ..hardware.camera import Background, background_at
 from ..roi import ROI
+from ..utils import as_resolution
 from .stores import CaptureStore
 
 if TYPE_CHECKING:
@@ -138,7 +139,7 @@ class HologramFrames(Dataset):
             None
             if camera_mapping is None
             else intensity_band_mask(
-                slm_camera_model, camera_mapping, tuple(region.shape)
+                slm_camera_model, camera_mapping, as_resolution(region.shape)
             )
         )
 

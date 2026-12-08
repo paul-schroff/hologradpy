@@ -22,7 +22,9 @@ from hologradpy.optics.complex_amplitude import ComplexAmplitude
 from hologradpy.utils import (
     ProgressBar,
     as_image,
+    as_pair,
     as_real_vector,
+    as_resolution,
     format_time_of_day,
     from_real_vector,
     load_grayscale_image,
@@ -126,6 +128,27 @@ def test_as_image_reads_a_field_as_a_plain_tensor() -> None:
     image = as_image(field)
     assert type(image) is torch.Tensor
     assert image.shape == (4, 4)
+
+
+def test_as_pair_repeats_a_number_and_unpacks_a_pair() -> None:
+    assert as_pair(2.5) == (2.5, 2.5)
+    assert as_pair(np.float32(0.5)) == (0.5, 0.5)
+    assert as_pair([1, 2]) == (1.0, 2.0)
+    assert as_pair(np.array([3.0, 4.0])) == (3.0, 4.0)
+    assert as_pair(torch.tensor([5.0, 6.0])) == (5.0, 6.0)
+    assert all(type(value) is float for value in as_pair(np.array([3.0, 4.0])))
+
+
+def test_as_resolution_reads_two_lengths_as_ints() -> None:
+    resolution = as_resolution((np.int64(3), np.int64(5)))
+    assert resolution == (3, 5)
+    assert all(type(length) is int for length in resolution)
+    assert as_resolution(torch.zeros(4, 6).shape) == (4, 6)
+
+
+def test_as_resolution_refuses_anything_but_two_lengths() -> None:
+    with pytest.raises(ValueError, match="two lengths"):
+        as_resolution((2, 3, 4))
 
 
 def _saved(folder: Path, name: str, pixels: np.ndarray) -> Path:

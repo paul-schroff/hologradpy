@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import warnings
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 
@@ -70,7 +71,7 @@ class _Lattice:
     """
 
     roi_size: tuple[int, int]
-    center: tuple[int, int]
+    center: tuple[float, float]
     separation: tuple[float, float]
     wavenumbers: tuple[float, float]
 
@@ -103,7 +104,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
             self._slm_camera_model = SLMFFT.from_slm(
                 self.slm,
                 self.focal_length,
-                tuple(self.camera.pixel_size),
+                self.camera.pixel_size,
                 self.device,
             )
         return self._slm_camera_model
@@ -169,7 +170,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
         )
         return np.linalg.inv(camera_metres_per_pixel @ pixels_per_metre)
 
-    def _orient_grid(self, grid: list[NDArray]) -> list[NDArray]:
+    def _orient_grid(self, grid: Sequence[NDArray]) -> tuple[NDArray, NDArray]:
         """Carry a camera-plane ``(x, y)`` grid in metres into focal-plane metres along
         the model axes, through :meth:`_orientation_matrix`.
 
@@ -178,10 +179,10 @@ class RasterCalibrator(WavefrontCalibratorBase):
         """
         matrix = self._orientation_matrix()
         grid_x, grid_y = grid
-        return [
+        return (
             matrix[0, 0] * grid_x + matrix[0, 1] * grid_y,
             matrix[1, 0] * grid_x + matrix[1, 1] * grid_y,
-        ]
+        )
 
     def _diagonal_direction(self) -> NDArray[np.float64]:
         """Unit 45/135/225/315 deg diagonal pointing from the zeroth order toward the
@@ -345,7 +346,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
         corner_slices: list[tuple[slice, slice]],
         lattice_phase_tilt: tuple[float, float],
         roi_size: tuple[int, int],
-        spot_center_pixels: tuple[int, int],
+        spot_center_pixels: tuple[float, float],
         exposure_time: float | None = None,
         frame_averages: int = _LATTICE_FRAME_AVERAGES,
     ) -> list[tuple[float, float]]:
@@ -401,7 +402,9 @@ class RasterCalibrator(WavefrontCalibratorBase):
             # orientation matrix takes it. The fitted center minus the spot center is
             # the spot's offset, also when the window was clamped.
             gaussian = Gaussian(
-                self.camera.sensor_resolution, self.camera.pixel_size, window
+                self.camera.sensor_resolution,
+                torch.tensor(self.camera.pixel_size, dtype=torch.float64),
+                window,
             )
             spot_center_x, spot_center_y = pixel_to_metres(
                 (center_x, center_y),
@@ -834,7 +837,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
     def _lattice_shift(
         self,
         lattice: _Lattice,
-        grid: list[NDArray],
+        grid: tuple[NDArray, NDArray],
         image: NDArray,
         phase_guess: tuple[float, float],
     ) -> tuple[NDArray, tuple[float, float]]:
@@ -860,7 +863,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
             )
         except (RuntimeError, ValueError):
             return (
-                (phase_guess[0], phase_guess[1], np.max(image) / 2),
+                np.array([phase_guess[0], phase_guess[1], np.max(image) / 2]),
                 (np.nan, np.nan),
             )
         phase_error = np.sqrt(np.diag(pcov))
@@ -1022,8 +1025,9 @@ class RasterCalibrator(WavefrontCalibratorBase):
             beam = replace(
                 self.fit_gaussian_beam(measured_intensity), intensity=1.0, offset=0.0
             )
+            slm_pitch = torch.tensor(self.slm.pixel_size, dtype=torch.float64)
             intensity = gpu_to_numpy(
-                Gaussian(self.slm.resolution, self.slm.pixel_size).get_intensity(beam)
+                Gaussian(self.slm.resolution, slm_pitch).get_intensity(beam)
             )
 
         base_phase = binary_phase_grating(self.slm.resolution)
@@ -1127,10 +1131,11 @@ class RasterCalibrator(WavefrontCalibratorBase):
 
             camera_images = np.zeros((len(slicer.slices), *camera_roi_size))
             fitted_images = np.zeros((len(slicer.slices), *camera_roi_size))
+            camera_pitch = torch.tensor(self.camera.pixel_size, dtype=torch.float64)
             # Grid centered on the main-spot crop.
             main_grid = self._orient_grid([
                 gpu_to_numpy(grid)
-                for grid in get_spatial_grid(camera_roi_size, self.camera.pixel_size)
+                for grid in get_spatial_grid(camera_roi_size, camera_pitch)
             ])
 
             # Per-superpixel lattice-drift series (filled only when compensating) and
@@ -1145,9 +1150,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
             if lattice is not None:
                 lattice_grid = self._orient_grid([
                     gpu_to_numpy(grid)
-                    for grid in get_spatial_grid(
-                        lattice.roi_size, self.camera.pixel_size
-                    )
+                    for grid in get_spatial_grid(lattice.roi_size, camera_pitch)
                 ])
                 # Captured and fitted lattice ROI images, kept for troubleshooting and
                 # plotting (mirrors camera_images / fitted_images).
@@ -1332,10 +1335,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
                         if lattice is not None
                         else None
                     ),
-                    "zeroth order": tuple(
-                        float(value)
-                        for value in self.camera_mapping.zeroth_order_position
-                    ),
+                    "zeroth order": self.camera_mapping.zeroth_order_position,
                 }
                 if full_frame_image is not None
                 else None
@@ -1454,7 +1454,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
         complex_amplitude = ComplexAmplitude(
             torch.as_tensor(field, dtype=torch.complex64),
             wavelength=torch.as_tensor(self.slm.wavelength),
-            pixel_size=torch.as_tensor(tuple(self.slm.pixel_size)),
+            pixel_size=torch.tensor(self.slm.pixel_size, dtype=torch.float64),
         )
 
         kind = "Intensity Raster" if intensity_only else "Raster Calibration"

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import importlib.util
-import numbers
 import sys
 import time
 from datetime import datetime
@@ -96,8 +95,9 @@ def resolve_padded_resolution(
             or odd.
     """
     if padded_resolution is None:
-        return tuple(2 * int(length) for length in resolution)
-    padded_resolution = tuple(int(length) for length in padded_resolution)
+        height, width = resolution
+        return 2 * int(height), 2 * int(width)
+    padded_resolution = as_resolution(padded_resolution)
     if any(padded < length for padded, length in zip(padded_resolution, resolution)):
         raise ValueError(
             f"The padded resolution {padded_resolution} has to be at least the input "
@@ -110,7 +110,7 @@ def resolve_padded_resolution(
     return padded_resolution
 
 
-def as_pair(value: float | Sequence[float]) -> tuple[float, float]:
+def as_pair(value: float | tuple[float, float]) -> tuple[float, float]:
     """``value`` as a pair of floats.
 
     Args:
@@ -119,10 +119,28 @@ def as_pair(value: float | Sequence[float]) -> tuple[float, float]:
     Returns:
         tuple[float, float]: The pair, in the order given.
     """
-    if isinstance(value, numbers.Real):
-        return float(value), float(value)
-    first, second = value
-    return float(first), float(second)
+    if isinstance(value, Iterable):
+        first, second = value
+        return float(first), float(second)
+    return float(value), float(value)
+
+
+def as_resolution(shape: Sequence[int]) -> tuple[int, int]:
+    """``shape`` as a ``(height, width)`` resolution.
+
+    Args:
+        shape: The two lengths, for example the last two axes of an image's shape.
+
+    Returns:
+        tuple[int, int]: The lengths as ints, in the order given.
+
+    Raises:
+        ValueError: ``shape`` holds fewer or more than two lengths.
+    """
+    if len(shape) != 2:
+        raise ValueError(f"A resolution holds two lengths, got {tuple(shape)}.")
+    height, width = shape
+    return int(height), int(width)
 
 
 def get_device(verbose: bool = False) -> torch.device:

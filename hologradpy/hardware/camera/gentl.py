@@ -71,7 +71,7 @@ class GenTLCamera(Camera):
                 "Install it with 'pip install harvesters'."
             ) from error
 
-        self._pixel_size = np.asarray(pixel_size, dtype=np.float64)
+        self._pixel_size = (float(pixel_size[0]), float(pixel_size[1]))
         self.frames_before_restart: int | None = frames_before_restart
         self.frames_since_start: int = 0
         # The region the caller asked for, and the window on the camera's increment
@@ -172,7 +172,7 @@ class GenTLCamera(Camera):
             count.value = int(count.max)
 
     @property
-    def pixel_size(self) -> NDArray[np.float64]:
+    def pixel_size(self) -> tuple[float, float]:
         return self._pixel_size
 
     @property

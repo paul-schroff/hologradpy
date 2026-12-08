@@ -18,7 +18,7 @@ from ...optics.modules.hardware_models import (
 from ...optics.modules.pixel_crosstalk import ConvolutionalCrosstalk
 from ...optics.modules.slm_fields import PixelwiseSLMField
 from ...optics.modules.virtual_slms import VirtualSLM
-from ...utils import gpu_to_numpy
+from ...utils import as_resolution, gpu_to_numpy
 from ...roi import ROI
 from .abstract import Camera, CameraOrientation, gain_in_db, linear_gain
 
@@ -119,12 +119,11 @@ class SimulatedCameraTorch(Camera):
                 "module. Set output pixel size in the model configuration."
             )
         # Pixel pitch (y, x) of the raw sensor in metres.
-        self._raw_pixel_size = (
-            torch.as_tensor(pixel_size_out).detach().cpu().numpy().astype(np.float64)
-        )
+        raw_pitch = torch.as_tensor(pixel_size_out).detach().cpu().reshape(2)
+        self._raw_pixel_size = (float(raw_pitch[0]), float(raw_pitch[1]))
 
         # Raw sensor resolution (rows, cols), before the orientation is applied.
-        raw_shape = tuple(int(size) for size in output_module.resolution_out)
+        raw_shape = as_resolution(output_module.resolution_out)
         self._set_orientation(orientation, raw_shape)
         self.set_roi(None)
 
@@ -311,7 +310,7 @@ class SimulatedCameraTorch(Camera):
     # Native geometry / exposure surface
 
     @property
-    def pixel_size(self) -> NDArray[np.float64]:
+    def pixel_size(self) -> tuple[float, float]:
         """Pixel pitch ``(y, x)`` of the displayed frame in metres."""
         return self._pixel_size
 
@@ -390,7 +389,7 @@ class SimulatedCameraTorch(Camera):
         """
         if orientation.swaps_axes():
             self._sensor_resolution: tuple[int, int] = (raw_shape[1], raw_shape[0])
-            self._pixel_size = self._raw_pixel_size[::-1].copy()
+            self._pixel_size = (self._raw_pixel_size[1], self._raw_pixel_size[0])
         else:
             self._sensor_resolution = (raw_shape[0], raw_shape[1])
             self._pixel_size = self._raw_pixel_size

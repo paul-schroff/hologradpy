@@ -58,11 +58,12 @@ def _centered_index_grid(
         tuple[Tensor, Tensor]: The column and the row index of every sample.
     """
     height, width = resolution
-    return torch.meshgrid(
+    column_index, row_index = torch.meshgrid(
         centered_indices(width, device, torch.float64),
         centered_indices(height, device, torch.float64),
         indexing="xy",
     )
+    return column_index, row_index
 
 
 class SemiAnalyticalFourierTransform(FourierBase):
@@ -118,7 +119,8 @@ class SemiAnalyticalFourierTransform(FourierBase):
         self.inverse = inverse
 
         # Padded to twice the resolution, so the convolution does not wrap.
-        self._padded = tuple(2 * length for length in resolution)
+        height, width = resolution
+        self._padded = (2 * height, 2 * width)
         grid_x, grid_y = _centered_index_grid(self._padded, device)
 
         curvature_x, cross, curvature_y = curvature

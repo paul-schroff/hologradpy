@@ -534,7 +534,7 @@ class CoarseMapper(CameraMapper):
                     ) from error
 
                 camera_points.append(
-                    metres_to_pixel((x, y), camera_pixel_size, camera_shape)
+                    metres_to_pixel((x, y), self.camera.pixel_size, camera_shape)
                 )
                 camera_frames.append(roi.pad(cropped, camera_shape))
                 if index == 0:
@@ -769,9 +769,13 @@ class CoarseMapper(CameraMapper):
         spot_radius_px = spot_radius_guess / (min(self.camera.pixel_size))
         half_window = max(int(round(DETECTION_HALF_WIDTH_RADII * spot_radius_px)), 1)
         roi = ROI.centered(
-            (column, row), (2 * half_window + 1, 2 * half_window + 1)
+            (int(column), int(row)), (2 * half_window + 1, 2 * half_window + 1)
         ).trimmed_to(image.shape)
-        gaussian = Gaussian(self.camera.resolution, self.camera.pixel_size, roi)
+        gaussian = Gaussian(
+            self.camera.resolution,
+            torch.tensor(self.camera.pixel_size, dtype=torch.float64),
+            roi,
+        )
         try:
             spot = gaussian.fit(
                 roi.crop(image), beam_radius_guess=spot_radius_guess
@@ -916,7 +920,8 @@ class CoarseMapper(CameraMapper):
                 # stationary and possibly brighter zeroth order cannot take the place
                 # of the spot.
                 image = image.copy()
-                disk = disc_mask(image.shape, mask_center, mask_radius)
+                column, row = mask_center
+                disk = disc_mask(image.shape, (float(column), float(row)), mask_radius)
                 image[disk] = float(np.median(image))
             peak = detect_spot(image, spot_radius, self.camera)
             if peak is None:

@@ -790,7 +790,8 @@ def _aberrated_setup(camera_angle: float = 0.0, magnification: float = 1.0):
     camera = SimulatedCameraTorch(hardware, nd_filter_optical_density=6.0)
     # The simulator samples the focal plane at its model's pitch, so the relay only
     # changes the pitch the camera reports.
-    camera._pixel_size = camera._pixel_size * magnification
+    pitch_y, pitch_x = camera._pixel_size
+    camera._pixel_size = (pitch_y * magnification, pitch_x * magnification)
     camera.set_exposure(1e-3)
     beam_region = (intensity >= intensity.max() * np.exp(-2)).numpy()
     return slm, camera, injected_phase.numpy(), beam_region

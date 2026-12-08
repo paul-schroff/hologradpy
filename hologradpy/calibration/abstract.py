@@ -34,7 +34,9 @@ class CalibratorBase(ABC):
     def spatial_grid_slm(self) -> tuple[Tensor, Tensor]:
         """The ``(x, y)`` coordinates of the SLM pixels, in metres."""
         return get_spatial_grid(
-            self.slm.resolution, self.slm.pixel_size, device=self.device
+            self.slm.resolution,
+            torch.tensor(self.slm.pixel_size, dtype=torch.float64),
+            device=self.device,
         )
 
     def fit_gaussian_beam(
@@ -46,5 +48,7 @@ class CalibratorBase(ABC):
             GaussianBeam: The fitted beam, in metres on the SLM.
         """
         beam_radius_guess = min(self.slm.aperture_extent) / 2
-        gaussian = Gaussian(self.slm.resolution, self.slm.pixel_size)
+        gaussian = Gaussian(
+            self.slm.resolution, torch.tensor(self.slm.pixel_size, dtype=torch.float64)
+        )
         return gaussian.fit(measured_intensity, beam_radius_guess, blur_sigma=10).beam

@@ -1992,7 +1992,7 @@ def test_a_phase_is_converted_at_the_set_resolution() -> None:
     virtual.initialize_for_slm_plane(
         FieldGeometry(
             resolution=slm.resolution,
-            pixel_size=torch.tensor(slm.pixel_size.tolist()),
+            pixel_size=torch.tensor(slm.pixel_size),
             wavelength=torch.tensor(slm.wavelength),
         )
     )

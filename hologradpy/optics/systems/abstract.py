@@ -20,7 +20,7 @@ from ...fourier_optics import (
     focal_field,
     intensity_nyquist_pixel_size,
 )
-from ...utils import as_image
+from ...utils import as_image, as_resolution
 from ..complex_amplitude import ComplexAmplitude, FieldGeometry, pixel_area
 from ..modules.grid_adapter import GridAdapter
 from ..modules.slm_fields import SLMField
@@ -588,7 +588,8 @@ def upscaled_padding(
     if padded_resolution is None:
         return None
     factor = virtual_slm.upscale_factor
-    return tuple(int(length) * factor for length in padded_resolution)
+    height, width = padded_resolution
+    return int(height) * factor, int(width) * factor
 
 
 class SLMFourierLensModel(OpticalSystem):
@@ -720,12 +721,8 @@ class SLMFourierLensModel(OpticalSystem):
         first forward pass.
         """
         output = self[-1]
-        pixel_size = tuple(
-            float(size)
-            for size in torch.as_tensor(output.pixel_size_out).reshape(-1, 2)[0]
-        )
-        resolution = tuple(int(size) for size in output.resolution_out)
-        return pixel_size, resolution
+        pitch = torch.as_tensor(output.pixel_size_out).reshape(-1, 2)[0]
+        return (float(pitch[0]), float(pitch[1])), as_resolution(output.resolution_out)
 
     @property
     def focal_length(self) -> float:
@@ -808,7 +805,7 @@ class SLMFourierLensModel(OpticalSystem):
         return focal_field(
             as_image(field).to(torch.complex128),
             positions,
-            tuple(float(pitch) for pitch in pixel_size),
+            (float(pixel_size[0]), float(pixel_size[1])),
             float(field.wavelength.reshape(-1)[0]),
             self.focal_length,
         )
@@ -862,7 +859,7 @@ class SLMFourierLensModel(OpticalSystem):
         resolution_in = self.fourier_lens.resolution_in
         pixel_size_out = self.fourier_lens.pixel_size_out.flatten()[:2]
 
-        return tuple(
+        margin_y, margin_x = (
             float(
                 intensity_nyquist_pixel_size(
                     wavelength,
@@ -874,3 +871,4 @@ class SLMFourierLensModel(OpticalSystem):
             )
             for axis in (0, 1)
         )
+        return margin_y, margin_x

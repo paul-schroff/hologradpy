@@ -1,18 +1,25 @@
 from __future__ import annotations
 
+from typing import TypeVar
+
 import torch
 from numpy.typing import ArrayLike, NDArray
 from torch import Tensor
 
 from .grids import pixel_frame_vector
+from .utils import as_resolution
+
+# A float in host code and a tensor in the optical model. A call passes one kind, and
+# the result is of that kind.
+FloatOrTensor = TypeVar("FloatOrTensor", float, Tensor)
 
 
 def fourier_lens_pixel_size(
-    wavelength: Tensor | float,
-    focal_length: float,
-    pixel_size_in: Tensor | float,
-    resolution_in: Tensor | int,
-) -> Tensor | float:
+    wavelength: FloatOrTensor,
+    focal_length: FloatOrTensor,
+    pixel_size_in: FloatOrTensor,
+    resolution_in: FloatOrTensor,
+) -> FloatOrTensor:
     """Natural sample spacing of the plane a Fourier lens transforms into.
 
     A lens of focal length ``f`` maps an input sampled at ``pixel_size_in`` over
@@ -32,11 +39,8 @@ def fourier_lens_pixel_size(
 
 
 def intensity_nyquist_pixel_size(
-    wavelength: Tensor | float,
-    focal_length: float,
-    pixel_size_in: Tensor | float,
-    resolution_in: Tensor | int,
-) -> Tensor | float:
+    wavelength: float, focal_length: float, pixel_size_in: float, resolution_in: int
+) -> float:
     """Coarsest focal-plane sampling at which the focal intensity is still resolved.
 
     ``resolution_in`` is the number of *illuminated* samples, not a padded transform
@@ -57,11 +61,11 @@ def intensity_nyquist_pixel_size(
 
 
 def fourier_lens_resolution(
-    wavelength: Tensor | float,
-    focal_length: float,
-    pixel_size_in: Tensor | float,
-    pixel_size_out: Tensor | float,
-) -> Tensor | float:
+    wavelength: FloatOrTensor,
+    focal_length: FloatOrTensor,
+    pixel_size_in: FloatOrTensor,
+    pixel_size_out: FloatOrTensor,
+) -> FloatOrTensor:
     """How many input samples a Fourier lens needs to achieve the taget output spacing.
 
     Args:
@@ -77,10 +81,8 @@ def fourier_lens_resolution(
 
 
 def central_lobe_width(
-    wavelength: Tensor | float,
-    focal_length: float,
-    aperture_width: Tensor | float,
-) -> Tensor | float:
+    wavelength: float, focal_length: float, aperture_width: float
+) -> float:
     """The zero-to-zero width of the central lobe of the sinc^2 that a uniformly lit
     rectangular aperture forms in the focal plane of a Fourier lens.
 
@@ -96,10 +98,10 @@ def central_lobe_width(
 
 
 def fourier_lens_power_prefactor(
-    pixel_area_in: Tensor | float,
-    wavelength: Tensor | float,
-    focal_length: float,
-) -> Tensor | float:
+    pixel_area_in: FloatOrTensor,
+    wavelength: FloatOrTensor,
+    focal_length: FloatOrTensor,
+) -> FloatOrTensor:
     """Amplitude prefactor making a Fourier lens conserve optical power.
 
     Args:
@@ -115,10 +117,8 @@ def fourier_lens_power_prefactor(
 
 
 def fourier_lens_half_extent(
-    wavelength: Tensor | float,
-    focal_length: float,
-    pixel_size_in: Tensor | float,
-) -> Tensor | float:
+    wavelength: float, focal_length: float, pixel_size_in: float
+) -> float:
     """Half the focal-plane extent a Fourier lens can address, in metres.
 
     ``wavelength * focal_length / (2 * pixel_size_in)``: the first-order deflection of a
@@ -136,8 +136,7 @@ def fourier_lens_half_extent(
         pixel_size_in: Input plane sample spacing in metres.
 
     Returns:
-        The half-extent in metres. Broadcasts, so it accepts per-axis or per-wavelength
-        tensors.
+        The half-extent in metres.
     """
     return wavelength * focal_length / (2.0 * pixel_size_in)
 
@@ -161,12 +160,12 @@ def addressable_half_extent(
 
 
 def fourier_lens_magnification(
-    wavelength: Tensor | float,
-    focal_length: float,
-    pixel_size_in: Tensor | float,
-    resolution_in: Tensor | int,
-    pixel_size_out: Tensor | float,
-) -> Tensor | float:
+    wavelength: FloatOrTensor,
+    focal_length: FloatOrTensor,
+    pixel_size_in: FloatOrTensor,
+    resolution_in: FloatOrTensor,
+    pixel_size_out: FloatOrTensor,
+) -> FloatOrTensor:
     """Zoom a Fourier-lens transform needs to land on a chosen output spacing.
 
     The ratio of the spacing from :func:`fourier_lens_pixel_size` to the spacing wanted,
@@ -192,30 +191,22 @@ def fourier_lens_magnification(
 
 
 def beam_shaping_focal_length(
-    beam_radius: Tensor | float | tuple[float, float],
+    beam_radius: float,
     focal_length: float,
-    target_beam_radius: Tensor | float | tuple[float, float],
-    wavelength: Tensor | float,
-) -> Tensor | float | tuple[float, float]:
+    target_beam_radius: float,
+    wavelength: float,
+) -> float:
     """Focal length of the lens that sets a Gaussian beam's radius in the focal plane.
 
     Args:
-        beam_radius: Radius of the incident beam in metres, or a pair of radii along
-            two axes.
+        beam_radius: Radius of the incident beam in metres.
         focal_length: Focal length of the Fourier lens in metres.
-        target_beam_radius: Wanted radius in the focal plane, in metres, or a pair
-            along the same axes.
+        target_beam_radius: Wanted radius in the focal plane, in metres.
         wavelength: Wavelength in metres.
 
     Returns:
-        The shaping lens's focal length in metres, or a pair along the same axes.
-        Broadcasts, so it accepts per-axis tensors.
+        The shaping lens's focal length in metres.
     """
-    if isinstance(beam_radius, tuple):
-        return tuple(
-            beam_shaping_focal_length(radius, focal_length, target, wavelength)
-            for radius, target in zip(beam_radius, target_beam_radius, strict=True)
-        )
     focal_spot = get_focal_spot_radius(beam_radius, wavelength, focal_length)
     return (
         beam_radius
@@ -225,32 +216,22 @@ def beam_shaping_focal_length(
 
 
 def get_focal_spot_radius(
-    beam_radius: Tensor | float | tuple[float, float],
-    wavelength: Tensor | float,
-    focal_length: float,
-) -> Tensor | float | tuple[float, float]:
+    beam_radius: float, wavelength: float, focal_length: float
+) -> float:
     """Calculates the radius of the focal spot for a Gaussian beam with a given
     `beam_radius`, focused by a lens with a given `focal_length`.
 
     The 1/e^2 intensity radius, and the smallest radius any shaping lens can reach.
 
     Args:
-        beam_radius: The radius of the Gaussian beam at the lens in metres, or a pair
-            of radii along two axes.
+        beam_radius: The radius of the Gaussian beam at the lens in metres.
         wavelength: The wavelength of the light in metres.
         focal_length: The focal length of the lens in metres.
 
     Returns:
-        The radius of the focal spot in metres, or a pair along the same axes.
-        Broadcasts, so it accepts per-axis tensors.
+        The radius of the focal spot in metres.
     """
-    if isinstance(beam_radius, tuple):
-        return tuple(
-            get_focal_spot_radius(radius, wavelength, focal_length)
-            for radius in beam_radius
-        )
     return (wavelength * focal_length) / (torch.pi * beam_radius)
-
 
 def focal_field(
     field: Tensor,
@@ -279,7 +260,12 @@ def focal_field(
         Tensor: The ``(N,)`` field at the positions, in the dtype of ``field``.
     """
     rows, columns = _fourier_phasors(
-        positions, tuple(field.shape), pixel_size, wavelength, focal_length, field
+        positions,
+        as_resolution(field.shape),
+        pixel_size,
+        wavelength,
+        focal_length,
+        field,
     )
     prefactor = fourier_lens_power_prefactor(
         pixel_size[0] * pixel_size[1], wavelength, focal_length

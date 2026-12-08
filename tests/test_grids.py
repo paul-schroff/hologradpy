@@ -14,6 +14,7 @@ pass.
 
 from __future__ import annotations
 
+import numpy as np
 import pytest
 import torch
 
@@ -145,6 +146,27 @@ def test_pixel_to_metres_agrees_with_the_grid(resolution) -> None:
     # One side is float32, the other Python float, so this needs a relative tolerance.
     assert metres[0] == pytest.approx(float(grid_x[row, column]), rel=1e-6)
     assert metres[1] == pytest.approx(float(grid_y[row, column]), rel=1e-6)
+
+
+def test_arrays_of_positions_convert_as_floats_do() -> None:
+    """Each position held in two arrays converts as its two floats do, and the result
+    is two arrays.
+    """
+    resolution = (8, 10)
+    pixels = [(2.0, 5.0), (7.5, 1.0)]
+    columns = np.asarray([column for column, _ in pixels])
+    rows = np.asarray([row for _, row in pixels])
+
+    x, y = pixel_to_metres((columns, rows), PIXEL_SIZE, resolution)
+    back_columns, back_rows = metres_to_pixel((x, y), PIXEL_SIZE, resolution)
+
+    assert type(x) is type(columns) and type(back_columns) is type(columns)
+    for index, pixel in enumerate(pixels):
+        metres = pixel_to_metres(pixel, PIXEL_SIZE, resolution)
+        assert (float(x[index]), float(y[index])) == pytest.approx(metres, rel=1e-6)
+        assert (float(back_columns[index]), float(back_rows[index])) == pytest.approx(
+            pixel
+        )
 
 
 def test_the_frame_helpers_are_their_own_inverses() -> None:

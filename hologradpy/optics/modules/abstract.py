@@ -145,7 +145,7 @@ class OpticsModule(RecordingMixin, nn.Module):
 
     def __init__(
         self,
-        pixel_size_out: tuple[float, float] | None = None,
+        pixel_size_out: tuple[float, float] | Tensor | None = None,
         resolution_out: tuple[int, int] | None = None,
     ) -> None:
         """

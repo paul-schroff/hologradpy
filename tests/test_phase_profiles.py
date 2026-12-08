@@ -488,21 +488,6 @@ def test_turning_the_lenses_by_90_degrees_swaps_their_axes():
     np.testing.assert_allclose(turned, swapped)
 
 
-def test_the_focal_spot_and_the_shaping_lens_of_a_pair_are_pairs():
-    radii, targets = (2e-3, 1e-3), (200e-6, 100e-6)
-
-    spots = get_focal_spot_radius(radii, WAVELENGTH, FOCAL_LENGTH)
-    lenses = beam_shaping_focal_length(radii, FOCAL_LENGTH, targets, WAVELENGTH)
-
-    assert spots == tuple(
-        get_focal_spot_radius(radius, WAVELENGTH, FOCAL_LENGTH) for radius in radii
-    )
-    assert lenses == tuple(
-        beam_shaping_focal_length(radius, FOCAL_LENGTH, target, WAVELENGTH)
-        for radius, target in zip(radii, targets)
-    )
-
-
 # --- hermite_gaussian_phase ---------------------------------------------------
 
 

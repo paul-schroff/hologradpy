@@ -192,7 +192,7 @@ class ZerothOrderCalibrator(CalibratorBase):
         """The ``(y, x)`` intensity Nyquist pitch of the SLM in metres, the kernel's
         pitch.
         """
-        return tuple(
+        pitch_y, pitch_x = (
             float(
                 intensity_nyquist_pixel_size(
                     self.slm.wavelength,
@@ -203,6 +203,7 @@ class ZerothOrderCalibrator(CalibratorBase):
             )
             for axis in range(2)
         )
+        return pitch_y, pitch_x
 
     def _kernel_shape(self, radius_pixels: float) -> tuple[int, int]:
         """The ``(rows, columns)`` of a kernel at the intensity Nyquist pitch that
@@ -303,9 +304,8 @@ class ZerothOrderCalibrator(CalibratorBase):
 
     def _grating_phase(self, grating: int) -> Tensor:
         """The phase of the blazed grating ``grating``, on the SLM's grid."""
-        return self.slm_camera_model.steering_phase(
-            tuple(float(t) for t in self.grating_tilts[grating])
-        )
+        tilt_x, tilt_y = self.grating_tilts[grating]
+        return self.slm_camera_model.steering_phase((float(tilt_x), float(tilt_y)))
 
     def _probe_phases(
         self, table: NDArray[np.int64], amplitude: float
