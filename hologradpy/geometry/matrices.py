@@ -10,15 +10,15 @@ from __future__ import annotations
 
 import math
 
-import numpy as np
-import torch
 from array_api_compat import array_namespace, device
 from jaxtyping import Float
 
+from ..utils import ArrayOrTensor
+
 
 def rotation_matrix_from_angle(
-    angle_deg: Float[torch.Tensor, "*batch"] | Float[np.ndarray, "*batch"],
-) -> Float[torch.Tensor, "*batch 2 2"] | Float[np.ndarray, "*batch 2 2"]:
+    angle_deg: Float[ArrayOrTensor, "*batch"],
+) -> Float[ArrayOrTensor, "*batch 2 2"]:
     """The 2x2 matrix rotating ``(x, y)`` points by an angle.
 
     The matrix is ``[[cos, -sin], [sin, cos]]``, so a positive angle turns the x axis
@@ -39,10 +39,10 @@ def rotation_matrix_from_angle(
 
 
 def homogeneous_matrix(
-    linear: Float[torch.Tensor, "*batch 2 2"] | Float[np.ndarray, "*batch 2 2"],
-    shift: Float[torch.Tensor, "*batch 2"] | Float[np.ndarray, "*batch 2"],
-    center: Float[torch.Tensor, "*batch 2"] | Float[np.ndarray, "*batch 2"],
-) -> Float[torch.Tensor, "*batch 3 3"] | Float[np.ndarray, "*batch 3 3"]:
+    linear: Float[ArrayOrTensor, "*batch 2 2"],
+    shift: Float[ArrayOrTensor, "*batch 2"],
+    center: Float[ArrayOrTensor, "*batch 2"],
+) -> Float[ArrayOrTensor, "*batch 3 3"]:
     """The 3x3 homogeneous matrix of a linear map about a centre, followed by a shift.
 
     A point ``p`` maps to ``linear @ (p - center) + center + shift``, so the centre

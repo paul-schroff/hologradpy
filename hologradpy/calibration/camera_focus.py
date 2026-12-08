@@ -169,7 +169,7 @@ class CameraFocus:
 def _measure_spot(
     slm: SLM,
     camera: Camera,
-    phase: NDArray,
+    phase: NDArray | torch.Tensor,
     half_side: int,
     radius_guess: float,
 ) -> tuple[NDArray[np.float64], GaussianBeam]:

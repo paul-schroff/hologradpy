@@ -397,12 +397,10 @@ class CheckerboardMapper(CameraMapper):
         board_x, board_y = coarse_mapping.sensor_to_image_plane([center_camera])[0]
         # The shift is in (column, row) model pixels, as
         # profiles.amplitude.checkerboard takes it.
-        shift = pixel_frame_vector(
-            (
-                int(round(board_x / pixel_size_out[1])),
-                int(round(board_y / pixel_size_out[0])),
-            )
+        column, row = pixel_frame_vector(
+            (board_x / pixel_size_out[1], board_y / pixel_size_out[0])
         )
+        shift = (int(round(column)), int(round(row)))
         return shift, square_size, (float(center_camera[0]), float(center_camera[1]))
 
     def capture_phase_shifted_image(

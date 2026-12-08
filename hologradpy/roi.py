@@ -21,7 +21,7 @@ from array_api_compat import array_namespace, device as array_device
 from .serialization import record_type
 from .utils import as_resolution
 
-ArrayLike = TypeVar("ArrayLike", torch.Tensor, NDArray)
+ImageOrMask = TypeVar("ImageOrMask", torch.Tensor, NDArray)
 
 
 @record_type("roi")
@@ -178,10 +178,10 @@ class ROI:
     @classmethod
     def detect(
         cls,
-        image: ArrayLike,
+        image: ImageOrMask,
         threshold: float = 0.5,
         pad: int = 10,
-        mask: ArrayLike | None = None,
+        mask: ImageOrMask | None = None,
     ) -> ROI:
         """The ROI bounding pixels above ``threshold * max(image)``, padded by ``pad``
         pixels per side and trimmed to the image extent.
@@ -211,7 +211,7 @@ class ROI:
         )
         return padded.trimmed_to(as_resolution(image.shape[:2]))
 
-    def crop(self, image: ArrayLike) -> ArrayLike:
+    def crop(self, image: ImageOrMask) -> ImageOrMask:
         """Crop ``image`` (any array with two trailing spatial axes) to this ROI.
 
         Raises:
@@ -227,8 +227,8 @@ class ROI:
         return image[..., self.rows, self.columns]
 
     def pad(
-        self, image: ArrayLike, original_shape: tuple[int, int]
-    ) -> ArrayLike:
+        self, image: ImageOrMask, original_shape: tuple[int, int]
+    ) -> ImageOrMask:
         """Inverse of :meth:`crop`: place ``image`` back into a zero array of
         ``original_shape`` ``(height, width)`` at this ROI.
 

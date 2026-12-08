@@ -5,7 +5,16 @@ import sys
 import time
 from datetime import datetime
 from os import PathLike
-from typing import Iterable, Sequence, TypeVar
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Iterable,
+    Protocol,
+    Sequence,
+    TypeVar,
+    overload,
+    runtime_checkable,
+)
 
 import numpy as np
 import torch
@@ -22,7 +31,54 @@ else:
     # found and then renders nothing. The text bar renders everywhere.
     from tqdm import tqdm
 
-ArrayLike = TypeVar("ArrayLike", torch.Tensor, NDArray)
+if TYPE_CHECKING:
+    from typing_extensions import Self
+
+
+@runtime_checkable
+class SupportsArrayArithmetic(Protocol):
+    """The array operations used by the functions taking a NumPy array or a tensor.
+
+    The arithmetic operators and indexing return an array of the operand's own kind.
+    """
+
+    @property
+    def shape(self) -> tuple[int, ...]: ...
+    @property
+    def ndim(self) -> int: ...
+    @property
+    def dtype(self) -> Any: ...
+    def max(self) -> Any: ...
+    def min(self) -> Any: ...
+    def __add__(self, other: Any, /) -> Self: ...
+    def __radd__(self, other: Any, /) -> Self: ...
+    def __sub__(self, other: Any, /) -> Self: ...
+    def __rsub__(self, other: Any, /) -> Self: ...
+    def __mul__(self, other: Any, /) -> Self: ...
+    def __rmul__(self, other: Any, /) -> Self: ...
+    def __truediv__(self, other: Any, /) -> Self: ...
+    def __rtruediv__(self, other: Any, /) -> Self: ...
+    def __matmul__(self, other: Any, /) -> Self: ...
+    def __pow__(self, other: Any, /) -> Self: ...
+    def __mod__(self, other: Any, /) -> Self: ...
+    def __neg__(self) -> Self: ...
+    def __abs__(self) -> Self: ...
+    def __getitem__(self, key: Any, /) -> Self: ...
+    def __gt__(self, other: Any, /) -> Any: ...
+    def __ge__(self, other: Any, /) -> Any: ...
+    def __lt__(self, other: Any, /) -> Any: ...
+    def __le__(self, other: Any, /) -> Any: ...
+
+
+# A NumPy array or a tensor. A call passes one kind, and the result is of that kind.
+ArrayOrTensor = TypeVar("ArrayOrTensor", bound=SupportsArrayArithmetic)
+
+# A float in host code and a tensor in the optical model. A call passes one kind, and
+# the result is of that kind.
+FloatOrTensor = TypeVar("FloatOrTensor", float, torch.Tensor)
+
+# A tensor, or a subclass such as ComplexAmplitude, returned as the same class.
+TensorOrSubclass = TypeVar("TensorOrSubclass", bound=torch.Tensor)
 
 
 def _bar_would_be_seen() -> bool:
@@ -36,7 +92,15 @@ def _bar_would_be_seen() -> bool:
         return False
 
 
-def to_canvas(field: ArrayLike, resolution: tuple[int, int]) -> ArrayLike:
+@overload
+def to_canvas(
+    field: TensorOrSubclass, resolution: tuple[int, int]
+) -> TensorOrSubclass: ...
+@overload
+def to_canvas(field: NDArray, resolution: tuple[int, int]) -> NDArray: ...
+def to_canvas(
+    field: torch.Tensor | NDArray, resolution: tuple[int, int]
+) -> torch.Tensor | NDArray:
     """Center ``field``'s last two axes on a canvas of ``resolution``, zero-padding or
     cropping each axis as needed.
 
@@ -171,13 +235,17 @@ def resolve_device(device: torch.device | None) -> torch.device:
     return torch.device("cpu") if device is None else torch.device(device)
 
 
-def gpu_to_numpy(array: ArrayLike) -> NDArray:
+def gpu_to_numpy(array: torch.Tensor | NDArray) -> NDArray:
     """A numpy copy of a tensor, off the device and off the graph."""
     if not is_torch_array(array):
         return np.asarray(array)
     return array.clone().cpu().detach().numpy()
 
 
+@overload
+def as_image(array: Shaped[torch.Tensor, "... H W"]) -> Shaped[torch.Tensor, "H W"]: ...
+@overload
+def as_image(array: Shaped[np.ndarray, "... H W"]) -> Shaped[np.ndarray, "H W"]: ...
 def as_image(
     array: Shaped[torch.Tensor, "... H W"] | Shaped[np.ndarray, "... H W"],
 ) -> Shaped[torch.Tensor, "H W"] | Shaped[np.ndarray, "H W"]:

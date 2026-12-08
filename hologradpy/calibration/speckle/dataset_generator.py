@@ -430,7 +430,7 @@ class DatasetGenerator:
             sensor_resolution, radius_pixels
         )
 
-        roi_mask = speckle_mask & ~excluded
+        roi_mask = np.logical_and(speckle_mask, ~excluded)
         if not roi_mask.any():
             raise ValueError(
                 "The region of interest is empty, since the speckle region lies inside "

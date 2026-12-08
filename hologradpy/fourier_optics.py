@@ -1,17 +1,11 @@
 from __future__ import annotations
 
-from typing import TypeVar
-
 import torch
 from numpy.typing import ArrayLike, NDArray
 from torch import Tensor
 
 from .grids import pixel_frame_vector
-from .utils import as_resolution
-
-# A float in host code and a tensor in the optical model. A call passes one kind, and
-# the result is of that kind.
-FloatOrTensor = TypeVar("FloatOrTensor", float, Tensor)
+from .utils import FloatOrTensor, as_resolution
 
 
 def fourier_lens_pixel_size(

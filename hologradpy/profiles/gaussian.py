@@ -13,14 +13,15 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Sequence
 
 import numpy as np
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike, NDArray
 import torch
 from scipy.ndimage import gaussian_filter
 from scipy.optimize import curve_fit
 
 from ..grids import get_spatial_grid
 from ..serialization import record_type
-from .amplitude import ArrayLike, _minor_radius, gaussian_beam_intensity
+from ..utils import ArrayOrTensor
+from .amplitude import _minor_radius, gaussian_beam_intensity
 
 if TYPE_CHECKING:
     from ..roi import ROI
@@ -51,7 +52,7 @@ class GaussianBeam:
     def __post_init__(self) -> None:
         _minor_radius(self.beam_radius_major, self.beam_radius_minor)
 
-    def evaluate(self, x: ArrayLike, y: ArrayLike) -> ArrayLike:
+    def evaluate(self, x: ArrayOrTensor, y: ArrayOrTensor) -> ArrayOrTensor:
         """Return the intensity of the beam at the points ``x`` and ``y``."""
         return gaussian_beam_intensity(
             x,

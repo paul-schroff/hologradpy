@@ -19,50 +19,47 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable
-from typing import TypeVar, overload
+from typing import overload
 
 import torch
 from numpy.typing import NDArray
 from torch import Tensor
 
-from .utils import resolve_device
-
-# A vector component or an angle, as a number, an array or a tensor.
-NumberOrArray = TypeVar("NumberOrArray", int, float, Tensor, NDArray)
+from .utils import FloatOrTensor, resolve_device
 
 
 def pixel_frame_vector(
-    vector: Iterable[NumberOrArray],
-) -> tuple[NumberOrArray, NumberOrArray]:
+    vector: Iterable[FloatOrTensor],
+) -> tuple[FloatOrTensor, FloatOrTensor]:
     """The ``(column, row)`` components of an ``(x, y)`` vector, or the ``(x, y)``
     components of a ``(column, row)`` vector.
 
     The row component is minus the y component, since y increases with decreasing row
-    index. The function is its own inverse. It takes floats, arrays or tensors, and
-    gradients pass through it.
+    index. The function is its own inverse. It takes floats or tensors, and gradients
+    pass through it.
 
     Args:
         vector: The two components.
 
     Returns:
-        tuple[NumberOrArray, NumberOrArray]: The components in the other frame.
+        tuple[FloatOrTensor, FloatOrTensor]: The components in the other frame.
     """
     x, y = vector
     return x, -y
 
 
-def pixel_frame_angle(angle_degrees: NumberOrArray) -> NumberOrArray:
+def pixel_frame_angle(angle_degrees: FloatOrTensor) -> FloatOrTensor:
     """The angle in the pixel frame, from +column towards +row, of an angle in the
     physical frame, from +x towards +y, or the other way round.
 
     The pixel frame is the mirror image of the physical one, so the angle is negated.
-    The function is its own inverse. It takes floats, arrays or tensors.
+    The function is its own inverse. It takes floats or tensors.
 
     Args:
         angle_degrees: The angle in degrees.
 
     Returns:
-        NumberOrArray: The angle in degrees in the other frame.
+        FloatOrTensor: The angle in degrees in the other frame.
     """
     return -angle_degrees
 

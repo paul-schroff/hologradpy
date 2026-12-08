@@ -2,26 +2,22 @@
 
 from __future__ import annotations
 
-from typing import TypeVar
-
 import numpy as np
-import torch
 from numpy.typing import NDArray
 
 from array_api_compat import array_namespace
 
-
-ArrayLike = TypeVar("ArrayLike", torch.Tensor, NDArray)
+from ..utils import ArrayOrTensor
 
 
 def rectangular_mask(
-    x: ArrayLike,
-    y: ArrayLike,
+    x: ArrayOrTensor,
+    y: ArrayOrTensor,
     width: float,
     height: float,
     shift_x: float = 0.0,
     shift_y: float = 0.0,
-) -> ArrayLike:
+) -> ArrayOrTensor:
     """Rectangular mask with given width, height, and center.
 
     Args:
@@ -33,20 +29,20 @@ def rectangular_mask(
         shift_y: Y shift of the rectangle center. Defaults to 0.0.
 
     Returns:
-        ArrayLike: Binary mask.
+        ArrayOrTensor: Binary mask.
     """
     xp = array_namespace(x, y)
     return (xp.abs(x - shift_x) < width / 2) & (xp.abs(y - shift_y) < height / 2)
 
 
 def elliptical_mask(
-    x: ArrayLike,
-    y: ArrayLike,
+    x: ArrayOrTensor,
+    y: ArrayOrTensor,
     radius_x: float,
     radius_y: float,
     shift_x: float = 0.0,
     shift_y: float = 0.0,
-) -> ArrayLike:
+) -> ArrayOrTensor:
     """Create an elliptical mask with given semi-axes and center.
 
     Reduces exactly to :func:`circular_mask` when the two semi-axes are equal.
@@ -60,18 +56,18 @@ def elliptical_mask(
         shift_y: Y shift of the ellipse center. Defaults to 0.0.
 
     Returns:
-        ArrayLike: Binary mask.
+        ArrayOrTensor: Binary mask.
     """
     return ((x - shift_x) / radius_x) ** 2 + ((y - shift_y) / radius_y) ** 2 < 1.0
 
 
 def circular_mask(
-    x: ArrayLike,
-    y: ArrayLike,
+    x: ArrayOrTensor,
+    y: ArrayOrTensor,
     radius: float,
     shift_x: float = 0.0,
     shift_y: float = 0.0,
-) -> ArrayLike:
+) -> ArrayOrTensor:
     """Create a circular mask with a given radius and center.
 
     Args:
@@ -82,7 +78,7 @@ def circular_mask(
         shift_y: Y shift of the circle center. Defaults to 0.0.
 
     Returns:
-        ArrayLike: Binary mask.
+        ArrayOrTensor: Binary mask.
     """
     return ((x - shift_x) ** 2 + (y - shift_y) ** 2) ** 0.5 < radius
 
