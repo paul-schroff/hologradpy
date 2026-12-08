@@ -4,6 +4,7 @@ import importlib.util
 import numbers
 import sys
 import time
+from datetime import datetime
 from os import PathLike
 from typing import Iterable, Sequence, TypeVar
 
@@ -392,6 +393,18 @@ class ProgressBar:
         if self._bar is not None:
             self._bar.close()
             self._bar = None
+
+
+def format_time_of_day(timestamp: datetime) -> str:
+    """The time of day of a timestamp to the millisecond, such as ``"14:03:27.512"``.
+
+    Args:
+        timestamp: The date and time to format.
+
+    Returns:
+        str: The hours, minutes, seconds and milliseconds of ``timestamp``.
+    """
+    return timestamp.strftime("%H:%M:%S.%f")[:-3]
 
 
 class Timer:

@@ -73,16 +73,18 @@ class SLMSuiteCameraAdapter(Camera):
     interest is applied in software on the displayed frame, so the wrapped camera reads
     out its whole sensor.
 
-    The region of interest, the excluded pixels, :attr:`frame_timeout` and
-    :attr:`overexposed` are kept on the wrapped camera, so every adapter of one device
-    shares them.
+    The region of interest, the excluded pixels, :attr:`frame_timeout`,
+    :attr:`overexposed` and :attr:`last_capture` are kept on the wrapped camera, so
+    every adapter of one device shares them.
     """
 
-    # The device holds the region of interest, the excluded pixels, the frame timeout
-    # and whether the last frame was overexposed, so every adapter of it shares them.
+    # The device holds the region of interest, the excluded pixels, the frame timeout,
+    # whether the last frame was overexposed and the last frame itself, so every adapter
+    # of it shares them.
     _roi = _delegated_property("_camera", "_hologradpy_roi")
     _excluded_pixels = _delegated_property("_camera", "_hologradpy_excluded_pixels")
     _overexposed = _delegated_property("_camera", "_hologradpy_overexposed", False)
+    _last_capture = _delegated_property("_camera", "_hologradpy_last_capture")
     #: The seconds to wait for each frame beyond its exposure, 1 s unless set.
     frame_timeout = _delegated_property("_camera", "_hologradpy_frame_timeout", 1.0)
 
@@ -262,17 +264,22 @@ class SLMSuiteSLMAdapter(SLM):
     :meth:`set_resolution` makes the SLM the top-left part of the wrapped SLM. This
     suits an SLM driven as a screen in a display mode larger than the SLM.
 
-    The loaded corrections, the loaded response and the set resolution are kept on the
-    wrapped SLM, so every adapter of one device shares them. A driver setting outside
-    the native interface is set on the wrapped SLM.
+    The loaded corrections, the loaded response, the set resolution and
+    :attr:`last_phase` are kept on the wrapped SLM, so every adapter of one device
+    shares them. A driver setting outside the native interface is set on the wrapped
+    SLM.
     """
 
-    # Loaded corrections, the loaded response and the set resolution live on the
-    # device, so every adapter of it shares them.
+    # Loaded corrections, the loaded response, the set resolution and the last phase
+    # live on the device, so every adapter of it shares them.
     _phase_correction = _delegated_property("_slm", "_hologradpy_phase_correction")
     _vendor_correction = _delegated_property("_slm", "_hologradpy_vendor_correction")
     _phase_response = _delegated_property("_slm", "_hologradpy_phase_response")
     _resolution = _delegated_property("_slm", "_hologradpy_resolution")
+    _last_phase = _delegated_property("_slm", "_hologradpy_last_phase")
+    _last_phase_timestamp = _delegated_property(
+        "_slm", "_hologradpy_last_phase_timestamp"
+    )
 
     def __init__(self, slm: SLMSuiteSLM) -> None:
         self._slm = slm

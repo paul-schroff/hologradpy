@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import TYPE_CHECKING, TypeAlias
 
 import numpy as np
@@ -69,6 +70,8 @@ class SLM(ABC):
     _phase_correction: NDArray | None = None
     _vendor_correction: NDArray | None = None
     _phase_response: phase_levels.PhaseResponse | None = None
+    _last_phase: NDArray | None = None
+    _last_phase_timestamp: datetime | None = None
 
     def set_phase(
         self,
@@ -83,7 +86,9 @@ class SLM(ABC):
 
         Both corrections are added to the phase before the response converts it. The
         vendor correction is read on the nominal scale, where ``2**bitdepth`` levels
-        make one cycle. It therefore wraps at the SLM's own full cycle.
+        make one cycle. It therefore wraps at the SLM's own full cycle. A copy of the
+        phase as given, without the corrections, is kept in :attr:`last_phase` once the
+        SLM displays it.
 
         Args:
             phase: The desired optical phase in radians.
@@ -98,6 +103,8 @@ class SLM(ABC):
                 for but has not been loaded.
         """
         phase = self._checked_phase(phase)
+        # A copy, so a caller changing its phase leaves the record as displayed.
+        requested = np.array(phase)
         if apply_phase_correction:
             phase = phase + self._required_correction("phase")
         if apply_vendor_correction is None:
@@ -106,6 +113,23 @@ class SLM(ABC):
             phase = phase + self._vendor_phase
 
         self.set_levels(self.phase_to_levels(phase))
+        self._last_phase = requested
+        self._last_phase_timestamp = datetime.now()
+
+    @property
+    def last_phase(self) -> NDArray | None:
+        """The phase in radians that :meth:`set_phase` last displayed, as it was given
+        without the corrections, or None before the first.
+
+        Levels displayed through :meth:`set_levels` leave it as it was. The phase
+        outlives a routine that raises, so the pattern that went wrong can be inspected.
+        """
+        return self._last_phase
+
+    @property
+    def last_phase_timestamp(self) -> datetime | None:
+        """When :meth:`set_phase` last displayed a phase, or None before the first."""
+        return self._last_phase_timestamp
 
     def set_levels(self, levels: NDArray | torch.Tensor) -> None:
         """Display gray levels as given, without either correction.

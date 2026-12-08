@@ -10,6 +10,7 @@ one kind of file becomes values in [0, 1].
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -22,6 +23,7 @@ from hologradpy.utils import (
     ProgressBar,
     as_image,
     as_real_vector,
+    format_time_of_day,
     from_real_vector,
     load_grayscale_image,
     progress,
@@ -207,3 +209,9 @@ def test_a_complex_tensor_goes_through_the_real_vector_and_back() -> None:
     assert vector.dtype == torch.float32 and vector.numel() == 2 * 12 + 5
     assert torch.equal(restored[0], kernel)
     assert torch.equal(restored[1], gains)
+
+
+def test_the_time_of_day_drops_the_microseconds_past_the_millisecond() -> None:
+    timestamp = datetime(2026, 12, 8, 9, 5, 3, 123987)
+
+    assert format_time_of_day(timestamp) == "09:05:03.123"

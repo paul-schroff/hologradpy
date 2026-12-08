@@ -33,6 +33,7 @@ from hologradpy.phase_levels import (
 )
 from hologradpy.roi import ROI
 from hologradpy.hardware import (
+    PhaseAndFrame,
     SLMSuiteCameraAdapter,
     SLMSuiteSLMAdapter,
     as_camera,
@@ -2033,6 +2034,22 @@ def test_every_adapter_of_one_camera_shares_its_settings() -> None:
     copied = copy.copy(as_camera(raw))
     assert copied.roi == ROI(1, 2, 3, 4)
     assert as_camera(_raw_camera()).roi == ROI(0, 0, *_RAW_SENSOR_RESOLUTION)
+
+
+def test_every_adapter_of_one_device_shares_its_last_phase_and_frame() -> None:
+    """A routine wraps the drivers in adapters of its own, so the last phase and frame
+    are kept on the drivers, where a record built from new adapters finds them.
+    """
+    raw_slm, raw_camera = _raw_slm(), _raw_camera()
+    phase = np.full(raw_slm.shape, 1.0)
+
+    as_slm(raw_slm).set_phase(phase)
+    frame = as_camera(raw_camera).get_image()
+    record = PhaseAndFrame.from_devices(raw_slm, raw_camera)
+
+    np.testing.assert_array_equal(record.phase, phase)
+    assert record.phase_timestamp == SLMSuiteSLMAdapter(raw_slm).last_phase_timestamp
+    np.testing.assert_array_equal(record.capture.frame, frame)
 
 
 def test_dropping_the_camera_closes_it_at_once() -> None:
