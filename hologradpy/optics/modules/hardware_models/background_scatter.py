@@ -25,6 +25,9 @@ class BackgroundScatter(OpticsModule):
     intensity sensor (:class:`CameraSensor`).
     """
 
+    # Registered in lazy_init.
+    background: torch.Tensor
+
     def __init__(
         self, power: float, grain_radius: float = 5e-6, seed: int | None = None
     ) -> None:

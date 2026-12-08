@@ -12,7 +12,7 @@ from jaxtyping import Complex, Float
 from .vector_fields import forward_difference
 
 if TYPE_CHECKING:
-    from .optics.modules.slm_fields import SLMField
+    from .optics.modules.slm_fields import PixelwiseSLMField
 
 
 INTENSITY_MSE_SCALE = 1e12
@@ -213,7 +213,7 @@ class PhaseSmoothness(LossFunction):
 
     name = "phase smoothness"
 
-    def __init__(self, slm_field: SLMField, scale: float = 1e-3) -> None:
+    def __init__(self, slm_field: PixelwiseSLMField, scale: float = 1e-3) -> None:
         """
         Args:
             slm_field: The field module being fitted, carrying ``phase``.
@@ -240,7 +240,7 @@ class AmplitudeSmoothness(LossFunction):
 
     name = "amplitude smoothness"
 
-    def __init__(self, slm_field: SLMField, scale: float = 1e-3) -> None:
+    def __init__(self, slm_field: PixelwiseSLMField, scale: float = 1e-3) -> None:
         """
         Args:
             slm_field: The field module being fitted, carrying ``amplitude``.

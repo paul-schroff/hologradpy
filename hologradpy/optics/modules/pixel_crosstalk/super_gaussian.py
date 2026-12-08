@@ -21,6 +21,9 @@ class SuperGaussianCrosstalk(ConvolutionalCrosstalk):
     depends on the pixel pitch.
     """
 
+    # Registered in __init__.
+    frequency: Tensor
+
     def __init__(
         self: SuperGaussianCrosstalk,
         upscale_factor: int = 3,
@@ -59,6 +62,10 @@ class PiecewiseSuperGaussianCrosstalk(ConvolutionalCrosstalk):
     Four kernels are built, one per quadrant, from the order and width belonging to the
     two half-axes that quadrant spans, and each is masked to its quadrant.
     """
+
+    # Registered in __init__.
+    frequency: Tensor
+    quadrants: Tensor
 
     def __init__(
         self: PiecewiseSuperGaussianCrosstalk,

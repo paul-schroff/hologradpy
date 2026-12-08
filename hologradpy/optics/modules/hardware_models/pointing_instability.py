@@ -20,6 +20,10 @@ class PointingInstability(OpticsModule):
     input geometry.
     """
 
+    # Registered in lazy_init.
+    grid_x: Tensor
+    grid_y: Tensor
+
     def __init__(
         self,
         tilt_std: float | tuple[float, float],

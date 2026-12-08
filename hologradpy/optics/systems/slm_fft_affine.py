@@ -28,7 +28,6 @@ class SLMFFTAffine(SLMFourierLensModel):
 
     virtual_slm: VirtualSLM
     slm_field: SLMField
-    fourier_lens: FourierLensFFT
     affine_transform: GeometricWarp
 
     @capture_init

@@ -31,7 +31,6 @@ class SLMCZT(SLMFourierLensModel):
 
     virtual_slm: VirtualSLM
     slm_field: SLMField
-    fourier_lens: FourierLensCZT
 
     @capture_init
     def __init__(

@@ -25,7 +25,9 @@ from ...loss_functions import (
     LossFunction,
     LossIntensityMSE,
 )
+from ...optics.modules.virtual_slms import VirtualSLM
 from ...optics.systems import SLMFourierLensModel, load_optical_system
+from ...optics.systems.abstract import OpticalSystem
 from ...serialization import SaveableRecord, record_type
 from ...utils import ProgressBar, Timer, as_image, gpu_to_numpy
 from ...visualizer import VisualizationData
@@ -111,7 +113,7 @@ class PhaseRetrievalData(SaveableRecord):
         self,
         iteration: int,
         directory: str | os.PathLike | None = None,
-        model: SLMFourierLensModel | None = None,
+        model: OpticalSystem | None = None,
     ) -> tuple[NDArray, NDArray]:
         """Recreate what the model predicted at ``iteration``.
 
@@ -127,7 +129,8 @@ class PhaseRetrievalData(SaveableRecord):
             The search parameter and the intensity the model predicts from it.
 
         Raises:
-            KeyError: No step was recorded at that iteration.
+            KeyError: No step was recorded at that iteration, or the model holds no
+                :class:`~hologradpy.optics.modules.virtual_slms.VirtualSLM`.
             ValueError: No model was passed and the record names no checkpoint.
             FileNotFoundError: There is nowhere to look, or nothing there to read.
         """
@@ -146,7 +149,7 @@ class PhaseRetrievalData(SaveableRecord):
 
         # The parameter goes back exactly as it was, so a step holds it and not the
         # phase.
-        virtual_slm = model.virtual_slm
+        virtual_slm = model.get(VirtualSLM)
         with virtual_slm.preserve_levels(), torch.no_grad():
             virtual_slm.levels.data = torch.as_tensor(
                 fraction, dtype=virtual_slm.levels.dtype, device=model.device

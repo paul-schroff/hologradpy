@@ -33,6 +33,9 @@ class AngularSpectrumSAFT(OpticsModule):
     smaller pitch than the input.
     """
 
+    # Registered in lazy_init.
+    residual_transfer: Tensor
+
     @capture_init
     def __init__(
         self,

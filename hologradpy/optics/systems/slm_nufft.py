@@ -21,7 +21,6 @@ class SLMNUFFT(SLMFourierLensModel):
 
     virtual_slm: VirtualSLM
     slm_field: SLMField
-    fourier_lens: FourierLensNUFFT
 
     @capture_init
     def __init__(

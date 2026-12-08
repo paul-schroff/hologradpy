@@ -50,6 +50,7 @@ class PixelwiseSpeckleCalibrator(WavefrontSpeckleCalibrator):
             batch_size: Phase patterns per step.
         """
         slm_field = self.slm_camera_model.slm_field
+        assert isinstance(slm_field, PixelwiseSLMField)
         loss = (
             MaskedIntensityMSE(fitter.frames.region.to(fitter.frames.dtype))
             + PhaseSmoothness(slm_field, self.phase_smoothness)

@@ -161,6 +161,7 @@ class PSFSpeckleCalibrator(WavefrontSpeckleCalibrator):
     def _fit_visualization_extras(self) -> dict:
         """The fitted kernel and its pitch."""
         slm_field = self.slm_camera_model.slm_field
+        assert isinstance(slm_field, PSFSLMField)
         return {
             "psf_kernel": slm_field.get_psf_kernel().detach().cpu().numpy(),
             "psf_pixel_size": slm_field.psf_pixel_size,

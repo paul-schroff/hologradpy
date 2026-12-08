@@ -117,6 +117,9 @@ class AngularSpectrumMethod(OpticsModule):
     :class:`AngularSpectrumSAFT`.
     """
 
+    # Registered in lazy_init.
+    phase_factor: Tensor
+
     def __init__(
         self: AngularSpectrumMethod,
         propagation_distance: float,

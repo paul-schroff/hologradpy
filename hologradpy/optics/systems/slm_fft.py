@@ -19,7 +19,6 @@ if TYPE_CHECKING:
 class SLMFFT(SLMFourierLensModel):
     virtual_slm: VirtualSLM
     slm_field: SLMField
-    fourier_lens: FourierLensFFT
 
     @capture_init
     def __init__(

@@ -32,8 +32,11 @@ from ...grids import get_spatial_grid
 from ...profiles.phase import linear_phase
 
 if TYPE_CHECKING:
+    from typing_extensions import Self
+
     from ...calibration.camera_mapping.mapping import CameraMapping
     from ...roi import ROI
+    from ..modules.propagators.fourier_lens_fft import FourierLensFFT
 
 
 T = TypeVar("T", bound=nn.Module)
@@ -51,6 +54,8 @@ class OpticalSystem(nn.Module):
 
     # Every subclass, by name.
     _subclasses: dict[str, type[OpticalSystem]] = {}
+    # The buffer that tracks the device, registered in __init__.
+    _device_probe: Tensor
 
     def __init_subclass__(cls, **kwargs) -> None:
         super().__init_subclass__(**kwargs)
@@ -247,7 +252,7 @@ class OpticalSystem(nn.Module):
             else:
                 self._cropped_output_roi = held_roi
 
-    def build(self) -> OpticalSystem:
+    def build(self) -> Self:
         """Build the modules that make their state lazily, with one forward pass of
         the input field without a gradient.
 
@@ -590,7 +595,8 @@ class SLMFourierLensModel(OpticalSystem):
     """A differentiable model of an SLM imaged onto a camera through a Fourier lens."""
 
     virtual_slm: VirtualSLM
-    fourier_lens: OpticsModule
+    slm_field: SLMField
+    fourier_lens: FourierLensFFT | PartialAffineFourierLens
 
     def __init__(
         self,

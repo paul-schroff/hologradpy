@@ -9,7 +9,6 @@ import torch
 from numpy.typing import NDArray
 
 from ...optics.modules.abstract import capture_init
-from ...optics.systems import SLMFourierLensModel
 from ...optics.systems.abstract import OpticalSystem
 from ...optics.modules.hardware_models import (
     CameraSensor,
@@ -18,6 +17,7 @@ from ...optics.modules.hardware_models import (
 )
 from ...optics.modules.pixel_crosstalk import ConvolutionalCrosstalk
 from ...optics.modules.slm_fields import PixelwiseSLMField
+from ...optics.modules.virtual_slms import VirtualSLM
 from ...utils import gpu_to_numpy
 from ...roi import ROI
 from .abstract import Camera, CameraOrientation, gain_in_db, linear_gain
@@ -51,7 +51,7 @@ class SimulatedCameraTorch(Camera):
     @capture_init
     def __init__(
         self,
-        slm_camera_model: SLMFourierLensModel,
+        slm_camera_model: OpticalSystem,
         name: str = "SimulatedCameraTorch",
         exposure_bounds: tuple[float, float] | None = (0.0, 1.0),
         gain_bounds: tuple[float, float] | None = None,
@@ -141,7 +141,7 @@ class SimulatedCameraTorch(Camera):
         )
         self.exposure: float = 1.0  # Default to 1 s like a real simulated camera.
 
-        self.slm_camera_model: SLMFourierLensModel = slm_camera_model
+        self.slm_camera_model: OpticalSystem = slm_camera_model
 
         # A fluctuating laser: scale the SLM-plane field power by a fresh N(1,
         # power_std) factor each frame, inserted right after the static beam.
@@ -208,7 +208,7 @@ class SimulatedCameraTorch(Camera):
     def from_checkpoint_spec(
         cls,
         spec: dict[str, object],
-        slm_camera_model: SLMFourierLensModel,
+        slm_camera_model: OpticalSystem,
     ) -> SimulatedCameraTorch:
         """Rebuild a camera from its spec and a model to drive.
 
@@ -373,8 +373,10 @@ class SimulatedCameraTorch(Camera):
         """The fringing-field kernel of the model's SLM stage, or None without a
         convolutional crosstalk model.
         """
+        if not self.slm_camera_model.has(VirtualSLM):
+            return None
         crosstalk = getattr(
-            self.slm_camera_model.virtual_slm, "pixel_crosstalk", None
+            self.slm_camera_model.get(VirtualSLM), "pixel_crosstalk", None
         )
         if not isinstance(crosstalk, ConvolutionalCrosstalk):
             return None

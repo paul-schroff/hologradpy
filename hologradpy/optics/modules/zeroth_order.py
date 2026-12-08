@@ -54,6 +54,11 @@ class ZerothOrderField(OpticsModule):
     The module takes a scalar field of one wavelength.
     """
 
+    # Registered in __init__, each None when the module holds none.
+    kernel: Parameter | None
+    added_phase: Tensor | None
+    beam_at_wraps: Tensor | None
+
     @capture_init
     def __init__(
         self: ZerothOrderField,
@@ -194,23 +199,31 @@ class ZerothOrderField(OpticsModule):
         Returns:
             Tensor: The field ``(H, W)``.
         """
-        self._ensure_kernel_transform()
-        return self._chirp_z(kernel.unsqueeze(0)).reshape(self.resolution_in)
+        _, chirp_z = self._required_kernel_and_transform()
+        return chirp_z(kernel.unsqueeze(0)).reshape(self.resolution_in)
 
     def kernel_field_adjoint(self: ZerothOrderField, field: Tensor) -> Tensor:
         """The adjoint of :meth:`kernel_field`, from an SLM-plane field ``(H, W)`` on
         the grid of the field arriving to the kernel's grid.
         """
-        self._ensure_kernel_transform()
-        return self._chirp_z.adjoint(field.unsqueeze(0)).reshape(self.kernel.shape)
+        kernel, chirp_z = self._required_kernel_and_transform()
+        return chirp_z.adjoint(field.unsqueeze(0)).reshape(kernel.shape)
 
-    def _ensure_kernel_transform(self: ZerothOrderField) -> None:
-        """Raise unless the module holds a kernel and has seen its grid."""
+    def _required_kernel_and_transform(
+        self: ZerothOrderField,
+    ) -> tuple[Parameter, ChirpZPartialAffine]:
+        """The kernel and the chirp-z transform that carries it onto the grid of the
+        field arriving.
+
+        Raises:
+            RuntimeError: The module holds no kernel, or has not seen its grid.
+        """
         self._ensure_initialized()
-        if self._chirp_z is None:
+        if self.kernel is None or self._chirp_z is None:
             raise RuntimeError(
                 "This ZerothOrderField holds no kernel, so it has no transform for one."
             )
+        return self.kernel, self._chirp_z
 
     def update_wraps(self: ZerothOrderField, model: SLMFourierLensModel) -> None:
         """Find the edges at which the hologram on display wraps, and hold the beam on
@@ -276,16 +289,15 @@ class ZerothOrderField(OpticsModule):
                 "Call update_wraps(model) once the hologram is set."
             )
         if self.kernel is not None:
-            parts.append(self._kernel_field_held())
+            parts.append(self._kernel_field_held(self.kernel))
         if not parts:
             return None
         return parts[0] if len(parts) == 1 else parts[0] + parts[1]
 
-    def _kernel_field_held(self: ZerothOrderField) -> Tensor:
-        """The field of :attr:`kernel`, held while the kernel takes no gradient and has
-        not changed.
+    def _kernel_field_held(self: ZerothOrderField, kernel: Parameter) -> Tensor:
+        """The field of ``kernel``, the module's :attr:`kernel`, held while the kernel
+        takes no gradient and has not changed.
         """
-        kernel = self.kernel
         if kernel.requires_grad:
             return self.kernel_field(kernel)
         unchanged = (
