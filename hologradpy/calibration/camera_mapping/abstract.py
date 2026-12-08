@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime
 from typing import ClassVar
@@ -44,7 +44,7 @@ class CameraMapper:
     @contextmanager
     def _model_window_centered_on(
         self, point: tuple[float, float]
-    ) -> Iterator[tuple[float, float]]:
+    ) -> Generator[tuple[float, float], None, None]:
         """Centre the model's output window on a focal-plane point for the duration of
         a ``with`` block.
 

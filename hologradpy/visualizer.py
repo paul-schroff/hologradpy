@@ -1048,7 +1048,7 @@ def image_grid(
 def _fit_right_margin(figure: Figure, margin: float) -> None:
     """Match the figure width to the content."""
     figure.canvas.draw()
-    bounds = figure.get_tightbbox(figure.canvas.get_renderer())
+    bounds = figure.get_tightbbox()
     width, height = figure.get_size_inches()
     wanted = float(bounds.x1) + margin
     if abs(wanted - width) > 0.01:

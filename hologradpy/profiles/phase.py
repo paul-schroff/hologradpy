@@ -552,8 +552,11 @@ def vortex_field(
         charges: Charges of the vortices.
 
     Returns:
-        torch.Tensor: The resulting electric field with vortices.
+        torch.Tensor: The resulting electric field with vortices, one everywhere when
+        there are none.
     """
+    if vortex_coordinates.shape[0] == 0:
+        return torch.ones_like(x + 1j * y)
     for i in range(vortex_coordinates.shape[0]):
         charge = charges[i]
         center = vortex_coordinates[i, :]

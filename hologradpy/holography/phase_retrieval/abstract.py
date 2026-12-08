@@ -363,7 +363,7 @@ class PhaseRetrieverBase:
         pass
 
 
-FIRST_ORDER_OPTIMIZERS: dict[str, type[torch.optim.Optimizer]] = {
+FIRST_ORDER_OPTIMIZERS: dict[str, Callable[..., torch.optim.Optimizer]] = {
     "adam": torch.optim.Adam,
     "adamw": torch.optim.AdamW,
     "rmsprop": torch.optim.RMSprop,
@@ -379,7 +379,7 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
     Holds an intensity target, the signal region, and an optimizer.
     """
 
-    optimizer: torchmin.Minimizer
+    optimizer: torch.optim.Optimizer
 
     PARAMETER_NAME: str
     METHOD: str = "cg"
@@ -632,6 +632,7 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
             if chosen in FIRST_ORDER_OPTIMIZERS:
                 self.step_first_order(number_of_iterations)
             else:
+                assert isinstance(self.optimizer, torchmin.Minimizer)
                 self.optimizer.step(self.closure)
         if not torch.isfinite(self.parameter).all():
             # torchmin's line search computes in the parameter's precision. In float32

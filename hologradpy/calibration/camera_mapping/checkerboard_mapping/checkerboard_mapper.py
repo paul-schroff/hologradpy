@@ -480,7 +480,15 @@ class CheckerboardMapper(CameraMapper):
         Returns:
             tuple[NDArray, float]: Detected corner coordinates and the
                 detection score.
+
+        Raises:
+            ValueError: ``number_of_attempts`` is less than one.
         """
+        if number_of_attempts < 1:
+            raise ValueError(
+                f"number_of_attempts is {number_of_attempts}, but the detection needs "
+                "at least one attempt."
+            )
         for i in range(number_of_attempts):
             kernel_width = i
             blurred_image = gaussian_filter(image, kernel_width)

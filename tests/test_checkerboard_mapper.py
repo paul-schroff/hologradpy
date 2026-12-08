@@ -2,11 +2,11 @@
 
 Covers coarse-driven placement (build-internally and explicit-coarse), the
 quarter-Nyquist square-size cap, zeroth-order clearance, and a camera-rotation
-characterization. The checkerboard corner correspondence assumes a near-axis-
-aligned board, so the mapper is robust up to a +/-45 deg camera rotation and
-aliases beyond it (the board's 90 deg orientation ambiguity flips past the 45 deg
-bisector). The sweep encodes that breaking point. All setups are clean (no
-aberrations/noise), which is the mapper's working regime.
+characterization. The checkerboard corner correspondence assumes a near-axis- aligned
+board, so the mapper is robust up to a +/-45 deg camera rotation and aliases beyond it
+(the board's 90 deg orientation ambiguity flips past the 45 deg bisector). The sweep
+encodes that breaking point. All setups are clean (no aberrations/noise), which is the
+mapper's working regime.
 """
 
 from __future__ import annotations
@@ -362,3 +362,10 @@ def test_map_camera_breaks_under_strong_aberration():
     # 24-corner assertion catches the degraded result.
     assert np.asarray(mapping.detected_points, dtype=float).shape == (24, 2)
     assert mapping.fit.reprojection_rms < 2.0
+
+
+def test_checkerboard_detection_needs_at_least_one_attempt():
+    with pytest.raises(ValueError, match="number_of_attempts"):
+        CheckerboardMapper.detect_checkerboard(
+            np.zeros((16, 16)), number_of_corners=(2, 2), number_of_attempts=0
+        )

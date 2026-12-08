@@ -205,9 +205,7 @@ class SuperpixelSlicer:
         )
         return superpixel_slice
 
-    def remove_invalid_slices(
-        self,
-    ) -> list[tuple[slice, slice]]:
+    def remove_invalid_slices(self) -> None:
         """Removes slices that are out of bounds of the SLM shape."""
         valid_slices = []
         for slice_ in self.slices:

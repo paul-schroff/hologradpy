@@ -147,8 +147,8 @@ class FourierLensFFT(OpticsModule):
         focal_length: Tensor,
         pixel_size_in: Tensor,
         pixel_size_out: Tensor,
-    ) -> Tensor[torch.int64]:
-        # Rounded down to even.
+    ) -> Tensor:
+        # Rounded down to even, as int64.
         padded_resolution = (
             fourier_lens_resolution(
                 wavelength, focal_length, pixel_size_in, pixel_size_out
