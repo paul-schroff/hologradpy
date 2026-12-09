@@ -4,7 +4,7 @@ from ...grids import metres_to_pixels
 from ..modules.propagators import FourierLensFFT
 from ..modules.slm_fields import SLMField
 from ..modules.geometric_transforms import GeometricWarp
-from ..modules.virtual_slms.abstract import VirtualSLM
+from ..modules.virtual_slms.abstract import VirtualSLMBase
 from ..complex_amplitude import FieldGeometry
 
 from .abstract import (
@@ -26,7 +26,7 @@ class SLMFFTAffine(SLMFourierLensModel):
     :meth:`~.SLMFourierLensModel.calibrate_from_mapping` sets it from a camera mapping.
     """
 
-    virtual_slm: VirtualSLM
+    virtual_slm: VirtualSLMBase
     slm_field: SLMField
     affine_transform: GeometricWarp
 
@@ -34,7 +34,7 @@ class SLMFFTAffine(SLMFourierLensModel):
     def __init__(
         self,
         input_geometry: FieldGeometry,
-        virtual_slm: VirtualSLM,
+        virtual_slm: VirtualSLMBase,
         camera_resolution: tuple[int, int],
         camera_pixel_size: tuple[float, float],
         focal_length: float,

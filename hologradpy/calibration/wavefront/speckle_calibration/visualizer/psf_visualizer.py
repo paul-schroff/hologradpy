@@ -48,6 +48,7 @@ class PSFCalibratorVisualizer(SpeckleCalibratorVisualizer):
         self.data = data
 
     def default_layout(self) -> PlotLayout:
+        assert isinstance(self.data, PSFSpeckleVisualizationData)
         kernel = self.data.psf_kernel
         if kernel is None:
             return super().default_layout()
@@ -62,6 +63,7 @@ class PSFCalibratorVisualizer(SpeckleCalibratorVisualizer):
         )
 
     def panels(self) -> dict[str, Panel]:
+        assert isinstance(self.data, PSFSpeckleVisualizationData)
         kernel = self.data.psf_kernel
         if kernel is None:
             # No cells were added for it either, so the figure is just the shared one.
@@ -82,6 +84,7 @@ class PSFCalibratorVisualizer(SpeckleCalibratorVisualizer):
         """One kernel cell, on axes in micrometres of the image plane when the payload
         carries the kernel's pitch. The first row is drawn at the top, at the largest y.
         """
+        assert isinstance(self.data, PSFSpeckleVisualizationData)
         pixel_size = self.data.psf_pixel_size
         if pixel_size is None:
             return self._image_panel(values, title, cmap=cmap)

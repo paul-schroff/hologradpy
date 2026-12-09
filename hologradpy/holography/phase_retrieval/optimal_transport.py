@@ -11,6 +11,7 @@ from .recorder import RetrievalRun
 from ...geometry import AffineTransform, homogeneous_matrix, rotation_matrix_from_angle
 from ...grids import pixel_frame_angle
 from ...optics.modules.geometric_transforms import warp_affine
+from ...optics.modules.virtual_slms import VirtualSLM
 from ...optics.systems import SLMFourierLensModel
 from ...roi import ROI
 from ...utils import ProgressBar
@@ -147,7 +148,7 @@ class OptimalTransportPhaseRetriever(PhaseRetrieverBase):
         ) as bar:
             phase = self._transport_phase(number_of_iterations, bar.update)
 
-        virtual_slm = self.slm_camera_model.virtual_slm
+        virtual_slm = self.slm_camera_model.get(VirtualSLM)
         virtual_slm.set_phase(phase.to(torch.float32))
         self.timer.stop()
         return virtual_slm.get_phase().detach()

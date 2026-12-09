@@ -40,7 +40,7 @@ from mpl_toolkits.axes_grid1 import Divider, Size
 from numpy.typing import ArrayLike
 from PIL import Image
 
-from .serialization import record_type
+from .serialization import Record, record_type
 
 
 # One colormap per kind of quantity, package wide.
@@ -90,7 +90,7 @@ Panel = Callable[[Axes], ScalarMappable | None]
 
 @record_type("visualization_data")
 @dataclass
-class VisualizationData:
+class VisualizationData(Record):
     """Base for a result's visualization payload."""
 
 
@@ -807,10 +807,13 @@ class PlotBuilder:
             ),
         )
 
+    def panels(self) -> dict[str, Panel]:
+        """One panel per cell, running the cell's draw ops in order."""
+        return {cell: self._fold(ops) for cell, ops in self._ops.items()}
+
     def build(self, *, suptitle: str | None = None) -> Figure:
         """Compose the figure from the cells' accumulated draw ops."""
-        panels = {cell: self._fold(ops) for cell, ops in self._ops.items()}
-        return BaseVisualizer.compose(self.layout, panels, suptitle=suptitle)
+        return BaseVisualizer.compose(self.layout, self.panels(), suptitle=suptitle)
 
     @staticmethod
     def _fold(ops: list[Panel]) -> Panel:

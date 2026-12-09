@@ -57,7 +57,7 @@ class SimulatedSLMTorch(SLM):
         self._bitdepth = int(bitdepth)
         self._response: PhaseResponse = LinearResponse(bitdepth=self._bitdepth)
 
-        self.display: NDArray = np.zeros(
+        self.display = np.zeros(
             self._resolution, dtype=level_dtype(self._bitdepth)
         )
 
@@ -122,7 +122,7 @@ class SimulatedSLMTorch(SLM):
             self._check_phase_response(response)
 
         self.virtual_slm.phase_response = PhaseResponseModule(response)
-        if self.virtual_slm.initialized:
+        if self.virtual_slm.initialized and self.display is not None:
             self.virtual_slm.set_levels(self.display, response.bitdepth)
 
     def set_levels(self, levels: NDArray | torch.Tensor) -> None:

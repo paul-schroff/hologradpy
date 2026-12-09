@@ -21,7 +21,7 @@ from numpy.typing import NDArray
 from ...geometry import dihedral_affine_matrix, dihedral_array_transform
 from ...grids import get_spatial_grid as _spatial_grid
 from ...roi import ROI
-from ...serialization import SaveableRecord, record_type
+from ...serialization import Record, SaveableRecord, record_type
 from .stuck_pixels import STUCK_PIXEL_RESPONSE_TOLERANCE, stuck_pixel_mask
 
 
@@ -1409,7 +1409,7 @@ class Camera(ABC):
 
 @record_type("camera_orientation")
 @dataclass(frozen=True)
-class CameraOrientation:
+class CameraOrientation(Record):
     """How a sensor is mounted, as the rotate and flip flags a device takes.
 
     The flags carry the raw frame to the displayed frame, with the rotation before the
@@ -1547,7 +1547,7 @@ def reorient_pixels(
 
 @record_type("captured_frame")
 @dataclass(frozen=True, eq=False)
-class CapturedFrame:
+class CapturedFrame(Record):
     """A frame from :meth:`Camera.get_image`, with the settings it was captured at.
 
     Attributes:

@@ -5,6 +5,7 @@ import torch
 from numpy.typing import ArrayLike
 
 from ...fourier_optics import focal_field, focal_field_adjoint
+from ...optics.modules.virtual_slms import VirtualSLM
 from ...optics.systems import SLMFourierLensModel
 from ...utils import ProgressBar
 from .abstract import PhaseRetrieverBase
@@ -172,7 +173,7 @@ class WeightedGerchbergSaxtonPhaseRetriever(PhaseRetrieverBase):
             ``field_phase``.
             """
             phase = torch.remainder(field_phase - beam.angle(), 2 * torch.pi)
-            model.virtual_slm.set_phase(phase.to(torch.float32))
+            model.get(VirtualSLM).set_phase(phase.to(torch.float32))
 
         weights = torch.as_tensor(
             self.target_intensities, dtype=amplitude.dtype, device=self.device

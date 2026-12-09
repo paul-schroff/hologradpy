@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from abc import abstractmethod
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import replace
@@ -18,31 +19,34 @@ from ..pixel_crosstalk import PixelCrosstalk
 from ...complex_amplitude import ComplexAmplitude, FieldGeometry
 
 if TYPE_CHECKING:
+    from typing_extensions import Self
+
     from ....hardware.slm import SLM, SLMData
 
 
-class VirtualSLM(OpticsModule):
-    """Differentiable phase-only SLM module.
+class VirtualSLMBase(OpticsModule):
+    """Differentiable phase-only SLM module, with the phase parametrized by a subclass.
 
-    Sign convention: ``phase`` holds the *desired* optical phase. The field picks up
-    ``exp(1j * phase)``, wrapped to the modulation range. The value the hardware
-    actually displays is the negative of it to match slmsuite's convention.
+    Sign convention: the phase from :meth:`get_phase` is the *desired* optical phase.
+    The field picks up ``exp(1j * phase)``, wrapped to the modulation range. The value
+    the hardware actually displays is the negative of it to match slmsuite's
+    convention.
 
-    The phase may be a single pattern ``(H, W)`` or a batch ``(N, H, W)``. A batch
-    produces a field of rank ``(N, n_wavelengths, H, W)`` from a single forward pass, so
-    a whole set of patterns propagates at once.
+    :meth:`forward` passes the phase from :meth:`get_phase` through
+    :meth:`apply_phase_transforms`, and :meth:`align_phase` gives it the rank of the
+    field. :class:`VirtualSLM` learns one phase per SLM pixel, and
+    :class:`~hologradpy.optics.modules.virtual_slms.zernike_slm.ZernikeSLM` learns
+    Zernike coefficients.
 
     With a :class:`~hologradpy.optics.modules.pixel_crosstalk.PixelCrosstalk` mounted,
     the field arriving must be on the sub-pixel grid, ``P`` times finer than the SLM in
     each direction. This can be achieved with a
-    :class:`~hologradpy.optics.modules.grid_adapter.GridAdapter` before this module. The
-    learnable ``levels`` stay at :attr:`slm_resolution`, one per real SLM pixel.
+    :class:`~hologradpy.optics.modules.grid_adapter.GridAdapter` before this module.
     """
 
     def __init__(
-        self: VirtualSLM,
+        self,
         full_scale_cycles: float = 1.0,
-        init_phase: torch.Tensor | None = None,
         phase_response: PhaseResponse | None = None,
         pixel_crosstalk: PixelCrosstalk | None = None,
         quantize: bool = False,
@@ -51,7 +55,6 @@ class VirtualSLM(OpticsModule):
         Args:
             full_scale_cycles: The phase the SLM reaches at full scale, in cycles.
                 Ignored when ``phase_response`` is given.
-            init_phase: Desired phase to start from, at the SLM resolution.
             phase_response: The gray level to phase curve of the device.
             pixel_crosstalk: Fringing fields between neighbouring pixels. The field
                 arriving must be finer than the SLM by its ``upscale_factor``.
@@ -60,7 +63,6 @@ class VirtualSLM(OpticsModule):
         """
         super().__init__()
 
-        self.init_phase: torch.Tensor | None = init_phase
         self.quantize: bool = quantize
 
         self.phase_response = PhaseResponseModule(
@@ -94,7 +96,7 @@ class VirtualSLM(OpticsModule):
         return height // factor, width // factor
 
     def get_slm_grid(
-        self: VirtualSLM, index: int = 0
+        self, index: int = 0
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """The ``(x, y)`` coordinate grid of the SLM plane, in metres, using the native
         resolution of the SLM.
@@ -108,7 +110,7 @@ class VirtualSLM(OpticsModule):
         )
 
     def initialize_for_slm_plane(
-        self: VirtualSLM, geometry: FieldGeometry
+        self, geometry: FieldGeometry
     ) -> None:
         """Build the lazy state from the geometry of the SLM plane itself.
 
@@ -125,7 +127,7 @@ class VirtualSLM(OpticsModule):
             )
         self.initialize_from_geometry(geometry)
 
-    def _check_upscaled_input(self: VirtualSLM) -> None:
+    def _check_upscaled_input(self) -> None:
         """Refuse a field that is not the sub-pixel grid the crosstalk model needs."""
         factor = self.upscale_factor
         if factor == 1:
@@ -168,6 +170,96 @@ class VirtualSLM(OpticsModule):
                 device=complex_amplitude.device, dtype=complex_amplitude.dtype_r
             )
 
+    @classmethod
+    def _from_source(cls, source: SLM | SLMData, **extra) -> Self:
+        """Build from anything describing an SLM: a device, or a saved record."""
+        pixel_size = source.pixel_size
+        if pixel_size[0] != pixel_size[1]:
+            raise ValueError("Non-square pixel pitch is not supported.")
+        virtual_slm = cls(
+            phase_response=getattr(source, "phase_response", None), **extra
+        )
+
+        virtual_slm._slm_pixel_size = pixel_size
+        return virtual_slm
+
+    @abstractmethod
+    def get_phase(self) -> torch.Tensor:
+        """The desired optical phase imprinted on the field."""
+
+    def apply_phase_transforms(self, phase: torch.Tensor) -> torch.Tensor:
+        """Everything between the desired phase and the phase the beam meets.
+
+        Rounds to whole gray levels when ``quantize`` is set, then applies the crosstalk
+        model, so the returned phase is ``upscale_factor`` times finer than the one
+        passed in.
+        """
+        if self.quantize:
+            levels = self.phase_response.to_levels(phase)
+            phase = self.phase_response.to_phase(
+                self.phase_response.quantize(levels)
+            )
+        if self.pixel_crosstalk is None:
+            return phase
+        return self.pixel_crosstalk(phase)
+
+    @abstractmethod
+    def align_phase(self, phase: torch.Tensor, field_ndim: int) -> torch.Tensor:
+        """Give the phase the rank the field expects, so it broadcasts."""
+
+    def forward(
+        self, complex_amplitude: ComplexAmplitude
+    ) -> ComplexAmplitude:
+        phase = self.apply_phase_transforms(self.get_phase())
+        transformed_phase = self.align_phase(phase, complex_amplitude.ndim)
+
+        complex_amplitude = complex_amplitude * torch.exp(1j * transformed_phase)
+
+        return complex_amplitude.with_geometry(
+            wavelength=complex_amplitude.wavelength,
+            pixel_size=self.pixel_size_out,
+        )
+
+
+class VirtualSLM(VirtualSLMBase):
+    """A virtual SLM that learns one phase per SLM pixel, held as the fraction of full
+    scale, ``levels``.
+
+    The phase may be a single pattern ``(H, W)`` or a batch ``(N, H, W)``. A batch
+    produces a field of rank ``(N, n_wavelengths, H, W)`` from a single forward pass, so
+    a whole set of patterns propagates at once.
+
+    The learnable ``levels`` stay at :attr:`slm_resolution`, one per real SLM pixel,
+    also with a pixel crosstalk model mounted.
+    """
+
+    def __init__(
+        self,
+        full_scale_cycles: float = 1.0,
+        init_phase: torch.Tensor | None = None,
+        phase_response: PhaseResponse | None = None,
+        pixel_crosstalk: PixelCrosstalk | None = None,
+        quantize: bool = False,
+    ) -> None:
+        """
+        Args:
+            full_scale_cycles: The phase the SLM reaches at full scale, in cycles.
+                Ignored when ``phase_response`` is given.
+            init_phase: Desired phase to start from, at the SLM resolution.
+            phase_response: The gray level to phase curve of the device.
+            pixel_crosstalk: Fringing fields between neighbouring pixels. The field
+                arriving must be finer than the SLM by its ``upscale_factor``.
+            quantize: Round the phase to whole gray levels before the crosstalk, as the
+                hardware does. The gradient passes straight through.
+        """
+        super().__init__(
+            full_scale_cycles=full_scale_cycles,
+            phase_response=phase_response,
+            pixel_crosstalk=pixel_crosstalk,
+            quantize=quantize,
+        )
+        self.init_phase: torch.Tensor | None = init_phase
+
     def lazy_init(self, complex_amplitude: ComplexAmplitude) -> None:
         self.prepare_crosstalk(complex_amplitude)
 
@@ -187,27 +279,12 @@ class VirtualSLM(OpticsModule):
         )
 
     @classmethod
-    def _from_source(
-        cls: type[VirtualSLM], source: SLM | SLMData, **extra
-    ) -> VirtualSLM:
-        """Build from anything describing an SLM: a device, or a saved record."""
-        pixel_size = source.pixel_size
-        if pixel_size[0] != pixel_size[1]:
-            raise ValueError("Non-square pixel pitch is not supported.")
-        virtual_slm = cls(
-            phase_response=getattr(source, "phase_response", None), **extra
-        )
-
-        virtual_slm._slm_pixel_size = pixel_size
-        return virtual_slm
-
-    @classmethod
     def from_slm(
-        cls: type[VirtualSLM],
+        cls,
         slm: SLM,
         init_phase: torch.Tensor | None = None,
         pixel_crosstalk: PixelCrosstalk | None = None,
-    ) -> VirtualSLM:
+    ) -> Self:
         """Build the virtual SLM of a device, with its pixel pitch and phase response.
 
         Args:
@@ -226,10 +303,10 @@ class VirtualSLM(OpticsModule):
 
     @classmethod
     def from_slm_data(
-        cls: type[VirtualSLM],
+        cls,
         slm_data: SLMData,
         init_phase: torch.Tensor | None = None,
-    ) -> VirtualSLM:
+    ) -> Self:
         return cls._from_source(slm_data, init_phase=init_phase)
 
     def set_phase(self, phase: torch.Tensor | NDArray) -> None:
@@ -316,22 +393,6 @@ class VirtualSLM(OpticsModule):
             phase = phase.detach().cpu().numpy()
         return self.phase_response.response.display_levels(np.asarray(phase))
 
-    def apply_phase_transforms(self: VirtualSLM, phase: torch.Tensor) -> torch.Tensor:
-        """Everything between the desired phase and the phase the beam meets.
-
-        Rounds to whole gray levels when ``quantize`` is set, then applies the crosstalk
-        model, so the returned phase is ``upscale_factor`` times finer than the one
-        passed in.
-        """
-        if self.quantize:
-            levels = self.phase_response.to_levels(phase)
-            phase = self.phase_response.to_phase(
-                self.phase_response.quantize(levels)
-            )
-        if self.pixel_crosstalk is None:
-            return phase
-        return self.pixel_crosstalk(phase)
-
     def align_phase(self, phase: torch.Tensor, field_ndim: int) -> torch.Tensor:
         """Give the phase the rank the field expects, so it broadcasts.
 
@@ -343,16 +404,3 @@ class VirtualSLM(OpticsModule):
         if phase.ndim >= 3:
             return phase[..., None, None, :, :]
         return phase
-
-    def forward(
-        self: VirtualSLM, complex_amplitude: ComplexAmplitude
-    ) -> ComplexAmplitude:
-        phase = self.apply_phase_transforms(self.get_phase())
-        transformed_phase = self.align_phase(phase, complex_amplitude.ndim)
-
-        complex_amplitude = complex_amplitude * torch.exp(1j * transformed_phase)
-
-        return complex_amplitude.with_geometry(
-            wavelength=complex_amplitude.wavelength,
-            pixel_size=self.pixel_size_out,
-        )

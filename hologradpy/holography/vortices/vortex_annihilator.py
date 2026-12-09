@@ -8,6 +8,7 @@ from .vortex_detection import VortexDetector
 from .visualizer import VortexAnnihilationData
 
 from ..phase_retrieval.abstract import GradientPhaseRetriever
+from ...optics.modules.virtual_slms import VirtualSLM
 from ...utils import as_image
 
 
@@ -125,7 +126,7 @@ class VortexAnnihilator:
                 )
                 # The model applies the beam's own phase, so the SLM shows the rest.
                 beam_phase = as_image(model.slm_field.get_wavefront().detach()).angle()
-                model.virtual_slm.set_phase(
+                model.get(VirtualSLM).set_phase(
                     torch.remainder(slm_plane_phase - beam_phase, 2 * torch.pi)
                 )
 

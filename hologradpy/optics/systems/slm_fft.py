@@ -8,7 +8,7 @@ from ..complex_amplitude import ComplexAmplitude, FieldGeometry
 
 from ..modules.propagators import FourierLensFFT
 from ..modules.slm_fields import PixelwiseSLMField, SLMField
-from ..modules.virtual_slms.abstract import VirtualSLM
+from ..modules.virtual_slms.abstract import VirtualSLM, VirtualSLMBase
 
 from .abstract import SLMFourierLensModel, slm_stages, upscaled_padding
 from ..modules.abstract import capture_init
@@ -17,14 +17,14 @@ if TYPE_CHECKING:
     from ...hardware import SLM
 
 class SLMFFT(SLMFourierLensModel):
-    virtual_slm: VirtualSLM
+    virtual_slm: VirtualSLMBase
     slm_field: SLMField
 
     @capture_init
     def __init__(
         self,
         input_geometry: FieldGeometry,
-        virtual_slm: VirtualSLM,
+        virtual_slm: VirtualSLMBase,
         slm_field: SLMField,
         focal_length: float,
         padded_resolution: tuple[int, int] = (2048, 2048),

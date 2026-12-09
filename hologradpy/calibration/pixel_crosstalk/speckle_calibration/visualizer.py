@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -14,10 +14,9 @@ from ....visualizer import (
     INTENSITY_CMAP,
     Panel,
     PlotLayout,
-    VisualizationData,
     foreground_color,
 )
-from ...speckle.visualizer import SpeckleVisualizerBase
+from ...speckle.visualizer import SpeckleVisualizationDataBase, SpeckleVisualizerBase
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
@@ -26,12 +25,10 @@ if TYPE_CHECKING:
 
 @record_type("pixel_crosstalk_visualization")
 @dataclass
-class CrosstalkVisualizationData(VisualizationData):
+class CrosstalkVisualizationData(SpeckleVisualizationDataBase):
     """Everything :class:`CrosstalkSpeckleCalibrator` records for visualization.
 
-    ``camera_image``, ``roi_mask``, ``slm_pattern``, ``measured_roi``,
-    ``predicted_roi``, ``loss_history`` and ``loss_component_history`` are the shared
-    speckle panels, drawn by :class:`SpeckleVisualizerBase`.
+    The fields of :class:`SpeckleVisualizationDataBase` feed the shared speckle panels.
 
     ``kernel`` is what this fit recovered, on the sub-pixel grid, and
     ``upscale_factor`` says how many of its samples span one SLM pixel, which is what
@@ -39,18 +36,9 @@ class CrosstalkVisualizationData(VisualizationData):
     was built with, recorded only when the calibration ran against simulated hardware.
     """
 
-    camera_image: NDArray
-    roi_mask: NDArray
     upscale_factor: int = 1
-    # Defaulted so a payload can be built straight after the capture, with nothing
-    # fitted yet. render() says which of them is missing rather than drawing empty axes.
-    slm_pattern: NDArray | None = None
-    measured_roi: NDArray | None = None
-    predicted_roi: NDArray | None = None
     kernel: NDArray | None = None
     injected_kernel: NDArray | None = None
-    loss_history: list[float] = field(default_factory=list)
-    loss_component_history: dict[str, list[float]] = field(default_factory=dict)
 
     def visualizer(self) -> CrosstalkVisualizer:
         """The visualizer that renders this payload."""
@@ -114,6 +102,7 @@ class CrosstalkVisualizer(SpeckleVisualizerBase):
 
     def _positions(self, kernel: NDArray) -> NDArray:
         """Where each kernel sample sits, in SLM pixels from the center."""
+        assert isinstance(self.data, CrosstalkVisualizationData)
         size = kernel.shape[0]
         factor = max(int(self.data.upscale_factor), 1)
         return (np.arange(size) - (size - 1) / 2) / factor
@@ -131,6 +120,7 @@ class CrosstalkVisualizer(SpeckleVisualizerBase):
 
     def _central_weight(self, kernel: NDArray) -> float:
         """The fraction of the kernel inside the SLM pixel it belongs to."""
+        assert isinstance(self.data, CrosstalkVisualizationData)
         factor = max(int(self.data.upscale_factor), 1)
         start = (kernel.shape[0] - factor) // 2
         center = kernel[start : start + factor, start : start + factor]
@@ -144,6 +134,7 @@ class CrosstalkVisualizer(SpeckleVisualizerBase):
         kernel behind it when the bench had one. The two cuts differ only for a model
         that lets them, so a symmetric fit draws them on top of each other.
         """
+        assert isinstance(self.data, CrosstalkVisualizationData)
         kernel = np.asarray(self._require("kernel"), dtype=float)
         positions = self._positions(kernel)
         middle = kernel.shape[0] // 2
@@ -207,6 +198,7 @@ class CrosstalkVisualizer(SpeckleVisualizerBase):
 
     def _comparison(self) -> tuple[NDArray, NDArray]:
         """The recovered and injected kernels, on a shared grid."""
+        assert isinstance(self.data, CrosstalkVisualizationData)
         if self.data.injected_kernel is None:
             raise RuntimeError(
                 "This calibration carries no injected kernel to compare against, so it "

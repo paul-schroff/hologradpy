@@ -12,7 +12,11 @@ import pytest
 import torch
 
 from hologradpy.hardware import SLM
+from hologradpy.holography.phase_retrieval import ZernikePhaseRetriever
+from hologradpy.optics.complex_amplitude import ComplexAmplitude, FieldGeometry
+from hologradpy.optics.modules import PixelwiseSLMField
 from hologradpy.optics.modules.virtual_slms.zernike_slm import ZernikeSLM
+from hologradpy.optics.systems import SLMFFT
 
 from .registry import ZERNIKE_RADIAL_ORDERS, make_field
 
@@ -119,17 +123,40 @@ def test_bad_coefficient_shape_raises() -> None:
         module(_field((2, 16, 16), 2))
 
 
-def test_set_phase_not_supported() -> None:
-    module = ZernikeSLM(
-        full_scale_cycles=1.0, number_of_radial_orders=ZERNIKE_RADIAL_ORDERS
-    )
-    with pytest.raises(NotImplementedError):
-        module.set_phase(torch.zeros(16, 16))
-
-
 def test_from_slm_constructs() -> None:
     slm = _FakeSLM()
     module = ZernikeSLM.from_slm(slm, number_of_radial_orders=ZERNIKE_RADIAL_ORDERS)
     output = module(_field((16, 16), 1))
     assert output.shape == (1, 1, 16, 16)
     assert module.full_scale_cycles == slm.full_scale_cycles
+
+
+def test_the_zernike_retriever_varies_the_coefficients() -> None:
+    """The retriever finds the coefficients of a ZernikeSLM stage by name."""
+    resolution = (32, 32)
+    geometry = FieldGeometry(
+        resolution=resolution,
+        pixel_size=torch.tensor([[10e-6, 10e-6]], dtype=torch.float64),
+        wavelength=torch.tensor([633e-9], dtype=torch.float64),
+    )
+    beam = ComplexAmplitude(
+        torch.ones(resolution, dtype=torch.complex64),
+        wavelength=geometry.wavelength,
+        pixel_size=geometry.pixel_size,
+    )
+    model = SLMFFT(
+        input_geometry=geometry,
+        virtual_slm=ZernikeSLM(full_scale_cycles=1.0, number_of_radial_orders=3),
+        slm_field=PixelwiseSLMField(beam),
+        focal_length=0.1,
+        padded_resolution=(64, 64),
+    )
+    target = torch.zeros(model().resolution)
+    target[20:24, 20:24] = 1.0
+    retriever = ZernikePhaseRetriever(slm_camera_model=model, target=target)
+    start = model.virtual_slm.zernike_coefficients.detach().clone()
+
+    phase = retriever.retrieve_phase(number_of_iterations=2)
+
+    assert phase.shape == (1, *resolution)
+    assert not torch.equal(model.virtual_slm.zernike_coefficients.detach(), start)

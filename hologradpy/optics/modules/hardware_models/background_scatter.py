@@ -19,10 +19,10 @@ class BackgroundScatter(OpticsModule):
 
     The background is added in intensity, ``|E_out|^2 = |E_in|^2 + I_bg``, with the
     field phase preserved: an :class:`OpticsModule` passes a complex field, so the field
-    is rebuilt as ``torch.polar(sqrt(|E|^2 + I_bg), arg(E))``. Rebuilding (not scaling
-    ``E``) is what lets the background appear on dark pixels where ``|E| = 0``. Only
-    ``|E|^2`` changes, so the module is only meaningful right before a terminal
-    intensity sensor (:class:`CameraSensor`).
+    is rebuilt as ``torch.polar(sqrt(|E|^2 + I_bg), arg(E))``, so the background also
+    appears on dark pixels where ``|E| = 0``. Only ``|E|^2`` changes, so the module is
+    only meaningful at the end of a model, where a :class:`CameraSensor` converts the
+    field into counts.
     """
 
     # Registered in lazy_init.

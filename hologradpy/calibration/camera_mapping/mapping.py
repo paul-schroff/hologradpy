@@ -11,15 +11,15 @@ from ...profiles.gaussian import GaussianFit
 from ...geometry import AffineTransform, PartialAffineTransform
 from ...grids import metres_to_pixel, pixel_frame_angle, pixel_to_metres, plane_center
 from ...profiles.masks import disc_mask
-from ...serialization import SaveableRecord, record_type
+from ...serialization import Record, SaveableRecord, record_type
 from ...utils import as_resolution
-from ...visualizer import VisualizationData
 from ...hardware import as_camera
 from ...hardware.camera import Camera, CameraData, CameraOrientation
+from .visualizer import CameraMappingVisualizationData
 
 @record_type("focal_spot_fit")
 @dataclass(frozen=True)
-class FocalSpotFit:
+class FocalSpotFit(Record):
     """The focal spot's mean radius on the camera, and the fit of each spot it was
     measured on.
 
@@ -35,7 +35,7 @@ class FocalSpotFit:
 
 @record_type("mapping_fit")
 @dataclass(frozen=True)
-class MappingFit:
+class MappingFit(Record):
     """How well :attr:`CameraMapping.transform` fits its point pairs.
 
     ``reprojection_errors`` are the camera points carried to the model minus the model
@@ -51,7 +51,7 @@ class MappingFit:
 
 @record_type("orientation_suggestion")
 @dataclass(frozen=True)
-class OrientationSuggestion:
+class OrientationSuggestion(Record):
     """The mounting that aligns the sensor with the output plane, as
     :meth:`CameraMapping.suggest_orientation` suggests it.
     :meth:`~.CoarseMapper.map_camera` records it with ``find_camera_orientation=True``.
@@ -112,7 +112,7 @@ class CameraMapping(SaveableRecord):
     """The ``(height, width)`` of the output plane the camera was measured against."""
     metadata: dict = field(default_factory=dict)
     """Values the mapper records beside the fit."""
-    visualization_data: VisualizationData | None = None
+    visualization_data: CameraMappingVisualizationData | None = None
     """The data the mapper's visualizer draws. :meth:`lean` leaves it out."""
 
     @property

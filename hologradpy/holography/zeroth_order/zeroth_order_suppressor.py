@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -138,30 +139,35 @@ class ZerothOrderSuppressor:
         start = self._field()
         region_power = [float(start[region].abs().square().sum())]
         costs: list[float] = []
+
+        def residual_from(
+            start: Tensor,
+        ) -> Callable[[int, list[Tensor] | None], Tensor]:
+            """The residual of a hologram, the field in the region and the change of
+            the field outside it from ``start``.
+            """
+
+            def chunk_residual(chunk: int, values: list[Tensor] | None) -> Tensor:
+                trial = levels if values is None else values[0]
+                output = torch.func.functional_call(model, {_LEVELS: trial}, ())
+                field_out = field_on_frames(output)[0]
+                residual = torch.cat([field_out[region], (field_out - start)[rest]])
+                return torch.view_as_real(residual).flatten()
+
+            return chunk_residual
+
         try:
-            optimizer = LevenbergMarquardt([levels])
+            optimizer = LevenbergMarquardt([levels], residual_from(start))
             with ProgressBar(
                 total=steps, description="Zeroth-order steps", verbose=verbose
             ) as progress:
                 for _ in range(steps):
-                    # A new closure for every step, so the optimizer evaluates the
-                    # residual from the hologram the step starts from, with its light
-                    # at the wraps.
-                    def closure(
-                        chunk: int,
-                        values: list[Tensor] | None,
-                        start: Tensor = start,
-                    ) -> Tensor:
-                        trial = levels if values is None else values[0]
-                        output = torch.func.functional_call(model, {_LEVELS: trial}, ())
-                        field_out = field_on_frames(output)[0]
-                        residual = torch.cat(
-                            [field_out[region], (field_out - start)[rest]]
-                        )
-                        return torch.view_as_real(residual).flatten()
-
-                    costs.append(optimizer.step(closure))
+                    costs.append(optimizer.cost)
+                    optimizer.step()
+                    # The next step evaluates the residual from the hologram it starts
+                    # from, with its light at the wraps.
                     start = self._field()
+                    optimizer.chunk_residual = residual_from(start)
                     region_power.append(float(start[region].abs().square().sum()))
                     progress.update(cost=costs[-1])
         finally:

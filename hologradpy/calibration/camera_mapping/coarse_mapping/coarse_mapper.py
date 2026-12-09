@@ -11,6 +11,7 @@ from ....geometry import AffineTransform
 
 from ....hardware import Camera, SLM
 
+from ....optics.modules.virtual_slms import VirtualSLM
 from ....optics.systems import SLMFourierLensModel
 from ....profiles.phase import binary_phase_grating
 from ....grids import (
@@ -541,7 +542,7 @@ class CoarseMapper(CameraMapper):
                     focal_spot_radius = float(abs(radius))
 
                 # Model side: render the same tilt and locate the spot.
-                self.slm_camera_model.virtual_slm.set_phase(
+                self.slm_camera_model.get(VirtualSLM).set_phase(
                     self.slm_camera_model.steering_phase(probe)
                 )
                 simulated = gpu_to_numpy(as_image(self.slm_camera_model().intensity))

@@ -1,17 +1,18 @@
 from __future__ import annotations
 
 import torch
-from torch import Tensor
+from torch import Tensor, nn
 
 from scipy.constants import Planck, speed_of_light
 
-from ..abstract import OpticsModule, capture_init
+from ..abstract import capture_init
 from ...complex_amplitude import ComplexAmplitude, pixel_area
 
 
-class CameraSensor(OpticsModule):
-    """Terminal OpticsModule modeling a camera sensor: it converts the optical
-    intensity of the incident field into digital pixel values (ADU).
+class CameraSensor(nn.Module):
+    """A camera sensor, which converts the optical intensity of a field into digital
+    pixel values (ADU). :class:`~hologradpy.hardware.camera.SimulatedCameraTorch`
+    applies it to the field its model returns.
 
     The conversion follows the standard sensor chain (modeled on stryq's
     ``MockCamera``, without the point-spread convolution): the per-pixel optical power
@@ -21,9 +22,8 @@ class CameraSensor(OpticsModule):
     read noise, multiplied by the gain, clipped to the full-well capacity (saturation),
     scaled to the bit-depth full scale, and optionally floored to integer counts.
 
-    ``forward`` returns a *real* pixel image ``(*batch, H, W)``, with the wavelength
-    axis summed (a monochrome sensor). It is therefore terminal: it does not return a
-    :class:`ComplexAmplitude` and cannot be chained further.
+    ``forward`` returns a real pixel image ``(*batch, H, W)``, with the wavelength
+    axis summed, as on a monochrome sensor.
 
     The noise is drawn while ``add_noise`` is set, in electrons:
 

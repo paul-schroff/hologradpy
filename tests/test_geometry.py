@@ -157,6 +157,14 @@ def test_partial_affine_components_use_the_matrix_builders():
 
 
 @pytest.mark.parametrize(
+    "components", [{"scale": (1.0, 2.0)}, {"shear": 0.1}, {"mirror": True}]
+)
+def test_a_partial_affine_refuses_what_a_similarity_cannot_hold(components):
+    with pytest.raises(ValueError, match="one scale and no shear or mirror"):
+        PartialAffineTransform.from_components(**components)
+
+
+@pytest.mark.parametrize(
     ("dtype", "tolerance"), [(torch.float64, 1e-10), (torch.float32, 1e-4)]
 )
 def test_matrix_builders_agree_between_numpy_and_torch(dtype, tolerance):

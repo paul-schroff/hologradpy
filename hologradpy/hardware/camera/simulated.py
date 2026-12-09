@@ -40,9 +40,8 @@ class SimulatedCameraTorch(Camera):
     """A native HoloGradPy camera backed by a differentiable optical model.
 
     Implements the :class:`~hologradpy.hardware.camera.Camera` interface directly (no
-    slmsuite base). A :class:`CameraSensor` built from the sensor keyword arguments is
-    appended as the terminal module of ``slm_camera_model``, so a frame is the model
-    evaluated to digital pixel values (ADU). The
+    slmsuite base). A :class:`CameraSensor` converts the field of ``slm_camera_model``
+    into digital pixel values (ADU), so a frame is the model evaluated to counts. The
     :class:`~hologradpy.hardware.camera.CameraOrientation` is applied to each captured
     frame via :attr:`transform`, and the :class:`~hologradpy.roi.ROI` crops the
     reoriented frame.
@@ -61,15 +60,16 @@ class SimulatedCameraTorch(Camera):
         background_scatter_seed: int | None = None,
         power_std: float | None = None,
         power_seed: int | None = None,
+        sensor: CameraSensor | None = None,
         **sensor_kwargs,
     ) -> None:
         """Initialize a simulated camera with a given SLM camera model.
 
-        A :class:`CameraSensor` is constructed from the sensor keyword arguments
-        and appended as the terminal module of ``slm_camera_model``, so the model
-        emits digital pixel values (ADU) from photons to electrons to ADU with the
+        A :class:`CameraSensor` converts the field that ``slm_camera_model`` returns
+        into digital pixel values (ADU), from photons to electrons to ADU with the
         quantum efficiency, exposure, gain, full-well saturation, shot noise, dark
-        current, read noise and bit depth. The camera exposure
+        current, read noise and bit depth. The camera builds it from the sensor keyword
+        arguments, or takes a configured ``sensor``. The camera exposure
         (``set_exposure`` / ``autoexpose``) drives the sensor's exposure.
 
         ``exposure_bounds`` defaults to ``(0.0, 1.0)``, so the simulated camera states
@@ -84,9 +84,9 @@ class SimulatedCameraTorch(Camera):
         When ``background_scatter_power`` is given, a static laser-speckle
         stray-light background of that total power [W] (grain
         ``background_scatter_grain_radius`` [m], reproducible via
-        ``background_scatter_seed``) is generated and inserted as a
-        :class:`BackgroundScatter` module immediately before the sensor, so it is
-        added before the ND filter.
+        ``background_scatter_seed``) is generated and appended to the model as a
+        :class:`BackgroundScatter` module, so it passes through the ND filter of the
+        sensor.
 
         When ``power_std`` is given, a :class:`PowerInstability` (a fluctuating laser
         that scales the field power by a factor drawn ~ N(1, power_std) each frame) is
@@ -104,11 +104,9 @@ class SimulatedCameraTorch(Camera):
         except NotImplementedError:
             self._model_spec = None
 
-        # Camera geometry comes from the last *optical* module (the Fourier
-        # lens / affine), not the sensor, whose output geometry mirrors its input.
+        # The camera geometry comes from the last module, the Fourier lens or the
+        # affine.
         output_module = slm_camera_model[-1]
-        if isinstance(output_module, CameraSensor):
-            output_module = slm_camera_model[-2]
 
         pixel_size_out = output_module.pixel_size_out
         if pixel_size_out is None:
@@ -150,35 +148,24 @@ class SimulatedCameraTorch(Camera):
                 PixelwiseSLMField, "power_instability", self.power_instability
             )
 
-        # Build the sensor and append it as the terminal module (reusing one the
-        # model may already carry), so the model emits digital pixel values.
-        if isinstance(slm_camera_model[-1], CameraSensor):
-            if background_scatter_power is not None:
-                raise ValueError(
-                    "background_scatter_power cannot be added when "
-                    "slm_camera_model already terminates in a CameraSensor; "
-                    "build the model without a pre-attached sensor."
-                )
-            if sensor_kwargs:
-                raise ValueError(
-                    "slm_camera_model already terminates in a CameraSensor, so "
-                    f"{sorted(sensor_kwargs)} cannot be applied. Configure that "
-                    "sensor, or build the model without one."
-                )
-            self.sensor = slm_camera_model[-1]
-        else:
-            # A static laser-speckle stray-light background is added just before
-            # the sensor (so it passes through the ND filter, which lives in
-            # CameraSensor).
-            if background_scatter_power is not None:
-                self.background_scatter = BackgroundScatter(
-                    background_scatter_power,
-                    grain_radius=background_scatter_grain_radius,
-                    seed=background_scatter_seed,
-                )
-                slm_camera_model.add("background", self.background_scatter)
-            self.sensor = CameraSensor(**sensor_kwargs)
-            slm_camera_model.add("sensor", self.sensor)
+        # A static laser-speckle stray-light background ends the model, so it passes
+        # through the ND filter of the sensor.
+        if background_scatter_power is not None:
+            self.background_scatter = BackgroundScatter(
+                background_scatter_power,
+                grain_radius=background_scatter_grain_radius,
+                seed=background_scatter_seed,
+            )
+            slm_camera_model.add("background", self.background_scatter)
+
+        if sensor is not None and sensor_kwargs:
+            raise ValueError(
+                f"A configured sensor was given, so {sorted(sensor_kwargs)} cannot be "
+                "applied. Configure that sensor, or pass its arguments alone."
+            )
+        self.sensor: CameraSensor = (
+            CameraSensor(**sensor_kwargs) if sensor is None else sensor
+        )
 
     # Saving and reopening
 
@@ -186,8 +173,8 @@ class SimulatedCameraTorch(Camera):
         """The keyword arguments this camera was built from, without the model, and
         the arguments of its sensor.
 
-        The sensor arguments are recorded also for a sensor the model carried before
-        the camera was built, so the sensor reopens as saved.
+        A configured sensor is recorded by its arguments, so the sensor reopens as
+        saved.
 
         Raises:
             NotImplementedError: The constructor arguments were not recorded.
@@ -200,6 +187,7 @@ class SimulatedCameraTorch(Camera):
             )
         spec = dict(spec)
         spec.pop("slm_camera_model", None)
+        spec.pop("sensor", None)
         spec.update(self.sensor._init_kwargs)
         return spec
 
@@ -437,7 +425,7 @@ class SimulatedCameraTorch(Camera):
         ``autoexpose`` take effect.
         """
         self.sensor.exposure_time = float(self.exposure)
-        return self.slm_camera_model()  # CameraSensor returns pixel values
+        return self.sensor(self.slm_camera_model())
 
     def _get_image(self) -> NDArray:
         """One frame of digital counts, reoriented via :attr:`transform` and cropped to

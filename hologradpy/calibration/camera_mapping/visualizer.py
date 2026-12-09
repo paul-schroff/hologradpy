@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -14,6 +14,7 @@ from ...visualizer import (
     INTENSITY_CMAP,
     BaseVisualizer,
     GridCell,
+    Panel,
     PlotBuilder,
     PlotLayout,
     VisualizationData,
@@ -89,8 +90,14 @@ class CameraMapperVisualizer(BaseVisualizer):
             layout.add_row([GridCell("waist", colspan=2, aspect="auto", height=2.5)])
         return layout
 
-    def render(self) -> Figure:
-        """Build the figure for this mapping."""
+    def render(self, **kwargs: Any) -> Figure:
+        """Draw the figure of this mapping, titled with the mapping's name unless
+        ``suptitle`` is given.
+        """
+        kwargs.setdefault("suptitle", f"CameraMapping: {self.mapping.name}")
+        return super().render(**kwargs)
+
+    def panels(self) -> dict[str, Panel]:
         mapping = self.mapping
         detected = np.asarray(mapping.detected_points, dtype=float)
         calculated = np.asarray(mapping.calculated_points, dtype=float)
@@ -185,5 +192,5 @@ class CameraMapperVisualizer(BaseVisualizer):
                 legend=True,
             )
 
-        return builder.build(suptitle=f"CameraMapping: {mapping.name}")
+        return builder.panels()
 

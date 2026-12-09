@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, ClassVar, Sequence
+from typing import Any, Sequence
 
 import numpy as np
 import torch
@@ -32,10 +32,8 @@ class CrosstalkSpeckleCalibrator(SpeckleCalibrator):
     partial affine keeps the values calibrated from the camera mapping.
     """
 
-    fitter_type: ClassVar[type[CrosstalkFitter]] = CrosstalkFitter
-    visualization_data_type: ClassVar[type[CrosstalkVisualizationData]] = (
-        CrosstalkVisualizationData
-    )
+    fitter_type = CrosstalkFitter
+    visualization_data_type = CrosstalkVisualizationData
 
     # Adam step size for the crosstalk parameters.
     learning_rate: float = 1e-2

@@ -98,21 +98,24 @@ def _levenberg_marquardt(
     one vector. Each tensor of ``starts`` is one parameter, and so one block.
     """
     parameters = [torch.nn.Parameter(start.clone()) for start in starts]
-    optimizer = LevenbergMarquardt(
-        parameters, number_of_chunks=number_of_chunks, cg_steps=cg_steps
-    )
 
-    def closure(chunk, values):
+    def residual(chunk, values):
         return chunk_residual(
             torch.cat(list(parameters if values is None else values)), chunk
         )
 
-    costs = [optimizer.step(closure) for _ in range(steps)]
+    optimizer = LevenbergMarquardt(
+        parameters, residual, number_of_chunks=number_of_chunks, cg_steps=cg_steps
+    )
+    costs = []
+    for _ in range(steps):
+        costs.append(optimizer.cost)
+        optimizer.step()
     with torch.no_grad():
         costs.append(
             0.5
             * sum(
-                float((closure(chunk, None) ** 2).sum())
+                float((residual(chunk, None) ** 2).sum())
                 for chunk in range(number_of_chunks)
             )
         )
@@ -240,3 +243,24 @@ def test_a_block_that_leaves_the_residual_alone_keeps_its_values() -> None:
 
     assert float(fitted[3]) == 5.0
     torch.testing.assert_close(fitted[:3], alone, rtol=1e-6, atol=1e-8)
+
+
+def test_a_closure_is_evaluated_before_the_step() -> None:
+    """As with torch's optimizers, step calls a closure before it moves the parameters
+    and returns its loss. Without a closure, it returns None.
+    """
+    chunk_residual = _peak_residual(_noisy_peak(), 1)
+    parameter = torch.nn.Parameter(ROUGH_START.clone())
+    optimizer = LevenbergMarquardt(
+        [parameter],
+        lambda chunk, values: chunk_residual(
+            parameter if values is None else values[0], chunk
+        ),
+    )
+
+    def closure() -> float:
+        return 0.5 * float((chunk_residual(parameter, 0).detach() ** 2).sum())
+
+    before = optimizer.cost
+    assert optimizer.step(closure) == before
+    assert optimizer.step() is None

@@ -45,13 +45,15 @@ from asdf.extension import Converter, Extension, SerializationContext
 
 from .optics.complex_amplitude import COMPONENT_DIM, ComplexAmplitude
 from .phase_levels import LinearResponse, LookupResponse
+from .record import Record
 
 NAMESPACE = "asdf://hologradpy.org"
 
 # Every type that can be written, by the stable name it is written under.
-RECORD_TYPES: dict[str, type] = {}
+RECORD_TYPES: dict[str, type[Record]] = {}
 
-T = TypeVar("T")
+
+T = TypeVar("T", bound=Record)
 
 
 def record_type(name: str, version: int = 1) -> Callable[[type[T]], type[T]]:
@@ -106,7 +108,7 @@ class RecordConverter(Converter):
     :meth:`select_tag`, so a single converter serves all of them.
     """
 
-    def __init__(self, record_types: dict[str, type]) -> None:
+    def __init__(self, record_types: dict[str, type[Record]]) -> None:
         self._record_types = record_types
 
     @property
@@ -308,7 +310,7 @@ def _coerce(value: Any, declared_type: type | str) -> Any:
 class RecordExtension(Extension):
     extension_uri = f"{NAMESPACE}/extensions/records-1.0.0"
 
-    def __init__(self, record_types: dict[str, type]) -> None:
+    def __init__(self, record_types: dict[str, type[Record]]) -> None:
         self._record_converter = RecordConverter(record_types)
 
     @property
@@ -337,7 +339,7 @@ def install_extension() -> None:
 
 
 @contextlib.contextmanager
-def registered_as(name: str, cls: type) -> Generator[None, None, None]:
+def registered_as(name: str, cls: type[Record]) -> Generator[None, None, None]:
     """Point a stable name at a different class for the duration of the block.
 
     For reading a file whose class has been superseded.
@@ -398,7 +400,7 @@ def attach_source_path(value: Any, path: str | os.PathLike) -> None:
             attach_source_path(item, path)
 
 
-class SaveableRecord:
+class SaveableRecord(Record):
     """Mixin giving a result dataclass a versioned, type-checked ``save``/``load``
     pair.
 
@@ -413,33 +415,12 @@ class SaveableRecord:
         mapping = CameraMapping.load("mapping.asdf")
     """
 
-    RECORD_TYPE: str
-    RECORD_VERSION: int = 1
-
     _source_path: Path | None = None
 
     @property
     def source_directory(self) -> Path | None:
         """The directory this record was read from, or None if it was never read."""
         return None if self._source_path is None else Path(self._source_path).parent
-
-    @classmethod
-    def _migrate(cls, version: int, stored: dict) -> dict:
-        """Bring an older record's fields up to this class's current shape.
-
-        Overridden alongside a bump to ``version`` in :func:`record_type`. The default
-        passes the fields through, which is right while only additions with defaults and
-        removals have happened.
-
-        Args:
-            version: The version the stored fields were written at.
-            stored: The fields as they were read from the file, with their tuples and
-                datetimes restored.
-
-        Returns:
-            dict: The fields in the shape this class's constructor takes.
-        """
-        return stored
 
     def save(self, filename: str | os.PathLike) -> None:
         """Write this record to ``filename``, and create its folder if it is missing.

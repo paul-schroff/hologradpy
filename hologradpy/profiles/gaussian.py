@@ -19,7 +19,7 @@ from scipy.ndimage import gaussian_filter
 from scipy.optimize import curve_fit
 
 from ..grids import get_spatial_grid
-from ..serialization import record_type
+from ..serialization import Record, record_type
 from ..utils import ArrayOrTensor
 from .amplitude import _minor_radius, gaussian_beam_intensity
 
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
 @record_type("gaussian_beam")
 @dataclass(frozen=True)
-class GaussianBeam:
+class GaussianBeam(Record):
     """An elliptical Gaussian beam intensity.
 
     The fields are the arguments of
@@ -95,7 +95,7 @@ class GaussianBeam:
 
 @record_type("gaussian_fit")
 @dataclass(frozen=True, eq=False)
-class GaussianFit:
+class GaussianFit(Record):
     """A Gaussian beam fitted by :meth:`Gaussian.fit`.
 
     The fields are the fit's own parameters and their covariance. The parameters are

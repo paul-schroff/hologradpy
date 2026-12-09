@@ -230,16 +230,17 @@ class PhaseRetrieverBase:
         run: RetrievalRun | None = None,
         verbose: bool = True,
         progress_bar: ProgressBar | None = None,
-        **options: Any,
     ) -> torch.Tensor:
         """Work out the phase, put it on the model, and return it.
+
+        A subclass takes its own options as keyword arguments, and :meth:`run` passes
+        on the ones it is given.
 
         Args:
             number_of_iterations: What an iteration means depends on the subclass.
             run: The run to record into. A fresh one is made when none is given.
             verbose: Show a progress bar when one is not supplied.
             progress_bar: A bar to borrow, reset and handed back untouched.
-            **options: Whatever else the subclass takes.
 
         Returns:
             torch.Tensor: The phase the SLM is now showing.

@@ -8,7 +8,6 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from .affine import AffineTransform
-from .matrices import homogeneous_matrix, rotation_matrix_from_angle
 
 
 class PartialAffineTransform(AffineTransform):
@@ -41,26 +40,17 @@ class PartialAffineTransform(AffineTransform):
         return cls(matrix)
 
     @classmethod
-    def from_components(
-        cls,
-        *,
-        scale: float = 1.0,
-        angle_deg: float = 0.0,
-        shift: tuple[float, float] = (0.0, 0.0),
-        center: tuple[float, float] = (0.0, 0.0),
-    ) -> PartialAffineTransform:
-        """Build a similarity transform from a uniform ``scale``, ``angle_deg`` and
-        ``shift``, keeping ``center`` fixed before the shift.
+    def _check_components(
+        cls, scale_x: float, scale_y: float, shear: float, mirror: bool
+    ) -> None:
+        """Refuse two scales, a shear or a mirror, since a similarity holds none of
+        them.
         """
-        angle = np.asarray(angle_deg, dtype=np.float64)
-        linear = scale * rotation_matrix_from_angle(angle)
-        return cls(
-            homogeneous_matrix(
-                linear,
-                np.asarray(shift, dtype=np.float64),
-                np.asarray(center, dtype=np.float64),
+        if scale_x != scale_y or shear != 0.0 or mirror:
+            raise ValueError(
+                "A partial affine transform has one scale and no shear or mirror, got "
+                f"scales ({scale_x}, {scale_y}), shear {shear} and mirror {mirror}."
             )
-        )
 
     @property
     def scale(self) -> float:

@@ -27,6 +27,7 @@ from ...hardware.camera import CameraData
 from ...hardware.slm import SLMData
 from ...optics import SLMFourierLensModel
 from ...optics.complex_amplitude import ComplexAmplitude
+from ...optics.modules.virtual_slms import VirtualSLM
 from ...optics.modules.zeroth_order import ZEROTH_ORDER_LAYER, ZerothOrderField
 from ...phase_levels import LinearResponse
 from ...roi import ROI
@@ -348,7 +349,7 @@ class ZerothOrderCalibrator(CalibratorBase):
         """
         model = self.slm_camera_model
         levels = torch.as_tensor(np.asarray(levels)).reshape(-1, *self.slm.resolution)
-        model.virtual_slm.set_levels(levels, self.slm.bitdepth)
+        model.get(VirtualSLM).set_levels(levels, self.slm.bitdepth)
         self.zeroth_order_field.update_wraps(model)
         with torch.no_grad():
             return field_on_frames(model())
@@ -402,7 +403,7 @@ class ZerothOrderCalibrator(CalibratorBase):
         roi = ROI.detect(self.region, pad=0)
         with (
             self.camera.preserve_exposure_gain_and_roi(full_sensor=True),
-            self.slm_camera_model.virtual_slm.preserve_levels(),
+            self.slm_camera_model.get(VirtualSLM).preserve_levels(),
         ):
             grating = gpu_to_numpy(self._grating_phase(0))
             self.slm.set_phase(grating)
@@ -544,7 +545,7 @@ class ZerothOrderCalibrator(CalibratorBase):
         region_in_box = box.crop(region)
         table = np.asarray(data.probes)
 
-        with model.virtual_slm.preserve_levels():
+        with model.get(VirtualSLM).preserve_levels():
             for registration in range(_REGISTRATIONS):
                 frames, fields, valid, levels, shifts = self._registered_frames(
                     data, box, verbose
@@ -573,7 +574,7 @@ class ZerothOrderCalibrator(CalibratorBase):
                 # The levels on display play no part in the kernel's field, so one
                 # hologram without its light at the wraps keeps every pass of the fit
                 # to a single field.
-                model.virtual_slm.set_phase(torch.zeros(tuple(self.slm.resolution)))
+                model.get(VirtualSLM).set_phase(torch.zeros(tuple(self.slm.resolution)))
                 field.beam_at_wraps = None
                 forward, adjoint = self._kernel_field_on(box)
                 measured_fields = torch.stack(measured_fields)
@@ -762,7 +763,7 @@ class ZerothOrderCalibrator(CalibratorBase):
         """
         model = self.slm_camera_model
         field = self.zeroth_order_field
-        model.virtual_slm.set_levels(torch.as_tensor(levels), self.slm.bitdepth)
+        model.get(VirtualSLM).set_levels(torch.as_tensor(levels), self.slm.bitdepth)
         field.update_wraps(model)
         with self._zeroth_order_silenced():
             with torch.no_grad(), model.restrict_output_to(box):

@@ -3,7 +3,7 @@ from __future__ import annotations
 from ...grids import metres_to_pixels
 from ..modules.propagators import FourierLensNUFFT
 from ..modules.slm_fields import SLMField
-from ..modules.virtual_slms.abstract import VirtualSLM
+from ..modules.virtual_slms.abstract import VirtualSLMBase
 from ..complex_amplitude import FieldGeometry
 
 from .abstract import SLMFourierLensModel, slm_stages
@@ -19,14 +19,14 @@ class SLMNUFFT(SLMFourierLensModel):
     ``camera_shift`` seed it, from the model to the camera.
     """
 
-    virtual_slm: VirtualSLM
+    virtual_slm: VirtualSLMBase
     slm_field: SLMField
 
     @capture_init
     def __init__(
         self,
         input_geometry: FieldGeometry,
-        virtual_slm: VirtualSLM,
+        virtual_slm: VirtualSLMBase,
         camera_resolution: tuple[int, int],
         camera_pixel_size: tuple[float, float],
         focal_length: float,

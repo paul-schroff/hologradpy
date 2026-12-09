@@ -13,9 +13,9 @@ from ...grids import pixel_frame_vector
 from ...hardware import Camera, SLM, as_camera, as_slm
 from ...hardware.camera import CameraData
 from ...optics import SLMFourierLensModel
-from ...visualizer import VisualizationData
 
 from .mapping import CameraMapping, FocalSpotFit, MappingFit
+from .visualizer import CameraMappingVisualizationData
 
 
 class CameraMapper:
@@ -91,7 +91,7 @@ class CameraMapper:
         detected_points: NDArray | list[tuple[float, float]],
         calculated_points: NDArray | list[tuple[float, float]],
         spot_fit: FocalSpotFit,
-        visualization_data: VisualizationData,
+        visualization_data: CameraMappingVisualizationData,
         excluded_points: list[tuple[float, float]] | None = None,
     ) -> CameraMapping:
         """The mapping of a measurement, with its reprojection error, the time, the

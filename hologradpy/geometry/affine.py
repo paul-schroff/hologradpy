@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from .abstract import GeometricTransform
 from .matrices import homogeneous_matrix, rotation_matrix_from_angle
+
+if TYPE_CHECKING:
+    from typing_extensions import Self
 
 
 class AffineTransform(GeometricTransform):
@@ -76,14 +81,19 @@ class AffineTransform(GeometricTransform):
         shear: float = 0.0,
         mirror: bool = False,
         center: tuple[float, float] = (0.0, 0.0),
-    ) -> AffineTransform:
-        """Build an affine transform from human-readable components.
+    ) -> Self:
+        """Build a transform of this class from human-readable components.
 
         The linear part is ``R(angle) @ shear @ diag(scale) @ mirror`` and the
         translation keeps ``center`` fixed before adding ``shift``. ``scale`` is a
         scalar (isotropic) or ``(scale_x, scale_y)``.
+
+        Raises:
+            ValueError: This class cannot hold the components, such as two scales for a
+                :class:`~hologradpy.geometry.partial_affine.PartialAffineTransform`.
         """
-        scale_x, scale_y = (scale, scale) if np.isscalar(scale) else scale
+        scale_x, scale_y = np.broadcast_to(np.asarray(scale, dtype=np.float64), (2,))
+        cls._check_components(float(scale_x), float(scale_y), shear, mirror)
         rotation = rotation_matrix_from_angle(np.asarray(angle_deg, dtype=np.float64))
         shear_matrix = np.array([[1.0, shear], [0.0, 1.0]])
         scale_matrix = np.diag([scale_x, scale_y])
@@ -96,6 +106,14 @@ class AffineTransform(GeometricTransform):
                 np.asarray(center, dtype=np.float64),
             )
         )
+
+    @classmethod
+    def _check_components(
+        cls, scale_x: float, scale_y: float, shear: float, mirror: bool
+    ) -> None:
+        """Raise for components this class cannot hold. An affine transform holds
+        any.
+        """
 
     @property
     def linear(self) -> NDArray:

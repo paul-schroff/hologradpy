@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -15,9 +15,8 @@ from .....visualizer import (
     GridCell,
     Panel,
     PlotLayout,
-    VisualizationData,
 )
-from ....speckle.visualizer import SpeckleVisualizerBase
+from ....speckle.visualizer import SpeckleVisualizationDataBase, SpeckleVisualizerBase
 from .....serialization import record_type
 
 if TYPE_CHECKING:
@@ -26,19 +25,12 @@ if TYPE_CHECKING:
 
 @record_type("speckle_visualization")
 @dataclass
-class SpeckleVisualizationData(VisualizationData):
+class SpeckleVisualizationData(SpeckleVisualizationDataBase):
     """Everything ``SpeckleCalibrator`` records for visualization.
 
-    ``slm_pattern`` is the SLM pattern that produced ``camera_image``, one full-sensor
-    capture from the dataset, and ``roi_mask`` is the full-frame region-of-interest
-    mask, so the last two overlay. Those three are all a dataset carries, and
-    :meth:`SpeckleCalibratorVisualizer.render_dataset` draws them on their own, before
-    anything has been fitted.
-
-    The rest is what the fit adds. ``measured_roi`` / ``predicted_roi`` are cropped to
-    the region's bounding box and masked, as the loss sees them. ``loss_history`` is the
-    mean loss per epoch, and ``loss_component_history`` the same average for each term
-    of it, empty when the cost held only one.
+    The fields of :class:`SpeckleVisualizationDataBase` feed the shared speckle panels.
+    ``recovered_amplitude`` and ``recovered_phase`` are the SLM-plane field the fit
+    recovered.
 
     ``injected_field`` is the SLM-plane field the bench was built with, recorded only
     when the calibration ran against simulated hardware, and ``beam_mask`` the region
@@ -46,17 +38,8 @@ class SpeckleVisualizationData(VisualizationData):
     move with the fit's own errors, and the recovered beam otherwise.
     """
 
-    camera_image: NDArray
-    roi_mask: NDArray
-    # Defaulted so a payload can be built straight after the capture, with nothing
-    # fitted yet. render() says which of them is missing rather than drawing empty axes.
-    slm_pattern: NDArray | None = None
-    measured_roi: NDArray | None = None
-    predicted_roi: NDArray | None = None
     recovered_amplitude: NDArray | None = None
     recovered_phase: NDArray | None = None
-    loss_history: list[float] = field(default_factory=list)
-    loss_component_history: dict[str, list[float]] = field(default_factory=dict)
     injected_field: NDArray | None = None
     beam_mask: NDArray | None = None
 
@@ -148,6 +131,7 @@ class SpeckleCalibratorVisualizer(SpeckleVisualizerBase):
 
     def _comparison(self) -> tuple[NDArray, NDArray, NDArray, NDArray, NDArray]:
         """The five aligned arrays the comparison panels share."""
+        assert isinstance(self.data, SpeckleVisualizationData)
         if self.data.injected_field is None:
             raise RuntimeError(
                 "This calibration carries no injected field to compare against, so it "

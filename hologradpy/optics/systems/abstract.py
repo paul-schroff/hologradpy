@@ -12,7 +12,7 @@ import torch.nn as nn
 from numpy.typing import ArrayLike
 from torch import Tensor
 
-from ..modules.virtual_slms.abstract import VirtualSLM
+from ..modules.virtual_slms.abstract import VirtualSLMBase
 
 from ..modules.abstract import OpticsModule
 from ...fourier_optics import (
@@ -548,7 +548,7 @@ def load_optical_system(
 
 
 def slm_stages(
-    virtual_slm: VirtualSLM,
+    virtual_slm: VirtualSLMBase,
     slm_field: SLMField,
     grid_cache: bool = False,
 ) -> dict[str, OpticsModule]:
@@ -577,7 +577,7 @@ def slm_stages(
 
 def upscaled_padding(
     padded_resolution: tuple[int, int] | None,
-    virtual_slm: VirtualSLM,
+    virtual_slm: VirtualSLMBase,
 ) -> tuple[int, int] | None:
     """``padded_resolution`` grown by the sub-pixel factor of the SLM stage.
 
@@ -595,7 +595,7 @@ def upscaled_padding(
 class SLMFourierLensModel(OpticalSystem):
     """A differentiable model of an SLM imaged onto a camera through a Fourier lens."""
 
-    virtual_slm: VirtualSLM
+    virtual_slm: VirtualSLMBase
     slm_field: SLMField
     fourier_lens: FourierLensFFT | PartialAffineFourierLens
 

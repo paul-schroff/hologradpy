@@ -28,6 +28,7 @@ from ...calibration.camera_mapping import CameraMapping, SpotArrayMapper
 from ...fourier_transforms import translate_intensity, translate_real
 from ...hardware import Camera, SLM, as_camera, as_slm
 from ...loss_functions import LossAbsoluteIntensityMSE
+from ...optics.modules.virtual_slms import VirtualSLM
 from ...optics.systems import SLMFourierLensModel
 from ...profiles.amplitude import gaussian_blur
 from ...roi import ROI
@@ -473,7 +474,7 @@ class FeedbackCorrectorBase(ABC):
         if self.camera_mapping is None:
             if verbose:
                 print("No camera mapping supplied. Measuring one with a spot array.")
-            virtual_slm = self.slm_camera_model.virtual_slm
+            virtual_slm = self.slm_camera_model.get(VirtualSLM)
             held_phase = virtual_slm.get_phase().detach().clone()
             try:
                 self.camera_mapping = SpotArrayMapper(

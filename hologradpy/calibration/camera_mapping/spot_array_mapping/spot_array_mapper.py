@@ -11,6 +11,7 @@ from ....geometry import AffineTransform
 
 from ....hardware import Camera, SLM
 
+from ....optics.modules.virtual_slms import VirtualSLM
 from ....optics.systems import SLMFourierLensModel
 from ....grids import metres_to_pixel, pixel_to_metres, plane_center
 from ....fourier_optics import get_focal_spot_radius
@@ -433,7 +434,7 @@ class SpotArrayMapper(CameraMapper):
         ).retrieve_phase()
 
         with self._model_window_centered_on(window_center) as window_offset:
-            self.slm_camera_model.virtual_slm.set_phase(slm_phase)
+            self.slm_camera_model.get(VirtualSLM).set_phase(slm_phase)
             simulated_image = gpu_to_numpy(as_image(self.slm_camera_model().intensity))
 
         self.slm.set_phase(gpu_to_numpy(slm_phase))

@@ -11,6 +11,7 @@ from numpy.typing import NDArray
 
 from array_api_compat import array_namespace, device as array_device
 
+from .record import Record
 from .utils import ArrayOrTensor
 
 TWO_PI = 2 * np.pi
@@ -29,7 +30,8 @@ def level_dtype(
     return xp.uint8 if int(bitdepth) <= 8 else xp.uint16
 
 
-class PhaseResponse(ABC):
+@dataclass(frozen=True, eq=False)
+class PhaseResponse(Record, ABC):
     """Gray level to phase response of an SLM.
 
     The phase decreases with increasing level. Full scale is level ``2**bitdepth``, one
@@ -38,10 +40,11 @@ class PhaseResponse(ABC):
     ``delay_rises_with_level`` says how the real SLM behaves. If True, its real phase
     delay rises with the level, as on a Hamamatsu LCOS-SLM, so a displayed phase is a
     real phase advance. It changes no level. Only a move along the beam depends on it.
+    Every response takes it as a keyword argument.
     """
 
     bitdepth: int
-    delay_rises_with_level: bool
+    delay_rises_with_level: bool = field(default=False, kw_only=True)
 
     @property
     @abstractmethod
@@ -96,9 +99,7 @@ class LinearResponse(PhaseResponse):
     scale.
     """
 
-    bitdepth: int
     full_scale_cycles: float = 1.0
-    delay_rises_with_level: bool = False
 
     def phase_at(self, fraction: ArrayOrTensor) -> ArrayOrTensor:
         return -_as_float(fraction) * self.full_scale_cycles * TWO_PI
@@ -123,9 +124,7 @@ class LookupResponse(PhaseResponse):
         delay_rises_with_level: Whether the real phase delay rises with the level.
     """
 
-    bitdepth: int
     phases: NDArray = field(default_factory=lambda: np.zeros(0))
-    delay_rises_with_level: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(

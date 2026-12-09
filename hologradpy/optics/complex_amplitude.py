@@ -173,7 +173,8 @@ class _WrapperToTensor(torch.autograd.Function):
         return field._data
 
     @staticmethod
-    def backward(ctx: FunctionCtx, grad: Tensor) -> ComplexAmplitude:
+    def backward(ctx: FunctionCtx, *grad_outputs: Tensor) -> ComplexAmplitude:
+        (grad,) = grad_outputs
         geometry = ctx.geometry
         return ComplexAmplitude(grad, geometry.wavelength, geometry.pixel_size)
 
@@ -208,7 +209,10 @@ class _TensorToWrapper(torch.autograd.Function):
         return ComplexAmplitude(data.detach(), wavelength, pixel_size)
 
     @staticmethod
-    def backward(ctx: FunctionCtx, grad: ComplexAmplitude) -> tuple[Tensor, None, None]:
+    def backward(
+        ctx: FunctionCtx, *grad_outputs: Tensor
+    ) -> tuple[Tensor, None, None]:
+        (grad,) = grad_outputs
         inner = grad._data if isinstance(grad, ComplexAmplitude) else grad
         # wavelength / pixel_size are geometry metadata and never differentiable.
         return inner.reshape(ctx.input_shape), None, None
@@ -492,7 +496,7 @@ class ComplexAmplitude(Tensor):
     an autograd function that preserves the edge.
     """
 
-    __torch_function__ = torch._C._disabled_torch_function_impl
+    __torch_function__ = torch._C._disabled_torch_function_impl  # ty: ignore[incompatible-method-override]
 
     @staticmethod
     def __new__(
@@ -890,9 +894,14 @@ class ComplexAmplitude(Tensor):
 
         return torch.cat(parts, dim=COMPONENT_DIM)
 
-    def numpy(self) -> NDArray[np.complex128]:
-        """The field as a numpy array, detached and on the host."""
-        return self._data.detach().cpu().numpy()
+    def numpy(self, *, force: bool = False) -> NDArray[np.complex128]:
+        """The field as a numpy array, detached and on the host.
+
+        Args:
+            force: Passed to :meth:`torch.Tensor.numpy`, which then also resolves the
+                conjugate and negative bits.
+        """
+        return self._data.detach().cpu().numpy(force=force)
 
     @property
     def dtype_r(self: ComplexAmplitude) -> torch.dtype:
@@ -912,7 +921,7 @@ class ComplexAmplitude(Tensor):
     def eps(self: ComplexAmplitude) -> float:
         return torch.finfo(self.dtype_r).eps
 
-    def __repr__(self) -> str:
+    def __repr__(self) -> str:  # ty: ignore[incompatible-method-override]
         return (
             f"ComplexAmplitude(shape={tuple(self._data.shape)}, "
             f"number_of_components={self.number_of_components}, "
@@ -1119,7 +1128,7 @@ class ComplexAmplitude(Tensor):
         return out
 
     @classmethod
-    def __torch_dispatch__(
+    def __torch_dispatch__(  # ty: ignore[incompatible-method-override]
         cls,
         func: OpOverload,
         types: tuple[type, ...],

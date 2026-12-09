@@ -17,6 +17,7 @@ from ..analysis.fourier_filter import white_noise_rms
 from ..datasets import HologramFrames
 from ..loss_functions import LossFunction, MaskedIntensityMSE
 from ..optics.complex_amplitude import ComplexAmplitude
+from ..optics.modules.virtual_slms import VirtualSLM
 from ..optimization import LevenbergMarquardt
 from ..profiles.phase import linear_phase
 from ..utils import ProgressBar
@@ -240,7 +241,7 @@ class ModelFitter:
             )
         losses: list[float] = []
         components: dict[str, list[float]] = {}
-        with self.slm_camera_model.virtual_slm.preserve_levels():
+        with self.slm_camera_model.get(VirtualSLM).preserve_levels():
             for batch in batches:
                 self.optimizer.zero_grad()
                 parts = self.loss.components(
@@ -297,7 +298,7 @@ class ModelFitter:
             list[float]: The cost before every step and after the last.
         """
         model = self.slm_camera_model
-        virtual_slm = model.virtual_slm
+        virtual_slm = model.get(VirtualSLM)
         indices = (
             np.arange(len(self.frames))
             if subset_indices is None
@@ -343,7 +344,7 @@ class ModelFitter:
             for first in range(0, number_of_frames, frames_per_chunk)
         ]
 
-        def closure(chunk: int, values: list[Tensor] | None) -> Tensor:
+        def chunk_residual(chunk: int, values: list[Tensor] | None) -> Tensor:
             """The residual of ``chunk``, with the fitted parameters replaced by
             ``values``.
             """
@@ -362,7 +363,9 @@ class ModelFitter:
             intensity = intensity / intensity.sum(dim=-1, keepdim=True) * pixel_count
             return (intensity + noise_floor).sqrt() - measured_roots[frames_of_chunk]
 
-        optimizer = LevenbergMarquardt(fitted, number_of_chunks=len(chunks))
+        optimizer = LevenbergMarquardt(
+            fitted, chunk_residual, number_of_chunks=len(chunks)
+        )
         progress = ProgressBar(
             total=steps, description=self.description, verbose=verbose
         )
@@ -371,13 +374,14 @@ class ModelFitter:
             virtual_slm.set_levels(frames.levels, frames.bitdepth)
             stored_levels = virtual_slm.levels.data.clone()
             for _ in range(steps):
-                costs.append(optimizer.step(closure))
+                costs.append(optimizer.cost)
+                optimizer.step()
                 progress.update(cost=costs[-1])
             with torch.no_grad():
                 costs.append(
                     0.5
                     * sum(
-                        float((closure(chunk, None).double() ** 2).sum())
+                        float((chunk_residual(chunk, None).double() ** 2).sum())
                         for chunk in range(len(chunks))
                     )
                 )
@@ -408,7 +412,7 @@ class ModelFitter:
             Tensor: The complex fields, ``(N, h, w)``.
         """
         model = self.slm_camera_model
-        model.virtual_slm.set_levels(levels, self.frames.bitdepth)
+        model.get(VirtualSLM).set_levels(levels, self.frames.bitdepth)
         incident = (
             None
             if translations is None
@@ -437,7 +441,7 @@ class ModelFitter:
                     device=self.frames.region.device,
                 )
         region = self.frames.region.to(self.frames.dtype)
-        with torch.no_grad(), self.slm_camera_model.virtual_slm.preserve_levels():
+        with torch.no_grad(), self.slm_camera_model.get(VirtualSLM).preserve_levels():
             predicted = self.predicted_fields(sample["levels"][None], translations)
             predicted_intensity = (predicted.abs() ** 2) * region
         measured = sample["frame"] * region

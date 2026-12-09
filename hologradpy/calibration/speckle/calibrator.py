@@ -14,11 +14,11 @@ from ...hardware import Camera, SLM
 from ...hardware.camera import Background
 from ...loss_functions import LossFunction
 from ...optics import SLMFourierLensModel
-from ...visualizer import VisualizationData
 
 from .dataset_generator import DatasetGenerator
 from ..model_fit import ModelFitter
 from .records import SpeckleCaptureData
+from .visualizer import SpeckleVisualizationDataBase
 
 
 class SpeckleCalibrator(CalibratorBase):
@@ -31,7 +31,7 @@ class SpeckleCalibrator(CalibratorBase):
     #: The fitter that names which parameters move.
     fitter_type: ClassVar[type[ModelFitter]] = ModelFitter
     #: The payload the panels of this calibration draw.
-    visualization_data_type: ClassVar[type[VisualizationData]]
+    visualization_data_type: ClassVar[type[SpeckleVisualizationDataBase]]
 
     def __init__(
         self,
@@ -114,16 +114,17 @@ class SpeckleCalibrator(CalibratorBase):
         fitter: ModelFitter,
         subset_indices: Sequence[int] | None,
         verbose: bool,
-        **fit_settings: Any,
     ) -> list[float]:
         """Run the fit of this parameterization on ``fitter``, and return its cost
         history.
+
+        A parameterization takes the settings of its fit as keyword arguments, and
+        :meth:`fit` passes on the ones it is given.
 
         Args:
             fitter: The fitter of the dataset.
             subset_indices: Which dataset samples to fit against, or None for all.
             verbose: Show a progress bar.
-            **fit_settings: The settings of the parameterization's fit.
         """
 
     @staticmethod
@@ -224,7 +225,7 @@ class SpeckleCalibrator(CalibratorBase):
         self,
         capture_data: SpeckleCaptureData | None = None,
         sample_index: int = 0,
-    ) -> VisualizationData:
+    ) -> SpeckleVisualizationDataBase:
         """The captured dataset before any fitting.
 
         Args:
@@ -233,8 +234,8 @@ class SpeckleCalibrator(CalibratorBase):
             sample_index: Which captured pattern to show.
 
         Returns:
-            VisualizationData: A :attr:`visualization_data_type` carrying only what a
-            dataset holds.
+            SpeckleVisualizationDataBase: A :attr:`visualization_data_type` carrying
+            only what a dataset holds.
 
         Raises:
             RuntimeError: If no dataset has been captured or loaded yet.
@@ -258,7 +259,9 @@ class SpeckleCalibrator(CalibratorBase):
             **self._visualization_extras(),
         )
 
-    def _build_visualization_data(self, **fit_fields: Any) -> VisualizationData | None:
+    def _build_visualization_data(
+        self, **fit_fields: Any
+    ) -> SpeckleVisualizationDataBase | None:
         """The panels' inputs after a fit, or None if anything needed is missing.
 
         Visualization must never be the reason a calibration fails, so a problem here

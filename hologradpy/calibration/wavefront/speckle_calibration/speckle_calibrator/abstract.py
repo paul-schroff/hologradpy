@@ -34,11 +34,9 @@ BEAM_MASK_THRESHOLD_DEFAULT = float(np.exp(-4.0))  # ~0.0183
 class WavefrontSpeckleCalibrator(SpeckleCalibrator, WavefrontCalibratorBase):
     """Recover the SLM-plane beam from captured speckle."""
 
-    fitter_type: ClassVar[type[WavefrontFitter]] = WavefrontFitter
+    fitter_type = WavefrontFitter
     slm_field_type: ClassVar[type[SLMField]] = SLMField
-    visualization_data_type: ClassVar[type[SpeckleVisualizationData]] = (
-        SpeckleVisualizationData
-    )
+    visualization_data_type = SpeckleVisualizationData
 
     def _prepare_model(self) -> None:
         """Give the model the parameters this calibrator fits, and turn them on."""
@@ -135,7 +133,7 @@ class WavefrontSpeckleCalibrator(SpeckleCalibrator, WavefrontCalibratorBase):
             beam_mask_threshold: Fraction of the peak intensity above which a pixel
                 counts as illuminated. Default is 1/e^4 (~0.0183).
         """
-        field = self.fitter.get_wavefront().detach().cpu().numpy()
+        field = self.slm_camera_model.slm_field.get_wavefront().detach().cpu().numpy()
 
         intensity = np.abs(field) ** 2
         intensity /= np.max(intensity)

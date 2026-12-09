@@ -18,7 +18,7 @@ from numpy.typing import NDArray
 
 from array_api_compat import array_namespace, device as array_device
 
-from .serialization import record_type
+from .serialization import Record, record_type
 from .utils import as_resolution
 
 ImageOrMask = TypeVar("ImageOrMask", torch.Tensor, NDArray)
@@ -26,7 +26,7 @@ ImageOrMask = TypeVar("ImageOrMask", torch.Tensor, NDArray)
 
 @record_type("roi")
 @dataclass(frozen=True)
-class ROI:
+class ROI(Record):
     """A rectangular region of interest in native ``(row, col)`` pixel coordinates.
 
     ``top_row`` / ``left_column`` are the top-left corner and ``height`` / ``width``

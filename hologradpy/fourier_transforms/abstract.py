@@ -40,7 +40,7 @@ class FourierBase(nn.Module):
             "Subclasses of FourierBase must implement forward()."
         )
 
-    def adjoint(self, input: Tensor) -> Tensor:
+    def adjoint(self, input: Tensor, /) -> Tensor:
         raise NotImplementedError(
             "Subclasses of FourierBase must implement adjoint()."
         )
