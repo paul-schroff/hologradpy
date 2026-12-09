@@ -8,7 +8,7 @@ the conversion of a gain in dB to a linear factor and back.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -18,7 +18,11 @@ import numpy as np
 import torch
 from numpy.typing import NDArray
 
-from ...geometry import dihedral_affine_matrix, dihedral_array_transform
+from ...geometry import (
+    ArrayTransform,
+    dihedral_affine_matrix,
+    dihedral_array_transform,
+)
 from ...grids import get_spatial_grid as _spatial_grid
 from ...roi import ROI
 from ...serialization import Record, SaveableRecord, record_type
@@ -233,7 +237,7 @@ class Camera(ABC):
     :func:`hologradpy.hardware.as_native.as_camera`.
     """
 
-    transform: Callable[[NDArray], NDArray] = staticmethod(dihedral_array_transform())
+    transform: ArrayTransform = staticmethod(dihedral_array_transform())
     """The function that reorients a raw sensor frame into the displayed frame. The base
     camera displays the frame as the sensor reads it out."""
     _excluded_pixels: list[tuple[int, int]] | None = None
@@ -1432,7 +1436,7 @@ class CameraOrientation(Record):
     fliplr: bool = False
     flipud: bool = False
 
-    def transformation(self) -> Callable[[NDArray], NDArray]:
+    def transformation(self) -> ArrayTransform:
         """The transform a camera in this orientation applies to its raw frames."""
         return dihedral_array_transform(self.rot, self.fliplr, self.flipud)
 

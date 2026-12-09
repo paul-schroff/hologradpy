@@ -16,7 +16,7 @@ from numpy.typing import NDArray
 from ... import phase_levels
 from ...grids import get_spatial_grid as _spatial_grid
 from ...serialization import SaveableRecord, record_type
-from ...utils import as_image
+from ...utils import SupportsAsTensor, as_image
 
 if TYPE_CHECKING:
     # Imported for type annotations only.
@@ -518,8 +518,8 @@ class SLMData(SaveableRecord):
 def _phase_of(source: WavefrontSource) -> NDArray:
     """Extracts the per-pixel phase in radians inside ``source``."""
     phase = getattr(source, "complex_amplitude", source)
-    if hasattr(phase, "as_tensor"):
-        phase = as_image(phase)
+    if isinstance(phase, SupportsAsTensor):
+        phase = as_image(phase.as_tensor())
     if torch.is_tensor(phase):
         phase = phase.detach().cpu()
         if phase.is_complex():

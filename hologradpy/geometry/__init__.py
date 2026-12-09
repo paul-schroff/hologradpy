@@ -15,7 +15,7 @@ reorientation.
 
 from .abstract import GeometricTransform
 from .affine import AffineTransform
-from .dihedral import dihedral_affine_matrix, dihedral_array_transform
+from .dihedral import ArrayTransform, dihedral_affine_matrix, dihedral_array_transform
 from .matrices import homogeneous_matrix, rotation_matrix_from_angle
 from .partial_affine import PartialAffineTransform
 
@@ -25,6 +25,7 @@ __all__ = [
     "PartialAffineTransform",
     "homogeneous_matrix",
     "rotation_matrix_from_angle",
+    "ArrayTransform",
     "dihedral_array_transform",
     "dihedral_affine_matrix",
 ]

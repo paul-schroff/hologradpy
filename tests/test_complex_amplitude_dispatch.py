@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 import torch
 
-from hologradpy.optics.complex_amplitude import ComplexAmplitude
+from hologradpy.optics.complex_amplitude import ComplexAmplitude, require_field
 
 PIXEL_SIZE = (10e-6, 10e-6)
 
@@ -133,3 +133,15 @@ def test_a_scalar_field_modulates_a_field_vector() -> None:
     torch.testing.assert_close(
         product.as_tensor(), vector.as_tensor() * scalar.as_tensor()
     )
+
+
+def test_require_field_returns_a_field_and_rejects_plain_values() -> None:
+    """``require_field`` returns a result that kept the layout of a field, and raises a
+    TypeError for a selection that dropped a reserved axis.
+    """
+    field = _field((3, 2, 8, 8), 2)
+    scaled = field * 2.0
+
+    assert require_field(scaled) is scaled
+    with pytest.raises(TypeError, match="lost the layout of a field"):
+        require_field(field[:, 1])

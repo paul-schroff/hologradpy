@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Sequence
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 import numpy as np
 import torch
@@ -23,6 +23,20 @@ from .stores import CaptureStore
 if TYPE_CHECKING:
     from ..calibration.camera_mapping import CameraMapping
     from ..optics.systems import SLMFourierLensModel
+
+
+class HologramSample(TypedDict):
+    """One hologram of a :class:`HologramFrames` set and the frame measured for it.
+
+    Attributes:
+        levels: The displayed levels, ``(H, W)``.
+        frame: The measured frame, ``(h, w)``, with a mean of 1 over the region.
+        index: The position of the hologram in the set.
+    """
+
+    levels: Tensor
+    frame: Tensor
+    index: int
 
 
 class HologramFrames(Dataset):
@@ -141,10 +155,13 @@ class HologramFrames(Dataset):
             subtracted = background_at(
                 background, equivalent_exposure, np.shape(samples[0]["camera_image"])
             )
+            subtracted_array = np.asarray(subtracted, dtype=np.float64)
             background_level = (
-                float(subtracted)
-                if np.ndim(subtracted) == 0
-                else float(np.mean(roi.crop(subtracted)[roi.crop(region_on_sensor)]))
+                float(subtracted_array)
+                if subtracted_array.ndim == 0
+                else float(
+                    np.mean(roi.crop(subtracted_array)[roi.crop(region_on_sensor)])
+                )
             )
 
         frames = np.stack(
@@ -180,7 +197,7 @@ class HologramFrames(Dataset):
     def __len__(self) -> int:
         return 0 if self._frames is None else len(self._frames)
 
-    def __getitem__(self, index: int) -> dict[str, Tensor | int]:
+    def __getitem__(self, index: int) -> HologramSample:
         return {
             "levels": self.levels[index],
             "frame": self.frames[index],

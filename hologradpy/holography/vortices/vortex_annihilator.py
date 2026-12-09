@@ -8,6 +8,7 @@ from .vortex_detection import VortexDetector
 from .visualizer import VortexAnnihilationData
 
 from ..phase_retrieval.abstract import GradientPhaseRetriever
+from ...optics.complex_amplitude import require_field
 from ...optics.modules.virtual_slms import VirtualSLM
 from ...utils import as_image
 
@@ -118,7 +119,7 @@ class VortexAnnihilator:
             if number_of_vortices > 0:
                 anti_vortex_field = self.vortex_detector.generate_anti_vortex_field()
 
-                corrected_field = complex_amplitude * anti_vortex_field
+                corrected_field = require_field(complex_amplitude * anti_vortex_field)
 
                 model = self.phase_retriever.slm_camera_model
                 slm_plane_phase = as_image(

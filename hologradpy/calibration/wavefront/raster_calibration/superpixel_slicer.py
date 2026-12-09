@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 import numpy as np
 from numpy.typing import NDArray
@@ -156,7 +156,7 @@ class SuperpixelSlicer:
 
     def average(
         self,
-        values: Sequence[float],
+        values: Iterable[float],
         slices: Sequence[tuple[slice, slice]],
     ) -> tuple[NDArray[np.float64], NDArray[np.bool_]]:
         """The mean of ``values`` over the superpixels that cover each SLM pixel.

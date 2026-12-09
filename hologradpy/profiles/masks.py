@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 from numpy.typing import NDArray
+from torch import Tensor
 
 from array_api_compat import array_namespace
 
@@ -13,8 +14,8 @@ from ..utils import ArrayOrTensor
 def rectangular_mask(
     x: ArrayOrTensor,
     y: ArrayOrTensor,
-    width: float,
-    height: float,
+    width: float | Tensor,
+    height: float | Tensor,
     shift_x: float = 0.0,
     shift_y: float = 0.0,
 ) -> ArrayOrTensor:

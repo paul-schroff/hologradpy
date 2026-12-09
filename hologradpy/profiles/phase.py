@@ -19,11 +19,11 @@ CurvatureUnits = Literal["radians_per_pixel_squared", "radians_per_metre_squared
 
 
 def tilt_to_angle(
-    tilt: float,
+    tilt: float | torch.Tensor,
     tilt_units: TiltUnits = "metres",
-    wavenumber: float | None = None,
-    focal_length: float | None = None,
-) -> float:
+    wavenumber: float | torch.Tensor | None = None,
+    focal_length: float | torch.Tensor | None = None,
+) -> float | torch.Tensor:
     """Convert a tilt in ``tilt_units`` to the beam deflection angle in radians.
 
     A linear phase ramp ``k * angle * x`` steers the focal spot. This is the single
@@ -46,7 +46,7 @@ def tilt_to_angle(
             ``"metres"``.
 
     Returns:
-        float: The beam deflection angle in radians.
+        float | torch.Tensor: The beam deflection angle in radians.
 
     Raises:
         ValueError: when an argument required by ``tilt_units`` is missing, or when
@@ -79,7 +79,10 @@ def tilt_to_angle(
 
 
 def lens_phase(
-    x: ArrayOrTensor, y: ArrayOrTensor, focal_length: float, wavenumber: float
+    x: ArrayOrTensor,
+    y: ArrayOrTensor,
+    focal_length: float | torch.Tensor,
+    wavenumber: float | torch.Tensor,
 ) -> ArrayOrTensor:
     """Calculates the phase of an ideal lens on a 2D grid.
 
@@ -177,7 +180,7 @@ def spherical_surface(
 def doublet_lens(
     x: ArrayOrTensor,
     y: ArrayOrTensor,
-    wavenumber: float,
+    wavenumber: float | torch.Tensor,
     refractive_index_flint: float,
     refractive_index_crown: float,
     radius_crown: float,
@@ -221,11 +224,11 @@ def doublet_lens(
 def linear_phase(
     x: ArrayOrTensor,
     y: ArrayOrTensor,
-    tilt_x: float,
-    tilt_y: float,
+    tilt_x: float | torch.Tensor,
+    tilt_y: float | torch.Tensor,
     tilt_units: TiltUnits = "metres",
-    wavenumber: float | None = None,
-    focal_length: float | None = None,
+    wavenumber: float | torch.Tensor | None = None,
+    focal_length: float | torch.Tensor | None = None,
 ) -> ArrayOrTensor:
     """Calculates a linear phase ramp on a 2D grid.
 
@@ -286,14 +289,14 @@ def quadratic_phase(
 def analytic_phase_guess(
     x: ArrayOrTensor,
     y: ArrayOrTensor,
-    tilt_x: float,
-    tilt_y: float,
+    tilt_x: float | torch.Tensor,
+    tilt_y: float | torch.Tensor,
     curvature: float,
     aspect_ratio: float = 0.5,
     tilt_units: TiltUnits = "metres",
     curvature_units: CurvatureUnits = "radians_per_metre_squared",
-    wavenumber: float | None = None,
-    focal_length: float | None = None,
+    wavenumber: float | torch.Tensor | None = None,
+    focal_length: float | torch.Tensor | None = None,
 ) -> ArrayOrTensor:
     """Calculates a combined linear and quadratic phase term.
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Sequence
+from typing import TYPE_CHECKING, Iterable
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -289,7 +289,7 @@ def _model(points: NDArray[np.float64], *parameters: float) -> NDArray[np.float6
     return _beam(parameters).evaluate(*points)
 
 
-def _beam(parameters: Sequence[float]) -> GaussianBeam:
+def _beam(parameters: Iterable[float]) -> GaussianBeam:
     """Return the beam of the fit's ``parameters``.
 
     The eigenvector of the smaller eigenvalue of ``L L^T`` lies along the long axis.

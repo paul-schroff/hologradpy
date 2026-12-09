@@ -25,7 +25,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 import warnings
 from collections.abc import Sequence
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -118,7 +118,7 @@ class GridCell:
 
     name: str
     colspan: int = 1
-    aspect: float | str = "equal"
+    aspect: float | Literal["equal", "auto"] = "equal"
     colorbar: bool = False
     colorbar_label: str | None = None
     height: float | None = None
@@ -392,7 +392,7 @@ class BaseVisualizer:
         xticklabels: bool = True,
         yticklabels: bool = True,
         max_ticks: int | None = None,
-        aspect: float | str | None = None,
+        aspect: float | Literal["equal", "auto"] | None = None,
     ) -> ScalarMappable:
         """Show ``data`` as an image and return the mappable (for a colorbar).
 

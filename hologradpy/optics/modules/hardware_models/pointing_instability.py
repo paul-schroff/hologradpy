@@ -4,7 +4,11 @@ import torch
 from torch import Tensor
 
 from ..abstract import OpticsModule
-from ...complex_amplitude import ComplexAmplitude, broadcast_wavelength_operand
+from ...complex_amplitude import (
+    ComplexAmplitude,
+    broadcast_wavelength_operand,
+    require_field,
+)
 from ....grids import get_spatial_grid
 from ....profiles.phase import linear_phase, tilt_to_angle
 from ....utils import as_pair
@@ -68,8 +72,8 @@ class PointingInstability(OpticsModule):
         std_x, std_y = as_pair(focal_shift_std)
         return cls(
             (
-                tilt_to_angle(std_x, "metres", focal_length=focal_length),
-                tilt_to_angle(std_y, "metres", focal_length=focal_length),
+                float(tilt_to_angle(std_x, "metres", focal_length=focal_length)),
+                float(tilt_to_angle(std_y, "metres", focal_length=focal_length)),
             ),
             seed=seed,
         )
@@ -153,7 +157,7 @@ class PointingInstability(OpticsModule):
         self._last_tilt = tilt
 
         out = complex_amplitude * tilt
-        return out.with_geometry(
+        return require_field(out).with_geometry(
             wavelength=complex_amplitude.wavelength,
             pixel_size=self.pixel_size_out,
         )
@@ -170,7 +174,7 @@ class PointingInstability(OpticsModule):
                 "inverts the last sampled tilt."
             )
         untilted = complex_amplitude * self._last_tilt.conj()
-        return untilted.with_geometry(
+        return require_field(untilted).with_geometry(
             wavelength=complex_amplitude.wavelength,
             pixel_size=self.pixel_size_in,
         )

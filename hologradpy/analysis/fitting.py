@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, Sequence
+from typing import Any, Callable
 
 import numpy as np
 from numpy.typing import NDArray
@@ -56,7 +56,7 @@ def curve_fit_2d(
     x: NDArray,
     y: NDArray,
     data: NDArray,
-    func: Callable[[NDArray, NDArray, Sequence[float]], NDArray],
+    func: Callable[..., NDArray],
     *args: Any,
     **kwargs: Any,
 ) -> tuple[NDArray, NDArray]:
@@ -93,7 +93,7 @@ def remove_tilt(phase: NDArray, mask: NDArray | None = None) -> NDArray:
     )
 
     phase_tensor = torch.as_tensor(phase, dtype=torch.float64)
-    mask_tensor = None if mask is None else torch.as_tensor(mask, dtype=bool)
+    mask_tensor = None if mask is None else torch.as_tensor(mask, dtype=torch.bool)
 
     coefficients = zernike.fit(phase_tensor, mask=mask_tensor)
     fitted = zernike.get_phase(coefficients).numpy()

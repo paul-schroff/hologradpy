@@ -5,7 +5,7 @@ import os
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 import torch
 import torch.nn as nn
@@ -432,7 +432,7 @@ class OpticalSystem(nn.Module):
     @classmethod
     def from_checkpoint_spec(
         cls,
-        spec: dict[str, object],
+        spec: dict[str, Any],
     ) -> OpticalSystem:
         """Reconstruct an optical system from a checkpoint spec."""
         return cls(**spec)

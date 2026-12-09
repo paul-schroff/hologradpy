@@ -70,6 +70,15 @@ class SupportsArrayArithmetic(Protocol):
     def __le__(self, other: Any, /) -> Any: ...
 
 
+@runtime_checkable
+class SupportsAsTensor(Protocol):
+    """An object with an ``as_tensor`` method that returns its values as a plain tensor,
+    such as a :class:`~hologradpy.optics.complex_amplitude.ComplexAmplitude`.
+    """
+
+    def as_tensor(self) -> torch.Tensor: ...
+
+
 # A NumPy array or a tensor. A call passes one kind, and the result is of that kind.
 ArrayOrTensor = TypeVar("ArrayOrTensor", bound=SupportsArrayArithmetic)
 
@@ -266,7 +275,7 @@ def as_image(
         ValueError: If a leading axis is longer than one, since dropping it discards a
             batch element, a wavelength or a field component.
     """
-    if hasattr(array, "as_tensor"):
+    if isinstance(array, SupportsAsTensor):
         array = array.as_tensor()
     if array.ndim < 2:
         raise ValueError(
@@ -452,7 +461,7 @@ class ProgressBar:
     def __exit__(self, *exception) -> None:
         self.close()
 
-    def update(self, steps: int = 1, **postfix) -> None:
+    def update(self, steps: int = 1, /, **postfix) -> None:
         """Advance by ``steps``, showing ``postfix`` after the bar. Postfix values are
         formatted to four significant figures when they are numbers.
         """

@@ -290,14 +290,15 @@ class PSFSLMField(SLMField):
         (:func:`~hologradpy.optimization.solve_linear_least_squares`), and the relative
         RMS error left.
         """
+        kernel_size = self.psf_kernel_size
+        # lazy_init sizes the kernel before it fits one.
+        assert kernel_size is not None
 
         def to_field(kernel: Tensor) -> Tensor:
             return self._chirp_z(kernel.unsqueeze(0)).reshape(wavefront.shape)
 
         def to_kernel(field: Tensor) -> Tensor:
-            return self._chirp_z.adjoint(field.unsqueeze(0)).reshape(
-                self.psf_kernel_size
-            )
+            return self._chirp_z.adjoint(field.unsqueeze(0)).reshape(kernel_size)
 
         kernel, relative_error = solve_linear_least_squares(
             to_field, to_kernel, wavefront

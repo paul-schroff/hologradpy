@@ -14,6 +14,7 @@ from ....profiles.zernike import (
     DEFAULT_UNIT_DISK_MODE,
     Zernike,
     Conventions,
+    UnitDiskMode,
     make_per_wavelength_coefficients,
 )
 
@@ -40,7 +41,7 @@ class ZernikeSLM(VirtualSLMBase):
         number_of_radial_orders: int = 5,
         initial_coefficients: torch.Tensor | None = None,
         convention: Conventions = "Noll",
-        unit_disk_mode: str = DEFAULT_UNIT_DISK_MODE,
+        unit_disk_mode: UnitDiskMode = DEFAULT_UNIT_DISK_MODE,
         phase_response: PhaseResponse | None = None,
     ) -> None:
         """
@@ -67,7 +68,7 @@ class ZernikeSLM(VirtualSLMBase):
         self.number_of_radial_orders: int = number_of_radial_orders
         self.initial_coefficients: torch.Tensor | None = initial_coefficients
         self.convention: Conventions = convention
-        self.unit_disk_mode: str = unit_disk_mode
+        self.unit_disk_mode: UnitDiskMode = unit_disk_mode
 
     def lazy_init(self: ZernikeSLM, complex_amplitude: ComplexAmplitude) -> None:
         self.prepare_crosstalk(complex_amplitude)
@@ -128,7 +129,7 @@ class ZernikeSLM(VirtualSLMBase):
         number_of_radial_orders: int = 5,
         initial_coefficients: torch.Tensor | None = None,
         convention: Conventions = "Noll",
-        unit_disk_mode: str = DEFAULT_UNIT_DISK_MODE,
+        unit_disk_mode: UnitDiskMode = DEFAULT_UNIT_DISK_MODE,
     ) -> Self:
         return cls._from_source(
             slm,

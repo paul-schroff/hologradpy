@@ -11,7 +11,7 @@ from torch.nn import Parameter
 
 from .abstract import OpticsModule, capture_init
 from .slm_fields.psf import image_plane_to_slm_chirp_z
-from ..complex_amplitude import ComplexAmplitude
+from ..complex_amplitude import ComplexAmplitude, require_field
 from ...fourier_optics import intensity_nyquist_pixel_size
 from ...fourier_transforms import fft_resample
 from ...utils import as_resolution
@@ -323,7 +323,7 @@ class ZerothOrderField(OpticsModule):
             # A batch of holograms meets its own fields, (N, 1, 1, H, W).
             added = added[..., None, None, :, :]
         out = complex_amplitude + added
-        return out.with_geometry(
+        return require_field(out).with_geometry(
             wavelength=complex_amplitude.wavelength,
             pixel_size=self.pixel_size_out,
         )

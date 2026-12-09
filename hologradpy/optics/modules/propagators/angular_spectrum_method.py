@@ -17,6 +17,7 @@ from ...complex_amplitude import (
     ComplexAmplitude,
     FieldGeometry,
     broadcast_wavelength_operand,
+    require_field,
 )
 
 try:
@@ -33,16 +34,15 @@ NUFFT_INSTALL_HINT = (
 
 def _pose(geometry: FieldGeometry, device: torch.device) -> tuple[Tensor, Tensor]:
     """A geometry's rotation and origin as float64 tensors with defaults when absent."""
-    options = {"dtype": torch.float64, "device": device}
     rotation = (
-        torch.eye(3, **options)
+        torch.eye(3, dtype=torch.float64, device=device)
         if geometry.rotation is None
-        else geometry.rotation.to(**options)
+        else geometry.rotation.to(dtype=torch.float64, device=device)
     )
     origin = (
-        torch.zeros(3, **options)
+        torch.zeros(3, dtype=torch.float64, device=device)
         if geometry.origin is None
-        else geometry.origin.to(**options)
+        else geometry.origin.to(dtype=torch.float64, device=device)
     )
     return rotation, origin
 
@@ -181,7 +181,7 @@ class AngularSpectrumMethod(OpticsModule):
             spectrum * transfer_function, norm="ortho", fft_shift=False
         )
         out = to_canvas(propagated, self.resolution_out)
-        return out.with_geometry(
+        return require_field(out).with_geometry(
             wavelength=complex_amplitude.wavelength,
             pixel_size=self.pixel_size_out,
         )

@@ -61,12 +61,13 @@ class GeometricWarp(OpticsModule):
             device=complex_amplitude.device, dtype=complex_amplitude.dtype_r
         )
 
-        options = {
-            "dtype": complex_amplitude.dtype_r,
-            "device": complex_amplitude.device,
-        }
-        center_in = torch.tensor(plane_center(self.resolution_in), **options)
-        center_out = torch.tensor(plane_center(self.resolution_out), **options)
+        dtype, device = complex_amplitude.dtype_r, complex_amplitude.device
+        center_in = torch.tensor(
+            plane_center(self.resolution_in), dtype=dtype, device=device
+        )
+        center_out = torch.tensor(
+            plane_center(self.resolution_out), dtype=dtype, device=device
+        )
         self.rotation_center = center_in.repeat(number_of_wavelengths, 1)
         self.shift_center = (center_out - center_in).repeat(number_of_wavelengths, 1)
 
@@ -174,14 +175,19 @@ def warp_image(
         torch.Tensor: The ``(height, width)`` resampled image, in the dtype and on the
         device of ``image``.
     """
-    like = {"dtype": image.dtype, "device": image.device}
-    rotation_center = torch.tensor(plane_center(as_resolution(image.shape)), **like)
-    shift_center = torch.tensor(plane_center(resolution_out), **like) - rotation_center
+    dtype, device = image.dtype, image.device
+    rotation_center = torch.tensor(
+        plane_center(as_resolution(image.shape)), dtype=dtype, device=device
+    )
+    shift_center = (
+        torch.tensor(plane_center(resolution_out), dtype=dtype, device=device)
+        - rotation_center
+    )
     matrix = _pixel_matrix(
-        torch.tensor(pixel_size_in, **like).flip(-1),
-        1.0 / torch.tensor(pixel_size_out, **like).flip(-1),
-        torch.tensor(float(angle_degrees), **like),
-        torch.tensor(shift, **like),
+        torch.tensor(pixel_size_in, dtype=dtype, device=device).flip(-1),
+        1.0 / torch.tensor(pixel_size_out, dtype=dtype, device=device).flip(-1),
+        torch.tensor(float(angle_degrees), dtype=dtype, device=device),
+        torch.tensor(shift, dtype=dtype, device=device),
         shift_center,
         rotation_center,
     )

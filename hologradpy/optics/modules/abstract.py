@@ -3,6 +3,8 @@
 from __future__ import annotations
 import functools
 import inspect
+import weakref
+from collections.abc import Mapping
 from typing import Callable, TypedDict, Any  # , Self
 
 import torch
@@ -67,7 +69,9 @@ def capture_init(init: Callable[..., None]) -> Callable[..., None]:
     return wrapper
 
 
-def _check_checkpoint_class(state: dict, expected: type, path: str) -> None:
+def _check_checkpoint_class(
+    state: Mapping[str, Any], expected: type, path: str
+) -> None:
     """Refuse a checkpoint written by a different module class.
 
     Mirrors what :meth:`hologradpy.optics.systems.OpticalSystem.load` does for a whole
@@ -81,7 +85,12 @@ def _check_checkpoint_class(state: dict, expected: type, path: str) -> None:
         )
 
 
-def _auto_init_forward(forward: Callable) -> Callable:
+# The wrappers __init_subclass__ installed, so a subclass that reuses a wrapped method
+# is not wrapped twice.
+_AUTO_INIT_WRAPPERS: weakref.WeakSet[Callable[..., Tensor]] = weakref.WeakSet()
+
+
+def _auto_init_forward(forward: Callable[..., Tensor]) -> Callable[..., Tensor]:
     """Wrap a subclass ``forward`` so the module lazily initializes itself from
     its input field on first use (replaces the old forward pre-hook).
     """
@@ -92,11 +101,11 @@ def _auto_init_forward(forward: Callable) -> Callable:
             self._lazy_initialize(complex_amplitude)
         return forward(self, complex_amplitude, *args, **kwargs)
 
-    wrapper._optics_wrapped = True
+    _AUTO_INIT_WRAPPERS.add(wrapper)
     return wrapper
 
 
-def _auto_init_adjoint(adjoint: Callable) -> Callable:
+def _auto_init_adjoint(adjoint: Callable[..., Tensor]) -> Callable[..., Tensor]:
     """Wrap a subclass ``adjoint`` so it requires the module to be initialized
     first -- its input is an output-plane field, so it cannot infer the input
     geometry and must have seen a forward() / initialize_from_geometry().
@@ -107,7 +116,7 @@ def _auto_init_adjoint(adjoint: Callable) -> Callable:
         self._ensure_initialized()
         return adjoint(self, complex_amplitude, *args, **kwargs)
 
-    wrapper._optics_wrapped = True
+    _AUTO_INIT_WRAPPERS.add(wrapper)
     return wrapper
 
 
@@ -137,11 +146,11 @@ class OpticsModule(RecordingMixin, nn.Module):
         # double-wrap.
         super().__init_subclass__(**kwargs)
         forward = cls.__dict__.get("forward")
-        if forward is not None and not getattr(forward, "_optics_wrapped", False):
-            cls.forward = _auto_init_forward(forward)
+        if forward is not None and forward not in _AUTO_INIT_WRAPPERS:
+            setattr(cls, "forward", _auto_init_forward(forward))
         adjoint = cls.__dict__.get("adjoint")
-        if adjoint is not None and not getattr(adjoint, "_optics_wrapped", False):
-            cls.adjoint = _auto_init_adjoint(adjoint)
+        if adjoint is not None and adjoint not in _AUTO_INIT_WRAPPERS:
+            setattr(cls, "adjoint", _auto_init_adjoint(adjoint))
 
     def __init__(
         self,

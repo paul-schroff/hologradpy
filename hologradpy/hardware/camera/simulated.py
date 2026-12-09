@@ -187,10 +187,16 @@ class SimulatedCameraTorch(Camera):
                 f"{type(self).__name__} must decorate __init__ with @capture_init "
                 "(or override get_checkpoint_spec) to support checkpointing."
             )
+        sensor_spec = getattr(self.sensor, "_init_kwargs", None)
+        if sensor_spec is None:
+            raise NotImplementedError(
+                f"{type(self.sensor).__name__} must decorate __init__ with "
+                "@capture_init to support checkpointing."
+            )
         spec = dict(spec)
         spec.pop("slm_camera_model", None)
         spec.pop("sensor", None)
-        spec.update(self.sensor._init_kwargs)
+        spec.update(sensor_spec)
         return spec
 
     @classmethod

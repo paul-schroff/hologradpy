@@ -13,7 +13,6 @@ from __future__ import annotations
 import math
 import operator
 import warnings
-from collections.abc import Callable
 from datetime import datetime
 from typing import Any, Generic, TypeVar, overload
 
@@ -24,6 +23,7 @@ from numpy.typing import NDArray
 from slmsuite.hardware.cameras.camera import Camera as SLMSuiteCamera
 from slmsuite.hardware.slms.slm import SLM as SLMSuiteSLM
 
+from ...geometry import ArrayTransform
 from ...phase_levels import LinearResponse, PhaseResponse
 from ...roi import ROI
 from ..camera import CapturedFrame, Camera, CameraOrientation
@@ -125,14 +125,14 @@ class SLMSuiteCameraAdapter(Camera):
         return str(self._camera.name)
 
     @property
-    def transform(self) -> Callable[[NDArray], NDArray]:
+    def transform(self) -> ArrayTransform:
         """The wrapped camera's frame transform, from the raw sensor frame to the
         displayed frame.
         """
         return self._camera.transform
 
     @transform.setter
-    def transform(self, transform: Callable[[NDArray], NDArray]) -> None:
+    def transform(self, transform: ArrayTransform) -> None:
         self._camera.transform = transform
 
     @property

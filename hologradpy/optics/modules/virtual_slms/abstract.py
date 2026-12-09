@@ -16,7 +16,7 @@ from ....grids import get_spatial_grid
 from ....phase_levels import PhaseResponse, PhaseResponseModule, LinearResponse
 from ..abstract import OpticsModule
 from ..pixel_crosstalk import PixelCrosstalk
-from ...complex_amplitude import ComplexAmplitude, FieldGeometry
+from ...complex_amplitude import ComplexAmplitude, FieldGeometry, require_field
 
 if TYPE_CHECKING:
     from typing_extensions import Self
@@ -213,7 +213,9 @@ class VirtualSLMBase(OpticsModule):
         phase = self.apply_phase_transforms(self.get_phase())
         transformed_phase = self.align_phase(phase, complex_amplitude.ndim)
 
-        complex_amplitude = complex_amplitude * torch.exp(1j * transformed_phase)
+        complex_amplitude = require_field(
+            complex_amplitude * torch.exp(1j * transformed_phase)
+        )
 
         return complex_amplitude.with_geometry(
             wavelength=complex_amplitude.wavelength,

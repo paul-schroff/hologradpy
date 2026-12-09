@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import torch
 from matplotlib.ticker import MaxNLocator
+from mpl_toolkits.mplot3d import Axes3D
 from numpy.typing import NDArray
 from scipy.ndimage import gaussian_filter
 
@@ -31,7 +32,6 @@ from ..visualizer import INTENSITY_CMAP, BaseVisualizer, GridCell, Panel, PlotLa
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
-    from mpl_toolkits.mplot3d import Axes3D
 
 # The crop of the spot without a lens reaches this many pixels from the spot.
 _FIRST_CROP_PIXELS = 150
@@ -357,7 +357,12 @@ class CameraFocusVisualizer(BaseVisualizer):
         axs.set_title(focus.instruction)
         axs.legend(title="Along")
 
-    def _stack_panel(self, axs: Axes3D) -> None:
+    def _stack_panel(self, axs: Axes) -> None:
+        if not isinstance(axs, Axes3D):
+            raise TypeError(
+                "The focus stack is drawn on 3D axes, so its cell needs "
+                'projection="3d".'
+            )
         focus = self.focus
         levels = np.linspace(math.exp(-2), 1.0, _STACK_LEVELS)
         for distance, spot, beam in zip(focus.defocus, focus.spots, focus.beams):

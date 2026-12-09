@@ -16,12 +16,14 @@ from ...profiles.zernike import (
     DEFAULT_UNIT_DISK_MODE,
     Zernike,
     Conventions,
+    UnitDiskMode,
     make_per_wavelength_coefficients,
 )
 from .abstract import OpticsModule
 from ..complex_amplitude import (
     ComplexAmplitude,
     broadcast_wavelength_operand,
+    require_field,
 )
 
 
@@ -53,7 +55,7 @@ class DiagonalElement(OpticsModule):
             transmission, complex_amplitude.ndim
         )
         modulated = complex_amplitude * transmission
-        return modulated.with_geometry(
+        return require_field(modulated).with_geometry(
             wavelength=complex_amplitude.wavelength,
             pixel_size=self.pixel_size_out,
         )
@@ -188,7 +190,7 @@ class ZernikePhase(DiagonalElement):
         number_of_radial_orders: int = 5,
         initial_coefficients: torch.Tensor | None = None,
         convention: Conventions = "Noll",
-        unit_disk_mode: str = DEFAULT_UNIT_DISK_MODE,
+        unit_disk_mode: UnitDiskMode = DEFAULT_UNIT_DISK_MODE,
     ) -> None:
         """
         Args:
@@ -207,7 +209,7 @@ class ZernikePhase(DiagonalElement):
         self.number_of_radial_orders: int = number_of_radial_orders
         self.initial_coefficients: torch.Tensor | None = initial_coefficients
         self.convention: Conventions = convention
-        self.unit_disk_mode: str = unit_disk_mode
+        self.unit_disk_mode: UnitDiskMode = unit_disk_mode
 
     def lazy_init(self: ZernikePhase, complex_amplitude: ComplexAmplitude) -> None:
         # Build the (n_coefficients, H, W) Zernike basis for the input

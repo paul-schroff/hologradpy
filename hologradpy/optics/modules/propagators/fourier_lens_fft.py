@@ -19,6 +19,7 @@ from ...complex_amplitude import (
     ComplexAmplitude,
     broadcast_wavelength_operand,
     pixel_area,
+    require_field,
 )
 
 # The number of samples above which an FFT sized from pixel_size_out warns of its
@@ -192,13 +193,13 @@ class FourierLensFFT(OpticsModule):
         # Perform 2D FFT and FFT shift if specified
         out = self._transform.forward(padded_complex_amplitude)
 
-        out = out.with_geometry(
+        out = require_field(out).with_geometry(
             wavelength=complex_amplitude.wavelength,
             pixel_size=self.pixel_size_out,
         )
 
         if self.power_normalized:
-            out = out * self._power_prefactor(out.ndim)
+            out = require_field(out * self._power_prefactor(out.ndim))
 
         return out
 
@@ -213,18 +214,16 @@ class FourierLensFFT(OpticsModule):
         """
         padded_complex_amplitude = self._transform.adjoint(complex_amplitude)
 
-        out: ComplexAmplitude = to_canvas(
-            padded_complex_amplitude, self.resolution_in
-        )
+        out = require_field(to_canvas(padded_complex_amplitude, self.resolution_in))
 
         out = out.with_geometry(
             wavelength=complex_amplitude.wavelength,
             pixel_size=self.pixel_size_in,
         )
         
-        out = out * self._transform.adjoint_scale
+        out = require_field(out * self._transform.adjoint_scale)
 
         if self.power_normalized:
-            out = out * self._power_prefactor(out.ndim)
+            out = require_field(out * self._power_prefactor(out.ndim))
 
         return out

@@ -229,11 +229,14 @@ class FeedbackCorrectorBase(ABC):
                 "phase retriever from, or a phase_retriever to drive."
             )
 
-        options = {} if loss_scale is None else {"loss_scale": loss_scale}
+        if loss_scale is None:
+            return PixelwisePhaseRetriever(
+                slm_camera_model=slm_camera_model, init_slm_phase=init_slm_phase
+            )
         return PixelwisePhaseRetriever(
             slm_camera_model=slm_camera_model,
             init_slm_phase=init_slm_phase,
-            **options,
+            loss_scale=loss_scale,
         )
 
     def target_center_pixels(self) -> tuple[float, float]:
@@ -825,7 +828,7 @@ class FeedbackCorrectorBase(ABC):
         value: float | Sequence[float], iterations: int, name: str
     ) -> list:
         """One value per iteration, from either a scalar or a sequence."""
-        if np.isscalar(value):
+        if isinstance(value, (int, float, np.generic)):
             return [value] * iterations
 
         values = list(value)

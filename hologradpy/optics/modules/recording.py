@@ -19,10 +19,10 @@ from collections.abc import Generator
 from contextlib import contextmanager
 
 import torch
-from torch import Tensor
+from torch import Tensor, nn
 
 
-class RecordingMixin:
+class RecordingMixin(nn.Module):
     """Adds ``record`` / ``record_samples`` / ``history`` to an ``nn.Module``.
 
     Subclasses override :meth:`recordables` to declare the named tensors to capture

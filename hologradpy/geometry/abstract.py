@@ -17,6 +17,7 @@ from numpy.typing import ArrayLike, NDArray
 
 if TYPE_CHECKING:
     import torch
+    from typing_extensions import Self
 
 
 class GeometricTransform(ABC):
@@ -57,7 +58,7 @@ class GeometricTransform(ABC):
         """
 
     @classmethod
-    def from_matrix(cls, matrix: ArrayLike) -> GeometricTransform:
+    def from_matrix(cls, matrix: ArrayLike) -> Self:
         """Wrap an existing 3x3 (or 2x3) matrix as this transform type."""
         return cls(matrix)
 
@@ -68,7 +69,7 @@ class GeometricTransform(ABC):
         mapped = homogeneous @ self._matrix.T
         return mapped[:, :2] / mapped[:, 2:3]
 
-    def inverse(self) -> GeometricTransform:
+    def inverse(self) -> Self:
         """The inverse transform (destination -> source), of the same type."""
         return type(self).from_matrix(np.linalg.inv(self._matrix))
 

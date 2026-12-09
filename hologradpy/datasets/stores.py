@@ -9,12 +9,12 @@ import gc
 import os
 from dataclasses import fields, is_dataclass
 from pathlib import Path
-from typing import Any, BinaryIO, Sequence, TypedDict, TypeVar
+from typing import Any, BinaryIO, Protocol, Sequence, TypedDict, TypeVar
 
 import asdf
 import numpy as np
 from asdf.tags.core import NDArrayType
-from numpy.typing import DTypeLike, NDArray
+from numpy.typing import ArrayLike, DTypeLike, NDArray
 
 from ..phase_levels import level_dtype
 from ..serialization import (
@@ -38,6 +38,15 @@ SAMPLE_DTYPE = np.float32
 
 # The depth the stored levels were quantized at.
 PHASE_BITDEPTH_KEY = "phase_bitdepth"
+
+
+class _Series(Protocol):
+    """A series in an open file, read one sample at a time."""
+
+    @property
+    def shape(self) -> tuple[int, ...]: ...
+
+    def __getitem__(self, index: int) -> ArrayLike: ...
 
 
 class CapturedSample(TypedDict):
@@ -121,11 +130,7 @@ class _SampleStore:
                 return int(array.shape[0])
         return 0
 
-    def _read_series(self, names: Sequence[str]) -> dict:
-        """The named series in full, still belonging to the open file."""
-        return {name: self._series(name) for name in names}
-
-    def _series(self, name: str) -> NDArrayType | None:
+    def _series(self, name: str) -> _Series | None:
         return self._require_file().tree.get(_BLOCK_NAMES[name])
 
     def _require_file(self) -> asdf.AsdfFile:
@@ -240,11 +245,13 @@ class CaptureStore(_SampleStore):
 
     def read(self, index: int) -> CapturedSample:
         """One frame and the levels that produced it."""
-        series = self._read_series(("camera_image", "slm_levels"))
+        camera_images = self._series("camera_image")
+        slm_levels = self._series("slm_levels")
+        if camera_images is None or slm_levels is None:
+            raise ValueError(f"{self.path} holds no camera images or no SLM levels.")
         return {
-            name: np.array(array[index])
-            for name, array in series.items()
-            if array is not None
+            "camera_image": np.array(camera_images[index]),
+            "slm_levels": np.array(slm_levels[index]),
         }
 
     @property

@@ -9,6 +9,7 @@ import torch
 import torch.nn as nn
 from jaxtyping import Complex, Float
 
+from .utils import SupportsAsTensor
 from .vector_fields import forward_difference
 
 if TYPE_CHECKING:
@@ -509,7 +510,7 @@ class LossVorticity(LossFunction):
     ) -> Float[torch.Tensor, ""]:
         field = _measured_field(field, "LossVorticity")
         _reject_field_vector(field, "LossVorticity")
-        field = field.as_tensor() if hasattr(field, "as_tensor") else field
+        field = field.as_tensor() if isinstance(field, SupportsAsTensor) else field
         intensity = field_intensity(field) + 1e-12
         _, gradient_x = torch.gradient(field.conj(), dim=(-2, -1))
         gradient_y, _ = torch.gradient(field, dim=(-2, -1))

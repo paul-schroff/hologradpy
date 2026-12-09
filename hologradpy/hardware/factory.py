@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import importlib
 import inspect
+from abc import ABCMeta
 from typing import Any, Callable, ParamSpec, TypeVar, overload
 
 from .camera import Camera
@@ -128,9 +129,11 @@ def _resolve_backend(
                 f"Unknown {kind} backend {driver!r}. Registered: {sorted(registry)}."
             )
         entry = registry[driver]
+        resolved = (
+            _import_spec(entry, driver, kind) if isinstance(entry, str) else entry
+        )
     else:
-        entry = driver
-    resolved = _import_spec(entry, driver, kind) if isinstance(entry, str) else entry
+        resolved = driver
     _reject_incomplete_driver(resolved, kind)
     return resolved
 
@@ -145,7 +148,7 @@ def _reject_incomplete_driver(driver: Callable[..., Any], kind: str) -> None:
     Raises:
         TypeError: ``driver`` is an abstract class, which cannot be constructed.
     """
-    if not (isinstance(driver, type) and inspect.isabstract(driver)):
+    if not (isinstance(driver, ABCMeta) and inspect.isabstract(driver)):
         return
     missing = ", ".join(sorted(driver.__abstractmethods__))
     raise TypeError(
