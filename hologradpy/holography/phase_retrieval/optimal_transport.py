@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Generator
+from contextlib import contextmanager
 from typing import Callable
 
 import numpy as np
@@ -193,16 +195,17 @@ class OptimalTransportPhaseRetriever(PhaseRetrieverBase):
         kernel_x = _kernel(source_x / slm_scale, wanted_x / target_scale, epsilon)
 
         # Weighted by the target's own metres, so the map is returned in metres.
-        map_y, map_x = _separable_map(
-            beam,
-            target,
-            kernel_y,
-            kernel_x,
-            target_axis_y,
-            target_axis_x,
-            number_of_iterations,
-            on_sweep,
-        )
+        with _flush_denormals():
+            map_y, map_x = _separable_map(
+                beam,
+                target,
+                kernel_y,
+                kernel_x,
+                target_axis_y,
+                target_axis_x,
+                number_of_iterations,
+                on_sweep,
+            )
         # The map holds image-plane positions measured from the image-plane position of
         # the output grid's centre. The lens needs focal-plane positions, measured from
         # the zeroth order.
@@ -237,6 +240,27 @@ def _kernel(
     """
     separation = source_axis[:, None] - target_axis[None, :]
     return torch.exp(-(separation**2) / (2 * epsilon))
+
+
+@contextmanager
+def _flush_denormals() -> Generator[None, None, None]:
+    """Treat denormal floats as zero on the CPU while the block runs."""
+    previous = _is_flushing_denormals()
+    torch.set_flush_denormal(True)
+    try:
+        yield
+    finally:
+        torch.set_flush_denormal(previous)
+
+
+def _is_flushing_denormals() -> bool:
+    """Whether the CPU treats a denormal float as zero at the moment.
+
+    PyTorch sets the flag but has no getter for it. The function multiplies the
+    smallest denormal float64 by one, and the product is zero when the flag is set.
+    """
+    smallest_denormal = torch.tensor(5e-324, dtype=torch.float64)
+    return bool(smallest_denormal * 1.0 == 0)
 
 
 def _safe_divide(numerator: torch.Tensor, denominator: torch.Tensor) -> torch.Tensor:
