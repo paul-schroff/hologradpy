@@ -4,11 +4,11 @@ from dataclasses import replace
 
 import torch
 from jaxtyping import Complex
-from scipy.fft import next_fast_len
 from torch import Tensor
 
 from ..abstract import OpticsModule, capture_init
 from ...complex_amplitude import BatchSpec, ComplexAmplitude, FieldGeometry
+from ....fourier_transforms import next_fast_fft_length
 
 DEFAULT_BLOCK = 2**22
 
@@ -157,11 +157,13 @@ class RayleighSommerfeld(OpticsModule):
         pixel = complex_amplitude.pixel_size.reshape(-1, 2)[0].to(torch.float64)
         area = pixel[0] * pixel[1]
 
+        device = complex_amplitude.device
         sizes = tuple(
-            next_fast_len(resolution_in[axis] + resolution_out[axis] - 1)
+            next_fast_fft_length(
+                resolution_in[axis] + resolution_out[axis] - 1, device
+            )
             for axis in range(2)
         )
-        device = complex_amplitude.device
         offsets_y = self._offset_axis(
             resolution_in[0], resolution_out[0], pixel[0], sizes[0], device
         )

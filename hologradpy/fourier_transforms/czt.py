@@ -6,11 +6,10 @@ from typing import TYPE_CHECKING
 import torch
 from torch import Tensor
 
-from scipy.fft import next_fast_len
-
 from ..grids import centered_indices
 from ..utils import resolve_device, to_canvas
 from .abstract import FourierBase
+from .fft import next_fast_fft_length
 from .sampling import (
     get_zoom_frequency_axes,
     get_zoom_frequency_grid,
@@ -22,8 +21,8 @@ if TYPE_CHECKING:
     from ..roi import ROI
 
 
-def _convolution_length(length: int, points: int) -> int:
-    return next_fast_len(length + points - 1)
+def _convolution_length(length: int, points: int, device: torch.device) -> int:
+    return next_fast_fft_length(length + points - 1, device)
 
 
 def _czt_forward_last(
@@ -49,7 +48,7 @@ def _czt_forward_last(
     pre_chirp = torch.exp(-1j * (omega0 * n + 0.5 * step * n * n)).to(chirp_dtype)
     kernel = torch.exp(0.5j * step * m * m).to(chirp_dtype)
 
-    convolution_length = _convolution_length(length, points)
+    convolution_length = _convolution_length(length, points, device)
     convolution = torch.fft.ifft(
         torch.fft.fft(field * pre_chirp, n=convolution_length, dim=-1)
         * torch.fft.fft(kernel, n=convolution_length),
@@ -84,7 +83,7 @@ def _czt_adjoint_last(
     pre_chirp = torch.exp(1j * (0.5 * step * k * k - uniform * (length // 2)))
     kernel = torch.exp(-0.5j * step * m * m).to(chirp_dtype)
 
-    convolution_length = _convolution_length(points, length)
+    convolution_length = _convolution_length(points, length, device)
     convolution = torch.fft.ifft(
         torch.fft.fft(
             samples * pre_chirp.to(chirp_dtype), n=convolution_length, dim=-1
@@ -179,7 +178,9 @@ class ChirpZPartialAffine(FourierBase):
         self._shear_band = (low, high)
         reach = math.ceil(float(self._shear.detach().abs().max()))
         reach += windowed_shift_half_width(self._shear_band, self._shear_tolerance)
-        self._sheared_rows = next_fast_len(rows + 2 * reach)
+        self._sheared_rows = next_fast_fft_length(
+            rows + 2 * reach, row_frequencies.device
+        )
 
     def _shear_field(self, field: Tensor) -> Tensor:
         """Shift every column of ``field`` along the rows by its entry of the shear."""

@@ -18,7 +18,9 @@ from hologradpy.utils import to_canvas
 from hologradpy.fourier_transforms import (
     fft_2d,
     ChirpZPartialAffine,
+    next_fast_fft_length,
 )
+from hologradpy.fourier_transforms import czt as chirp_z_module
 from hologradpy.roi import ROI
 
 
@@ -300,6 +302,47 @@ def test_rotation_of_a_field_that_fills_its_frame_is_exact(
     expected = _direct_sum(transform, field).reshape(48, 48)
 
     assert _relative_error(transform.forward(field), expected) < 1e-10
+
+
+def test_the_cuda_fft_lengths_keep_the_rotation_exact(
+    float64_default, monkeypatch
+) -> None:
+    """On a CUDA device, the convolutions and the sheared rows take the next product of
+    2, 3, 5 and 7. The 109-point convolutions of this transform take 112 points there
+    and 110 on the CPU. The transform matches the direct sum, and its adjoint stays its
+    conjugate transpose.
+    """
+    cuda = torch.device("cuda")
+    minimums = []
+
+    def cuda_length(minimum: int, device: torch.device) -> int:
+        minimums.append(minimum)
+        return next_fast_fft_length(minimum, cuda)
+
+    monkeypatch.setattr(chirp_z_module, "next_fast_fft_length", cuda_length)
+    generator = torch.Generator().manual_seed(1)
+    field = _random_phase_field(64)
+    samples = torch.randn(46, 46, generator=generator) + 1j * torch.randn(
+        46, 46, generator=generator
+    )
+    transform = ChirpZPartialAffine(
+        (64, 64), (46, 46), (1.7, 1.7), (0.21, -0.13), math.radians(3.0)
+    )
+    expected = _direct_sum(transform, field).reshape(46, 46)
+
+    forward = transform.forward(field)
+    forward_inner = (forward * samples.conj()).sum()
+    adjoint_inner = (field * transform.adjoint(samples).conj()).sum()
+
+    cpu = torch.device("cpu")
+    assert any(
+        next_fast_fft_length(minimum, cuda) != next_fast_fft_length(minimum, cpu)
+        for minimum in minimums
+    )
+    assert _relative_error(forward, expected) < 1e-10
+    assert abs(complex(forward_inner - adjoint_inner)) < 1e-12 * abs(
+        complex(forward_inner)
+    )
 
 
 def test_the_windowed_rotation_keeps_the_adjoint_its_transpose(float64_default) -> None:

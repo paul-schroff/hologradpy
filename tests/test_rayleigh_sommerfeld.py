@@ -12,10 +12,14 @@ from __future__ import annotations
 import pytest
 import torch
 
+from hologradpy.fourier_transforms import next_fast_fft_length
 from hologradpy.optics.complex_amplitude import ComplexAmplitude, FieldGeometry
 from hologradpy.optics.modules.propagators import (
     AngularSpectrumMethod,
     RayleighSommerfeld,
+)
+from hologradpy.optics.modules.propagators import (
+    rayleigh_sommerfeld as rayleigh_sommerfeld_module,
 )
 from hologradpy.utils import as_image
 
@@ -148,6 +152,35 @@ def test_the_routes_agree_on_a_smaller_output_window() -> None:
     convolved = torch.as_tensor(RayleighSommerfeld(DISTANCE, **options)(field))
 
     assert convolved.shape[-2:] == (20, 12)
+    assert float((summed - convolved).abs().max() / summed.abs().max()) < 1e-9
+
+
+def test_the_cuda_fft_lengths_keep_the_convolution_route_exact(monkeypatch) -> None:
+    """On a CUDA device, the convolution is padded to the next product of 2, 3, 5 and
+    7. A 64-sample field and a 46-sample output take 112 samples there and 110 on the
+    CPU, and the route still matches the sum.
+    """
+    cuda = torch.device("cuda")
+    minimums = []
+
+    def cuda_length(minimum: int, device: torch.device) -> int:
+        minimums.append(minimum)
+        return next_fast_fft_length(minimum, cuda)
+
+    monkeypatch.setattr(rayleigh_sommerfeld_module, "next_fast_fft_length", cuda_length)
+    field = _aperture(2e-6, 64)
+    options = dict(resolution_out=(46, 46))
+
+    summed = torch.as_tensor(
+        RayleighSommerfeld(DISTANCE, convolution=False, **options)(field)
+    )
+    convolved = torch.as_tensor(RayleighSommerfeld(DISTANCE, **options)(field))
+
+    cpu = torch.device("cpu")
+    assert any(
+        next_fast_fft_length(minimum, cuda) != next_fast_fft_length(minimum, cpu)
+        for minimum in minimums
+    )
     assert float((summed - convolved).abs().max() / summed.abs().max()) < 1e-9
 
 

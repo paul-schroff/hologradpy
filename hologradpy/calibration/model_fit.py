@@ -306,6 +306,7 @@ class ModelFitter:
         )
         frames = self.frames.subset(indices)
         region = frames.region
+        region_indices = region.flatten().nonzero().squeeze(-1)
         pixel_count = int(region.sum())
         number_of_frames = len(frames)
 
@@ -319,7 +320,9 @@ class ModelFitter:
                 frames.band_mask,
             )
         noise_floor = 0.0 if noise is None else noise
-        measured_roots = (measured[:, region] + noise_floor).sqrt()
+        measured_roots = (
+            measured.flatten(-2).index_select(-1, region_indices) + noise_floor
+        ).sqrt()
 
         wanted = {id(parameter) for parameter in self.trainable_parameters()}
         names, parameters = zip(
@@ -359,7 +362,8 @@ class ModelFitter:
             field = torch.func.functional_call(
                 model, dict(zip(names, values[: len(names)])), (incident,)
             )
-            intensity = field_on_frames(field, frames.roi).abs()[:, region] ** 2
+            amplitude = field_on_frames(field, frames.roi).abs().flatten(-2)
+            intensity = amplitude.index_select(-1, region_indices) ** 2
             intensity = intensity / intensity.sum(dim=-1, keepdim=True) * pixel_count
             return (intensity + noise_floor).sqrt() - measured_roots[frames_of_chunk]
 
