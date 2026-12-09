@@ -47,6 +47,7 @@ setup(
     license=license,
     url=url,
     packages=find_packages(include=["hologradpy", "hologradpy.*"]),
+    package_data={"hologradpy": ["py.typed"]},
     python_requires=">=3.10",
     install_requires=requirements,
     extras_require=extras,
