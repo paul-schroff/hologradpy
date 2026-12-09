@@ -458,7 +458,7 @@ class SLMSuiteSLMAdapter(SLM):
         self._slm.settle_time_s = seconds
 
     @property
-    def display(self) -> NDArray:  # ty: ignore[incompatible-property-override]
+    def display(self) -> NDArray:
         """The displayed gray levels.
 
         This is the wrapped SLM's own buffer, cropped to :attr:`resolution` after

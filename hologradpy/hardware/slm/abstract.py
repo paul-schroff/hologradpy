@@ -42,12 +42,19 @@ class SLM(ABC):
     Attributes:
         settle_time: The settling time of the SLM in seconds. ``set_levels`` waits
             this long after each write. Zero means no wait.
-        display: The displayed gray levels, or None when the device does not report
-            them.
     """
 
     settle_time: float = 0.0
-    display: NDArray | None = None
+    _display: NDArray | None = None
+
+    @property
+    def display(self) -> NDArray | None:
+        """The displayed gray levels, or None when the device does not report them.
+
+        A device that reports its levels stores them in ``_display`` when it displays a
+        pattern.
+        """
+        return self._display
 
     @property
     @abstractmethod

@@ -57,7 +57,7 @@ class SimulatedSLMTorch(SLM):
         self._bitdepth = int(bitdepth)
         self._response: PhaseResponse = LinearResponse(bitdepth=self._bitdepth)
 
-        self.display = np.zeros(
+        self._display = np.zeros(
             self._resolution, dtype=level_dtype(self._bitdepth)
         )
 
@@ -143,8 +143,8 @@ class SimulatedSLMTorch(SLM):
         # image has been captured yet.
         if not self.virtual_slm.initialized:
             self.virtual_slm.initialize_for_slm_plane(self.input_geometry)
-        self.display = checked
-        self.virtual_slm.set_levels(self.display, self.bitdepth)
+        self._display = checked
+        self.virtual_slm.set_levels(checked, self.bitdepth)
 
     def close(self) -> None:
         pass

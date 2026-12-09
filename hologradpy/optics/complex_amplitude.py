@@ -939,7 +939,13 @@ class ComplexAmplitude(Tensor):
     def eps(self: ComplexAmplitude) -> float:
         return torch.finfo(self.dtype_r).eps
 
-    def __repr__(self) -> str:  # ty: ignore[incompatible-method-override]
+    def __repr__(self, *, tensor_contents: str | None = None) -> str:
+        """A summary of the field's shape, components, dtype and sampling.
+
+        Args:
+            tensor_contents: The keyword of :meth:`torch.Tensor.__repr__`, which the
+                summary leaves out.
+        """
         return (
             f"ComplexAmplitude(shape={tuple(self._data.shape)}, "
             f"number_of_components={self.number_of_components}, "
