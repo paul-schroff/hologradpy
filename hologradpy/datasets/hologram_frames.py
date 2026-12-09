@@ -67,8 +67,31 @@ class HologramFrames(Dataset):
         self.band_mask: Tensor | None = band_mask
         self.background_level: float | None = background_level
         self.dtype: torch.dtype = dtype
-        self.levels: Tensor | None = None
-        self.frames: Tensor | None = None
+        self._levels: Tensor | None = None
+        self._frames: Tensor | None = None
+
+    @property
+    def levels(self) -> Tensor:
+        """The displayed levels of the holograms, ``(N, H, W)``.
+
+        Raises:
+            RuntimeError: The set holds no holograms.
+        """
+        if self._levels is None:
+            raise RuntimeError("The set holds no holograms. Add them with append().")
+        return self._levels
+
+    @property
+    def frames(self) -> Tensor:
+        """The frames measured for the holograms, ``(N, h, w)``, each with a mean of 1
+        over the region.
+
+        Raises:
+            RuntimeError: The set holds no holograms.
+        """
+        if self._frames is None:
+            raise RuntimeError("The set holds no holograms. Add them with append().")
+        return self._frames
 
     @classmethod
     def from_capture(
@@ -155,7 +178,7 @@ class HologramFrames(Dataset):
         return hologram_frames
 
     def __len__(self) -> int:
-        return 0 if self.frames is None else len(self.frames)
+        return 0 if self._frames is None else len(self._frames)
 
     def __getitem__(self, index: int) -> dict[str, Tensor | int]:
         return {
@@ -192,8 +215,8 @@ class HologramFrames(Dataset):
             background_level=self.background_level,
             dtype=self.dtype,
         )
-        subset.levels = self.levels[chosen.to(self.levels.device)]
-        subset.frames = self.frames[chosen.to(self.frames.device)]
+        subset._levels = self.levels[chosen.to(self.levels.device)]
+        subset._frames = self.frames[chosen.to(self.frames.device)]
         return subset
 
     def _extend(self, levels: NDArray | Tensor, frames: NDArray | Tensor) -> None:
@@ -206,8 +229,8 @@ class HologramFrames(Dataset):
         region = self.region.to(self.dtype)
         means = (frames * region).sum(dim=(-2, -1), keepdim=True) / region.sum()
         frames = frames / means.clamp_min(torch.finfo(self.dtype).tiny)
-        if self.levels is not None:
+        if self._frames is not None:
             levels = torch.cat([self.levels, levels])
             frames = torch.cat([self.frames, frames])
-        self.levels = levels
-        self.frames = frames
+        self._levels = levels
+        self._frames = frames

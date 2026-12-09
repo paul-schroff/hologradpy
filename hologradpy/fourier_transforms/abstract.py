@@ -13,7 +13,7 @@ class FourierBase(nn.Module):
     def __init__(
         self,
         resolution: tuple[int, int],
-        frequencies: Tensor,
+        frequencies: Tensor | None,
         resolution_out: tuple[int, int] | None = None,
         device: torch.device | None = None,
     ) -> None:

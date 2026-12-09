@@ -61,7 +61,7 @@ class OptimalTransportPhaseRetriever(PhaseRetrieverBase):
         Args:
             target: Target intensity, on the model's output grid.
         """
-        self.target = target.detach()
+        self._target = target.detach()
 
     def _beam(self) -> torch.Tensor:
         """The beam at the SLM, on the SLM's own grid."""

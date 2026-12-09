@@ -110,7 +110,7 @@ class SLM(ABC):
         if apply_vendor_correction is None:
             apply_vendor_correction = self._vendor_correction is not None
         if apply_vendor_correction:
-            phase = phase + self._vendor_phase
+            phase = phase + self.vendor_phase
 
         self.set_levels(self.phase_to_levels(phase))
         self._last_phase = requested
@@ -228,7 +228,7 @@ class SLM(ABC):
         return self._vendor_correction
 
     @property
-    def _vendor_phase(self) -> NDArray:
+    def vendor_phase(self) -> NDArray:
         """The vendor correction as a phase in radians on the nominal scale,
         ``-2 pi V / 2**bitdepth`` for ``V`` levels.
 
@@ -343,6 +343,23 @@ class SLM(ABC):
         return int(bitdepth)
 
     @property
+    def _required_phase_response(self) -> phase_levels.PhaseResponse:
+        """The phase response, for a conversion that needs one. Every device with a
+        bit depth has one.
+
+        Raises:
+            ValueError: The device reports no bit depth, so there are no levels to
+                convert to.
+        """
+        response = self.phase_response
+        if response is None:
+            raise ValueError(
+                f"{type(self).__name__} reports no bitdepth, so its phase cannot be "
+                "expressed as display levels."
+            )
+        return response
+
+    @property
     def phase_response(self) -> phase_levels.PhaseResponse | None:
         """Gray level to phase response of the SLM.
 
@@ -427,7 +444,7 @@ class SLM(ABC):
         bitdepth = self._required_bitdepth
         if torch.is_tensor(phase):
             phase = phase.detach().cpu()
-        levels = self.phase_response.display_levels(np.asarray(phase))
+        levels = self._required_phase_response.display_levels(np.asarray(phase))
         return levels.astype(phase_levels.level_dtype(bitdepth), copy=False)
 
     @property

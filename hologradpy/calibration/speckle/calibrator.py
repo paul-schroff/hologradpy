@@ -88,10 +88,39 @@ class SpeckleCalibrator(CalibratorBase):
             zeroth_order_mask_waists=zeroth_order_mask_waists,
         )
 
-        self.capture_data: SpeckleCaptureData | None = None
-        self.fitter: ModelFitter | None = None
+        self._capture_data: SpeckleCaptureData | None = None
+        self._fitter: ModelFitter | None = None
         self.loss_history: list[float] = []
         self.loss_component_history: dict[str, list[float]] = {}
+
+    @property
+    def capture_data(self) -> SpeckleCaptureData:
+        """The dataset of the last :meth:`fit` or :meth:`dataset_visualization_data`.
+
+        Raises:
+            RuntimeError: No dataset has been captured or passed.
+        """
+        if self._capture_data is None:
+            raise RuntimeError(
+                "The calibrator holds no dataset. Capture one with "
+                "calibrator.dataset_generator.generate_dataset(...) and pass it to "
+                "fit(), or call calibrate() to do both."
+            )
+        return self._capture_data
+
+    @property
+    def fitter(self) -> ModelFitter:
+        """The fitter of the last :meth:`fit`.
+
+        Raises:
+            RuntimeError: No dataset has been fitted.
+        """
+        if self._fitter is None:
+            raise RuntimeError(
+                "The calibrator has fitted no dataset. Call fit() or calibrate() "
+                "first."
+            )
+        return self._fitter
 
     def _map_camera(self) -> CameraMapping:
         """Map the camera when no mapping was supplied, using :class:`SpotArrayMapper`.
@@ -197,9 +226,9 @@ class SpeckleCalibrator(CalibratorBase):
             RuntimeError: No dataset has been captured or passed.
         """
         if capture_data is not None:
-            self.capture_data = capture_data
+            self._capture_data = capture_data
 
-        if self.capture_data is None:
+        if self._capture_data is None:
             raise RuntimeError(
                 "No dataset to fit. Capture one with "
                 "calibrator.dataset_generator.generate_dataset(...) and pass it as "
@@ -214,7 +243,7 @@ class SpeckleCalibrator(CalibratorBase):
             background=background,
             equivalent_exposure=self.capture_data.camera_data.equivalent_exposure,
         )
-        self.fitter = self.fitter_type(self.slm_camera_model, frames)
+        self._fitter = self.fitter_type(self.slm_camera_model, frames)
         self.loss_history = self._fit(
             self.fitter, subset_indices, verbose, **fit_settings
         )
@@ -241,9 +270,9 @@ class SpeckleCalibrator(CalibratorBase):
             RuntimeError: If no dataset has been captured or loaded yet.
         """
         if capture_data is not None:
-            self.capture_data = capture_data
+            self._capture_data = capture_data
 
-        if self.capture_data is None:
+        if self._capture_data is None:
             raise RuntimeError(
                 "No dataset to show. Capture one with "
                 "calibrator.dataset_generator.generate_dataset(...) and pass it as "

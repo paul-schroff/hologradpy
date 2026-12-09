@@ -775,6 +775,8 @@ class FeedbackCorrectorBase(ABC):
             for raw, fit in zip(raws, fits)
         ]
         mean = torch.stack(moved).mean(dim=0)
+        # frame_count is at least 1, so the loop captured a frame.
+        assert captured_total is not None
         return (
             normalize(mean, region.to(mean.dtype)),
             fits,

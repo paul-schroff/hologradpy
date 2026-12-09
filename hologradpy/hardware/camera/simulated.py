@@ -108,9 +108,11 @@ class SimulatedCameraTorch(Camera):
         # affine.
         output_module = slm_camera_model[-1]
 
-        pixel_size_out = output_module.pixel_size_out
-        if pixel_size_out is None:
-            pixel_size_out = getattr(output_module, "_pixel_size_out_init", None)
+        pixel_size_out = (
+            output_module.pixel_size_out
+            if output_module.initialized
+            else getattr(output_module, "_pixel_size_out_init", None)
+        )
         if pixel_size_out is None:
             raise ValueError(
                 "Could not infer camera pixel size from the final optical "

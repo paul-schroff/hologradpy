@@ -179,7 +179,7 @@ class CaptureStore(_SampleStore):
         *,
         frame_shape: tuple[int, int],
         slm_levels: Sequence[NDArray],
-        phase_bitdepth: int,
+        phase_bitdepth: int | None,
         frame_dtype: DTypeLike = SAMPLE_DTYPE,
     ) -> CaptureStore:
         """Open a store and write everything but the camera frames.
@@ -192,7 +192,8 @@ class CaptureStore(_SampleStore):
             frame_shape: ``(height, width)`` of one camera frame.
             slm_levels: The patterns to display, known up front because the tree is
                 written before the first frame streams.
-            phase_bitdepth: The depth those levels were quantized at.
+            phase_bitdepth: The depth those levels were quantized at. With None, the
+                store records no depth and keeps the levels as 8-bit.
             frame_dtype: What one frame is stored as. The default is wide enough for any
                 camera this drives.
 
@@ -220,7 +221,7 @@ class CaptureStore(_SampleStore):
         *,
         camera_images: Sequence[NDArray],
         slm_levels: Sequence[NDArray],
-        phase_bitdepth: int,
+        phase_bitdepth: int | None,
         frame_dtype: DTypeLike = SAMPLE_DTYPE,
     ) -> Path:
         """Write a complete capture in one call, for one that fits in memory."""
@@ -287,7 +288,10 @@ class RetrievalStepStore(_SampleStore):
         )
 
     def read(self, index: int) -> RetrievalSample:
-        return {"slm_fraction": np.array(self._series("slm_fraction")[index])}
+        fractions = self._series("slm_fraction")
+        if fractions is None:
+            raise ValueError(f"{self.path} holds no SLM fractions.")
+        return {"slm_fraction": np.array(fractions[index])}
 
 
 def _realised(value: Any) -> Any:

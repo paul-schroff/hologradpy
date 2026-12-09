@@ -665,15 +665,15 @@ class SLMFourierLensModel(OpticalSystem):
             SLMFourierLensModel: This model, with its partial affine at identity.
         """
         partial_affine = self.focal_plane_partial_affine
-        held_state = None
-        if partial_affine is not None:
-            held_state = copy.deepcopy(partial_affine.state_dict())
-            partial_affine.reset()
+        if partial_affine is None:
+            yield self
+            return
+        held_state = copy.deepcopy(partial_affine.state_dict())
+        partial_affine.reset()
         try:
             yield self
         finally:
-            if held_state is not None:
-                partial_affine.load_state_dict(held_state)
+            partial_affine.load_state_dict(held_state)
 
     def calibrate_from_mapping(self, mapping: CameraMapping) -> None:
         """Calibrate the focal-plane partial affine from a fitted camera ``mapping``.
@@ -707,7 +707,7 @@ class SLMFourierLensModel(OpticalSystem):
                 "from a mapping."
             )
         mapping.check_unmirrored()
-        if self[-1].pixel_size_out is not None:
+        if self[-1].initialized:
             mapping.check_output_plane(*self.output_plane)
         partial_affine.set(mapping.partial_affine)
 

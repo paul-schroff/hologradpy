@@ -83,7 +83,9 @@ class GenTLCamera(Camera):
         self._harvester.add_file(str(cti_path))
         self._harvester.update()
 
-        self._acquirer = self._harvester.create(self._device_index(serial))
+        self._acquirer = self._harvester.create(
+            self._device_index(self._harvester, serial)
+        )
         self._node_map = self._acquirer.remote_device.node_map
 
         self._configure(pixel_format=pixel_format, gain=gain)
@@ -97,9 +99,9 @@ class GenTLCamera(Camera):
 
         self._acquirer.start()
 
-    def _device_index(self, serial: str | None) -> int:
-        """Which of the attached cameras to open."""
-        devices = self._harvester.device_info_list
+    def _device_index(self, harvester: Any, serial: str | None) -> int:
+        """Which of the cameras attached to ``harvester`` to open."""
+        devices = harvester.device_info_list
         if not devices:
             raise ValueError(
                 "The producer reported no cameras. Check that the camera is connected "
@@ -216,11 +218,11 @@ class GenTLCamera(Camera):
         reads out the smallest window on its increment grid that holds the region. Every
         frame is cropped to the region.
         """
-        self._acquirer.stop()
+        self._open_acquirer.stop()
         try:
             self._write_roi(roi)
         finally:
-            self._acquirer.start()
+            self._open_acquirer.start()
             self.frames_since_start = 0
 
     def _write_roi(self, roi: ROI | None) -> None:
@@ -339,7 +341,7 @@ class GenTLCamera(Camera):
 
         self._execute("TriggerSoftware")
 
-        with self._acquirer.fetch() as buffer:
+        with self._open_acquirer.fetch() as buffer:
             component = buffer.payload.components[0]
             # A copy, since the buffer returns to the transport at the end of the with.
             frame = np.array(
@@ -376,8 +378,8 @@ class GenTLCamera(Camera):
         Far cheaper than rebuilding the producer and the acquirer, which is what makes
         ``frames_before_restart`` bearable as a workaround.
         """
-        self._acquirer.stop()
-        self._acquirer.start()
+        self._open_acquirer.stop()
+        self._open_acquirer.start()
         self.frames_since_start = 0
 
     # Diagnostics and teardown ---------------------------------------------------
@@ -421,6 +423,17 @@ class GenTLCamera(Camera):
         if acquiring is None:
             return None
         return bool(acquiring() if callable(acquiring) else acquiring)
+
+    @property
+    def _open_acquirer(self) -> Any:
+        """The producer's image acquirer, while the camera is open.
+
+        Raises:
+            RuntimeError: The camera has been closed.
+        """
+        if self._acquirer is None:
+            raise RuntimeError(f"This {type(self).__name__} has been closed.")
+        return self._acquirer
 
     def close(self) -> None:
         """Stop streaming and hand the camera back. Safe to call more than once."""

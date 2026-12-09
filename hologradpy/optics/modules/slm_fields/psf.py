@@ -229,6 +229,8 @@ class PSFSLMField(SLMField):
                 )
             kernel, self.wavefront_fit_residual = self._fitted_kernel(wavefront)
         elif self.init_psf_kernel is not None:
+            # The constructor takes the kernel with its pitch.
+            assert self.init_psf_kernel_pixel_size is not None
             spot = self.init_psf_kernel.to(device=device, dtype=self._complex_dtype)
             spot_shape = as_resolution(spot.shape[-2:])
             spot_to_slm = self._transform_to_slm_grid(

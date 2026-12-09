@@ -19,11 +19,11 @@ class SaveDict(TypedDict):
 
     ``class_name`` identifies what wrote it, so a state dict cannot be loaded into an
     unrelated module. ``kwargs`` are the constructor arguments :func:`capture_init`
-    recorded, so the file can be reopened.
+    recorded, so the file can be reopened, or None for a class without it.
     """
 
     class_name: str
-    kwargs: dict[str, Any]
+    kwargs: dict[str, Any] | None
     state_dict: dict[str, Any]
     input_geometry: FieldGeometry
     resolution_out: tuple[int, int]
@@ -307,7 +307,7 @@ class OpticsModule(RecordingMixin, nn.Module):
 
     @property
     def input_geometry(self) -> FieldGeometry:
-        if not self.initialized:
+        if self._input_geometry is None:
             raise ValueError(
                 "OpticsModule.input_geometry is not available until the first "
                 "forward() call."
@@ -334,25 +334,37 @@ class OpticsModule(RecordingMixin, nn.Module):
 
     @property
     def pixel_size_out(self) -> Tensor:
-        """Output pixel size in metres.
-
-        Note: this is ``None`` until the module is lazily initialized (the tensor
-        is built in ``lazy_init``). This is intentional and relied upon -- callers
-        that need it before a forward pass fall back to the constructor value
-        ``_pixel_size_out_init`` (see ``SimulatedCameraTorch``).
+        """Output pixel size in metres, built on the first forward pass.
 
         Returns:
-            Tensor: Output pixel size (height, width), or ``None`` before init.
+            Tensor: Output pixel size (height, width).
+
+        Raises:
+            ValueError: The module has not run yet.
         """
+        if self._pixel_size_out is None:
+            raise ValueError(
+                "OpticsModule.pixel_size_out is not available until the first "
+                "forward() call."
+            )
         return self._pixel_size_out
 
     @property
     def resolution_out(self) -> tuple[int, int]:
-        """Output resolution in pixels.
+        """Output resolution in pixels, from the constructor or the first forward pass.
 
         Returns:
             tuple[int, int]: Output resolution (height, width).
+
+        Raises:
+            ValueError: The module has not run yet, and its constructor was given no
+                output resolution.
         """
+        if self._resolution_out is None:
+            raise ValueError(
+                "OpticsModule.resolution_out is not available until the first "
+                "forward() call."
+            )
         return self._resolution_out
 
     @property
@@ -362,7 +374,15 @@ class OpticsModule(RecordingMixin, nn.Module):
         Returns:
             int: One for a scalar field and three for a field vector. A module that
             leaves the components alone reports what it was given.
+
+        Raises:
+            ValueError: The module has not run yet.
         """
+        if self._number_of_components_out is None:
+            raise ValueError(
+                "OpticsModule.number_of_components_out is not available until the "
+                "first forward() call."
+            )
         return self._number_of_components_out
 
     def forward(self, complex_amplitude: ComplexAmplitude) -> ComplexAmplitude:

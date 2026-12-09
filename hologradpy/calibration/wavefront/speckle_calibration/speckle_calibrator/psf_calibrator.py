@@ -104,6 +104,11 @@ class PSFSpeckleCalibrator(WavefrontSpeckleCalibrator):
         """
         camera_pixel_size = self.camera.pixel_size
         output_pixel_size = self.camera_mapping.output_pixel_size
+        if output_pixel_size is None:
+            raise ValueError(
+                "The camera mapping records no output plane, so the crop of the focal "
+                "spot cannot be sized. Map the camera again to record it."
+            )
         crop_side = odd_sample_count(
             self.psf_kernel_waists * float(self.camera_mapping.spot_fit.waist),
             min(camera_pixel_size[1], output_pixel_size[1]),

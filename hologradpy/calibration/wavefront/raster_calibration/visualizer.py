@@ -132,19 +132,27 @@ class RasterCalibratorVisualizer(AnimatedVisualizer):
                 axs, frame, data.camera_images, data.fitted_images,
                 show_fit=True, title="interference fit"),
         }
-        if self._has_lattice:
+        lattice_images = data.lattice_images
+        fitted_lattice_images = data.fitted_lattice_images
+        if lattice_images is not None and fitted_lattice_images is not None:
             panels["lattice"] = lambda axs: self._draw_camera_pair(
-                axs, frame, data.lattice_images, data.fitted_lattice_images,
+                axs, frame, lattice_images, fitted_lattice_images,
                 show_fit=False, title="optical lattice")
             panels["lattice_fit"] = lambda axs: self._draw_camera_pair(
-                axs, frame, data.lattice_images, data.fitted_lattice_images,
+                axs, frame, lattice_images, fitted_lattice_images,
                 show_fit=True, title="lattice fit")
         return panels
 
     def _draw_displayed_phase(self, axs: Axes, frame: int) -> ScalarMappable:
+        phases = self.data.displayed_slm_phases
+        if phases is None:
+            raise ValueError(
+                "No displayed SLM phases recorded. Run measure_phase with "
+                "record_displayed_phases=True."
+            )
         return self.draw_image(
             axs,
-            self._phase_frame(self.data.displayed_slm_phases[frame]),
+            self._phase_frame(phases[frame]),
             cmap=PHASE_CMAP,
             title="displayed SLM phase",
         )
@@ -217,7 +225,12 @@ class RasterCalibratorVisualizer(AnimatedVisualizer):
         injected drift is overlaid (dashed) and a residual panel is added.
         """
         data = self.data
-        if data.lattice_shift_x is None:
+        if (
+            data.lattice_shift_x is None
+            or data.lattice_shift_y is None
+            or data.lattice_shift_x_err is None
+            or data.lattice_shift_y_err is None
+        ):
             raise RuntimeError(
                 "No lattice drift recorded; run measure_phase with "
                 "compensate_pointing=True."

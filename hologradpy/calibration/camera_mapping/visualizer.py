@@ -23,7 +23,7 @@ from ...visualizer import (
 if TYPE_CHECKING:
     from matplotlib.figure import Figure
 
-    from .mapping import CameraMapping
+    from .mapping import CameraMapping, MappingFit
 
 
 @record_type("camera_mapping_visualization")
@@ -69,8 +69,14 @@ class CameraMapperVisualizer(BaseVisualizer):
                 "embedded in another record has been through lean(); plot the one the "
                 "mapper returned instead."
             )
+        if mapping.fit is None:
+            raise ValueError(
+                f"The {mapping.name!r} mapping records no fit, so its residuals cannot "
+                "be drawn."
+            )
         self.mapping = mapping
         self.frames: CameraMappingVisualizationData = mapping.visualization_data
+        self.mapping_fit: MappingFit = mapping.fit
 
     def default_layout(self) -> PlotLayout:
         camera_shape = np.asarray(self.frames.camera_image).shape
@@ -102,8 +108,10 @@ class CameraMapperVisualizer(BaseVisualizer):
         detected = np.asarray(mapping.detected_points, dtype=float)
         calculated = np.asarray(mapping.calculated_points, dtype=float)
 
-        residual_vectors = np.asarray(mapping.fit.reprojection_errors, dtype=float)
-        rms = float(mapping.fit.reprojection_rms)
+        residual_vectors = np.asarray(
+            self.mapping_fit.reprojection_errors, dtype=float
+        )
+        rms = float(self.mapping_fit.reprojection_rms)
         residuals = np.linalg.norm(residual_vectors, axis=1)
 
         # Magnify the (sub-pixel) residual arrows to ~10% of the array span so
@@ -156,7 +164,7 @@ class CameraMapperVisualizer(BaseVisualizer):
         # Detections that were found but excluded from the transform (poor fit,
         # no target match, or affine outlier) -- marked so no spot disappears
         # silently.
-        excluded = mapping.fit.excluded_points
+        excluded = self.mapping_fit.excluded_points
         if excluded is not None and len(excluded) > 0:
             excluded = np.asarray(excluded, dtype=float)
             builder.draw_points(

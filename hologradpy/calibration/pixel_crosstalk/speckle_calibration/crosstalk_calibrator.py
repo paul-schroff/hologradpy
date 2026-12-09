@@ -40,23 +40,27 @@ class CrosstalkSpeckleCalibrator(SpeckleCalibrator):
 
     def _prepare_model(self) -> None:
         """Turn on the crosstalk parameters this calibrator fits."""
-        virtual_slm = self.slm_camera_model.virtual_slm
-        if virtual_slm.pixel_crosstalk is None:
+        crosstalk = self.pixel_crosstalk
+        for parameter in self.slm_camera_model.slm_field.parameters():
+            parameter.requires_grad_(False)
+        for parameter in crosstalk.parameters():
+            parameter.requires_grad_(True)
+
+    @property
+    def pixel_crosstalk(self) -> PixelCrosstalk:
+        """The crosstalk model being fitted.
+
+        Raises:
+            ValueError: The SLM stage of the model carries no crosstalk model.
+        """
+        crosstalk = self.slm_camera_model.virtual_slm.pixel_crosstalk
+        if crosstalk is None:
             raise ValueError(
                 "This calibration fits a pixel-crosstalk model and the SLM stage "
                 "carries none. Build the model with a VirtualSLM that carries the "
                 "crosstalk model to fit."
             )
-
-        for parameter in self.slm_camera_model.slm_field.parameters():
-            parameter.requires_grad_(False)
-        for parameter in virtual_slm.pixel_crosstalk.parameters():
-            parameter.requires_grad_(True)
-
-    @property
-    def pixel_crosstalk(self) -> PixelCrosstalk:
-        """The crosstalk model being fitted."""
-        return self.slm_camera_model.virtual_slm.pixel_crosstalk
+        return crosstalk
 
     def _fit(
         self,

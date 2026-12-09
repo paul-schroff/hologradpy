@@ -207,7 +207,7 @@ def test_a_supplied_model_that_has_not_run_runs_once():
     slm, camera = _build_setup()
     calibrator = RasterCalibrator(slm, camera, focal_length=FOCAL_LENGTH)
     model = SLMFFT.from_slm(slm, FOCAL_LENGTH, tuple(camera.pixel_size))
-    assert model[-1].pixel_size_out is None
+    assert model[-1].initialized is False
 
     calibrator._ensure_camera_mapping(_synthetic_mapping(), model)
 

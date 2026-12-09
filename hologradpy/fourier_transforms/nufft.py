@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 import torch
@@ -30,6 +31,17 @@ FORWARD_SIGN = -1
 ADJOINT_SIGN = +1
 CENTERED_MODES = 0
 RESERVED_KWARGS = ("isign", "modeord")
+
+
+def _finufft_transforms() -> tuple[Callable[..., Tensor], Callable[..., Tensor]]:
+    """The type 1 and the type 2 transform of pytorch-finufft.
+
+    Raises:
+        ImportError: pytorch-finufft is not installed.
+    """
+    if finufft_type1 is None or finufft_type2 is None:
+        raise ImportError(NUFFT_INSTALL_HINT)
+    return finufft_type1, finufft_type2
 
 
 def _as_per_wavelength(
@@ -137,8 +149,9 @@ class NUFFTPartialAffine(FourierBase):
         W_out)``.
         """
         number_of_images, number_of_wavelengths = input.shape[0], input.shape[1]
+        _, type_2 = _finufft_transforms()
         samples = [
-            finufft_type2(
+            type_2(
                 self._points(index, input),
                 input[:, index].contiguous(),
                 isign=FORWARD_SIGN,
@@ -155,8 +168,9 @@ class NUFFTPartialAffine(FourierBase):
         """
         number_of_images, number_of_wavelengths = samples.shape[0], samples.shape[1]
         flat = samples.reshape(number_of_images, number_of_wavelengths, -1)
+        type_1, _ = _finufft_transforms()
         images = [
-            finufft_type1(
+            type_1(
                 self._points(index, flat),
                 flat[:, index].contiguous(),
                 tuple(self.resolution),

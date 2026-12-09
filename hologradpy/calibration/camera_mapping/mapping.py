@@ -168,12 +168,15 @@ class CameraMapping(SaveableRecord):
         column, row = self.image_plane_to_sensor([(0.0, 0.0)])[0]
         return (float(column), float(row))
 
-    def _check_similarity_in_metres(self) -> None:
+    def _check_similarity_in_metres(self) -> CameraData:
         """Raise unless :attr:`partial_affine` describes the camera in metres.
 
         The mapping has to be unmirrored, it has to record its camera and its output
         plane, and the pixels of both planes have to be square. The pitches are
         compared to a relative 1e-6, as :meth:`check_camera` compares them.
+
+        Returns:
+            CameraData: The camera the mapping records.
 
         Raises:
             ValueError: The mapping is mirrored, it records no camera or no output
@@ -181,14 +184,15 @@ class CameraMapping(SaveableRecord):
                 square.
         """
         self.check_unmirrored()
-        if self.camera_data is None:
+        camera = self.camera_data
+        if camera is None:
             raise ValueError(
                 "The camera mapping records no camera, so the sensor's pitch and its "
                 "centre pixel are unknown. Map the camera again to record it."
             )
         output_pitch, _ = self._output_plane()
         planes = {
-            "sensor": tuple(float(size) for size in self.camera_data.pixel_size),
+            "sensor": tuple(float(size) for size in camera.pixel_size),
             "output plane": output_pitch,
         }
         for plane, (pitch_y, pitch_x) in planes.items():
@@ -199,6 +203,7 @@ class CameraMapping(SaveableRecord):
                     "the camera in metres on square pixels only, so the mapping gives "
                     "no camera angle, shift or zoom."
                 )
+        return camera
 
     @property
     def camera_angle(self) -> float:
@@ -247,11 +252,11 @@ class CameraMapping(SaveableRecord):
         Raises:
             ValueError: As for :attr:`camera_angle`.
         """
-        self._check_similarity_in_metres()
+        camera = self._check_similarity_in_metres()
         x, y = pixel_to_metres(
             self.zeroth_order_position,
-            self.camera_data.pixel_size,
-            as_resolution(self.camera_data.sensor_resolution),
+            camera.pixel_size,
+            as_resolution(camera.sensor_resolution),
         )
         return (float(x), float(y))
 
@@ -274,9 +279,9 @@ class CameraMapping(SaveableRecord):
         Raises:
             ValueError: As for :attr:`camera_angle`.
         """
-        self._check_similarity_in_metres()
+        camera = self._check_similarity_in_metres()
         output_pitch, _ = self._output_plane()
-        sensor_pitch = float(self.camera_data.pixel_size[1])
+        sensor_pitch = float(camera.pixel_size[1])
         zoom_in_pixels = self.partial_affine.inverse().scale
         return float(zoom_in_pixels * sensor_pitch / output_pitch[1])
 
@@ -470,6 +475,7 @@ class CameraMapping(SaveableRecord):
         - If the mapping records no camera, return None.
         - If the camera was mounted with a frame transform outside the eight, return
           None.
+        - If every orientation leaves a mirror in the residual, return None.
         """
         if self.camera_data is None:
             return None
@@ -501,7 +507,7 @@ class CameraMapping(SaveableRecord):
                         np.column_stack([residual_linear, residual_offset]),
                     ),
                 )
-        return best[1]
+        return None if best is None else best[1]
 
     def lean(self) -> CameraMapping:
         """A copy without the frames it was fit from, ready to embed in another

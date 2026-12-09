@@ -488,9 +488,10 @@ class Camera(ABC):
         """
         low, high = self._narrow_exposure_bounds(exposure_bounds)
         gain_range = self._gain_floor_and_ceiling
-        if gain_range is not None:
+        onset_exposure = self.gain_onset_exposure
+        if gain_range is not None and onset_exposure is not None:
             floor, ceiling = gain_range
-            onset = min(max(float(self.gain_onset_exposure), low), high)
+            onset = min(max(float(onset_exposure), low), high)
             gain = floor
             if equivalent_exposure > onset * linear_gain(floor):
                 gain = min(gain_in_db(equivalent_exposure / onset), ceiling)
@@ -1467,9 +1468,12 @@ class CameraOrientation(Record):
 
         # Non-square, so no two of the eight probe to the same matrix.
         shape = (3, 5)
-        return CameraOrientation.from_matrix(
+        orientation = CameraOrientation.from_matrix(
             dihedral_affine_matrix(combined, shape), shape
         )
+        # The eight orientations are closed under composition.
+        assert orientation is not None
+        return orientation
 
     @classmethod
     def dihedral(cls) -> list[CameraOrientation]:

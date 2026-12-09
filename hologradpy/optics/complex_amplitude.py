@@ -474,9 +474,11 @@ def _touches_reserved_axis(reduced: Any, ndim: int) -> bool:
 def _same_pose(one: FieldGeometry, other: FieldGeometry) -> bool:
     """Whether two geometries sit in the same place, facing the same way."""
     for left, right in ((one.origin, other.origin), (one.rotation, other.rotation)):
-        if (left is None) != (right is None):
+        if left is None and right is None:
+            continue
+        if left is None or right is None:
             return False
-        if left is not None and not torch.allclose(left, right.to(left)):
+        if not torch.allclose(left, right.to(left)):
             return False
     return True
 

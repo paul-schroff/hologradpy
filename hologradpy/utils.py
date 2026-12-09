@@ -521,14 +521,15 @@ class Timer:
         self.elapsed_time: float | None = None
         self.start_time: float | None = None
         self.stop_time: float | None = None
-        self.start_event = None
-        self.stop_event = None
+        # The start and stop events of a CUDA timing, made by start().
+        self._cuda_events: tuple[torch.cuda.Event, torch.cuda.Event] | None = None
 
     def start(self) -> Timer:
         if self.use_cuda:
-            self.start_event = torch.cuda.Event(enable_timing=True)
-            self.stop_event = torch.cuda.Event(enable_timing=True)
-            self.start_event.record()
+            start_event = torch.cuda.Event(enable_timing=True)
+            stop_event = torch.cuda.Event(enable_timing=True)
+            start_event.record()
+            self._cuda_events = (start_event, stop_event)
 
         self.elapsed_time = None
         self.start_time = time.time()
@@ -544,10 +545,11 @@ class Timer:
 
         self.stop_time = time.time()
 
-        if self.use_cuda:
-            self.stop_event.record()
+        if self._cuda_events is not None:
+            start_event, stop_event = self._cuda_events
+            stop_event.record()
             torch.cuda.synchronize()
-            self.elapsed_time = self.start_event.elapsed_time(self.stop_event) / 1e3
+            self.elapsed_time = start_event.elapsed_time(stop_event) / 1e3
         else:
             self.elapsed_time = self.stop_time - self.start_time
 

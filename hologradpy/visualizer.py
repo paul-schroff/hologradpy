@@ -644,14 +644,14 @@ class AnimatedVisualizer(BaseVisualizer):
     ) -> FuncAnimation:
         """Build a :class:`~matplotlib.animation.FuncAnimation` of the frames."""
         layout = layout if layout is not None else self.default_layout()
-        layout.build()
+        figure = layout.build()
         frame_indices = self._frame_indices(max_frames)
 
         def update(frame: int) -> None:
             self._draw_frame(layout, int(frame))
 
         return FuncAnimation(
-            layout.figure, update, frames=frame_indices, interval=1000 / fps
+            figure, update, frames=frame_indices, interval=1000 / fps
         )
 
     def save_gif(

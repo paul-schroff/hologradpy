@@ -194,8 +194,16 @@ class MaskedIntensityMSE(LossFunction):
         field: ImagePlaneField | None = None,
         target: torch.Tensor | None = None,
     ) -> Float[torch.Tensor, ""]:
+        if target is None:
+            raise ValueError(
+                "MaskedIntensityMSE measures against a measured frame, and none was "
+                "given."
+            )
         return masked_intensity_mse(
-            field, target, self.mask, self.region_pixel_count
+            _measured_field(field, "MaskedIntensityMSE"),
+            target,
+            self.mask,
+            self.region_pixel_count,
         )
 
 
@@ -319,6 +327,7 @@ class LossIntensityMSE(LossFunction):
         Returns:
             torch.Tensor: Cost.
         """
+        field = _measured_field(field, "LossIntensityMSE")
         intensity_out = field_intensity(field) * self.signal_mask
         intensity_out = normalize_single_to_unit_sum(intensity_out)
         return ((intensity_out - self.target_intensity) ** 2).sum()
@@ -369,6 +378,7 @@ class LossFidelity(LossFunction):
         Returns:
             torch.Tensor: Cost.
         """
+        field = _measured_field(field, "LossFidelity")
         _reject_field_vector(field, "LossFidelity")
         amplitude_out = field.abs()
         phase_out = field.angle()
@@ -433,6 +443,7 @@ class LossAbsoluteFidelity(LossFunction):
         Returns:
             torch.Tensor: Cost.
         """
+        field = _measured_field(field, "LossAbsoluteFidelity")
         _reject_field_vector(field, "LossAbsoluteFidelity")
         difference = (field - self.target_field) * self.signal_mask
         return (difference.real**2 + difference.imag**2).sum()
@@ -476,6 +487,7 @@ class LossEfficiency(LossFunction):
         Returns:
             torch.Tensor: Cost.
         """
+        field = _measured_field(field, "LossEfficiency")
         intensity = field_intensity(field)
         efficiency = (intensity * self.signal_mask).sum() / self.total_power
         return (1 - efficiency)
@@ -495,6 +507,7 @@ class LossVorticity(LossFunction):
         field: ImagePlaneField | None = None,
         target: torch.Tensor | None = None,
     ) -> Float[torch.Tensor, ""]:
+        field = _measured_field(field, "LossVorticity")
         _reject_field_vector(field, "LossVorticity")
         field = field.as_tensor() if hasattr(field, "as_tensor") else field
         intensity = field_intensity(field) + 1e-12
@@ -505,6 +518,24 @@ class LossVorticity(LossFunction):
         return (vorticity**2).sum()
 
 
+
+
+def _measured_field(field: ImagePlaneField | None, name: str) -> ImagePlaneField:
+    """The image-plane field a cost measures.
+
+    Args:
+        field: The field the cost was given.
+        name: The cost's name, for the message.
+
+    Returns:
+        ImagePlaneField: ``field``.
+
+    Raises:
+        ValueError: No field was given.
+    """
+    if field is None:
+        raise ValueError(f"{name} measures an image-plane field, and none was given.")
+    return field
 
 
 def _reject_field_vector(field: Any, name: str) -> None:
@@ -590,5 +621,6 @@ class LossAbsoluteIntensityMSE(LossFunction):
         Returns:
             torch.Tensor: Cost.
         """
+        field = _measured_field(field, "LossAbsoluteIntensityMSE")
         intensity_out = field_intensity(field) * self.signal_mask
         return ((intensity_out - self.target_intensity) ** 2).sum()

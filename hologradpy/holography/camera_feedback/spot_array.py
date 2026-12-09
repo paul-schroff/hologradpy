@@ -297,8 +297,6 @@ class SpotArrayCorrector:
                     "The target of a gradient retriever is an image, so the positions "
                     "of its spots have to be passed."
                 )
-            if phase_retriever.target is None:
-                raise ValueError("The phase retriever has no target.")
         else:
             raise TypeError(
                 "A SpotArrayCorrector drives a weighted Gerchberg-Saxton or a gradient "
@@ -314,20 +312,18 @@ class SpotArrayCorrector:
         self._targets = self.positions.copy()
         model = self.slm_camera_model
         model.build()
-        # The output pixels' focal-plane positions, for an image target. The grid is
-        # affine in the pixel indices, so its origin and its column and row steps carry
-        # metres to fractional pixels.
-        self._grid: tuple[torch.Tensor, torch.Tensor] | None = None
-        if isinstance(phase_retriever, GradientPhaseRetriever):
-            x, y = model.focal_plane_positions(*model[-1].get_spatial_grid_output())
-            self._grid = (x, y)
-            self._grid_origin = np.array([float(x[0, 0]), float(y[0, 0])])
-            self._grid_steps = np.array(
-                [
-                    [float(x[0, 1] - x[0, 0]), float(x[1, 0] - x[0, 0])],
-                    [float(y[0, 1] - y[0, 0]), float(y[1, 0] - y[0, 0])],
-                ]
-            )
+        # The output pixels' focal-plane positions, on which an image target is
+        # sampled and moved. The grid is affine in the pixel indices, so its origin and
+        # its column and row steps carry metres to fractional pixels.
+        x, y = model.focal_plane_positions(*model[-1].get_spatial_grid_output())
+        self._grid: tuple[torch.Tensor, torch.Tensor] = (x, y)
+        self._grid_origin = np.array([float(x[0, 0]), float(y[0, 0])])
+        self._grid_steps = np.array(
+            [
+                [float(x[0, 1] - x[0, 0]), float(x[1, 0] - x[0, 0])],
+                [float(y[0, 1] - y[0, 0]), float(y[1, 0] - y[0, 0])],
+            ]
+        )
         requested = self._target_weights()
         dark = requested < _DARK_SPOT_FRACTION
         if dark.any():
@@ -443,7 +439,7 @@ class SpotArrayCorrector:
     def _target_weights(self) -> NDArray:
         """The weights of the spots in the retriever's target, with a mean of 1."""
         retriever = self.phase_retriever
-        if self._grid is None:
+        if isinstance(retriever, WeightedGerchbergSaxtonPhaseRetriever):
             weights = np.asarray(retriever.target_intensities, dtype=np.float64)
         else:
             weights = self._target_at_positions()
@@ -467,7 +463,7 @@ class SpotArrayCorrector:
         :meth:`_interpolate_between_spots` and keeps its total power.
         """
         retriever = self.phase_retriever
-        if self._grid is None:
+        if isinstance(retriever, WeightedGerchbergSaxtonPhaseRetriever):
             weights = np.asarray(retriever.target_intensities) * factors
             retriever.target_intensities = weights / weights.mean()
             return
@@ -484,7 +480,7 @@ class SpotArrayCorrector:
           interpolated between the spots. The target keeps its total power.
         """
         retriever = self.phase_retriever
-        if self._grid is not None:
+        if not isinstance(retriever, WeightedGerchbergSaxtonPhaseRetriever):
             target = retriever.target
             image = gpu_to_numpy(as_image(target)).astype(np.float64)
             fields = [
