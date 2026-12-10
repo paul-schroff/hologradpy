@@ -263,23 +263,35 @@ def test_the_linear_superposition_is_the_sum_of_its_gratings():
     assert float(error.abs().max()) < 1e-5
 
 
+# The largest level magnitude, in cycles, with a finite cost in the test below.
+FINITE_LEVEL_LIMIT = 0.25
+
+
 def test_a_cg_search_that_goes_non_finite_keeps_its_last_finite_levels():
-    """From a flat start, CG on the spot's pixel goes NaN in its second iteration:
-    torchmin's line search overflows in float32. The search stops there, instead of
-    spending the other 18 iterations on NaN, about 25 evaluations each. The retriever
-    restores the last finite levels and warns.
+    """The cost of the spot turns NaN once a level passes a quarter of a cycle, while it
+    still falls there. The line search narrows onto that limit, and the search stops at
+    finite levels within it, with a warning.
     """
     model = _model()
     target = torch.zeros(PADDED)
     target[_pixel_of(model, POSITION)] = 1.0
     retriever = PixelwisePhaseRetriever(model, target)
+    spot_cost = retriever.loss_function
+
+    def cost_within_the_limit(field: ComplexAmplitude) -> torch.Tensor:
+        levels = model.virtual_slm.levels.detach()
+        return torch.where(
+            levels.abs().max() > FINITE_LEVEL_LIMIT, torch.nan, spot_cost(field)
+        )
+
+    retriever.set_loss_function(cost_within_the_limit)
 
     with pytest.warns(UserWarning, match="non-finite"):
         retriever.retrieve_phase(20, method="cg", verbose=False)
 
-    assert retriever.iteration <= 3
-    assert len(retriever.run.loss_history) < 100
-    assert torch.isfinite(model.virtual_slm.levels).all()
+    levels = model.virtual_slm.levels.detach()
+    assert torch.isfinite(levels).all()
+    assert levels.abs().max() <= FINITE_LEVEL_LIMIT
 
 
 def _field(data: torch.Tensor) -> ComplexAmplitude:

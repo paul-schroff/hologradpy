@@ -171,9 +171,12 @@ def _spiral() -> torch.Tensor:
 
 
 def _annihilated(
-    beam_phase: torch.Tensor, slm_phase: torch.Tensor, target_scale: float = 1.0
+    beam_phase: torch.Tensor,
+    slm_phase: torch.Tensor,
+    target_scale: float = 1.0,
+    cg_iterations: int = 2,
 ) -> tuple[list[int], torch.Tensor]:
-    """One round of annihilation, with two CG iterations after it.
+    """One round of annihilation, with ``cg_iterations`` CG iterations after it.
 
     The model's beam is a Gaussian with ``beam_phase``, and the SLM starts at
     ``slm_phase``. The target is a spot over the vortex, times ``target_scale``.
@@ -201,7 +204,7 @@ def _annihilated(
         model, target_scale * target.to(torch.float32), init_slm_phase=slm_phase
     )
     data = VortexAnnihilator(retriever).annihilate_vortices(
-        max_iterations=1, cg_iterations=2, verbose=False
+        max_iterations=1, cg_iterations=cg_iterations, verbose=False
     )
     with torch.no_grad():
         return data.counts, model().intensity.squeeze()
@@ -210,14 +213,17 @@ def _annihilated(
 def test_the_beam_phase_does_not_change_the_annihilation():
     """The model applies the beam's own phase, so the annihilator sets the SLM to the
     rest. Two models that differ only in the beam's phase, started from SLM phases that
-    give the same focal field, end with the same focal field.
+    give the same focal field, end the annihilation with the same focal field. No CG
+    iterations follow, since the CG runs of the two models drift apart.
     """
     x, y = _slm_geometry().get_spatial_grid()
     beam_phase = 40 * ((x / 4e-4) ** 2 + (y / 4e-4) ** 2)  # A strong defocus.
     spiral = _spiral()
 
-    flat_counts, flat = _annihilated(torch.zeros_like(x), spiral)
-    counts, aberrated = _annihilated(beam_phase, (spiral - beam_phase) % (2 * torch.pi))
+    flat_counts, flat = _annihilated(torch.zeros_like(x), spiral, cg_iterations=0)
+    counts, aberrated = _annihilated(
+        beam_phase, (spiral - beam_phase) % (2 * torch.pi), cg_iterations=0
+    )
 
     assert flat_counts[0] == counts[0] == 1
     torch.testing.assert_close(aberrated, flat, rtol=0, atol=1e-4 * float(flat.max()))

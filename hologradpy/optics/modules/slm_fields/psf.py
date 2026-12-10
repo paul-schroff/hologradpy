@@ -287,8 +287,8 @@ class PSFSLMField(SLMField):
 
     def _fitted_kernel(self: PSFSLMField, wavefront: Tensor) -> tuple[Tensor, float]:
         """The kernel with the SLM-plane field closest to ``wavefront``
-        (:func:`~hologradpy.optimization.solve_linear_least_squares`), and the relative
-        RMS error left.
+        (:func:`~hologradpy.optimization.levenberg_marquardt.solve_linear_least_squares`),
+        and the relative RMS error left.
         """
         kernel_size = self.psf_kernel_size
         # lazy_init sizes the kernel before it fits one.

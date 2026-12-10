@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import os
 import warnings
 from contextlib import contextmanager, nullcontext
@@ -9,7 +10,6 @@ from pathlib import Path
 from typing import Any, Callable, Generator, Sequence
 
 import torch
-import torchmin
 from numpy.typing import NDArray
 
 from ...analysis.error_metrics import (
@@ -25,9 +25,15 @@ from ...loss_functions import (
     LossFunction,
     LossIntensityMSE,
 )
+from ...optics.complex_amplitude import ComplexAmplitude
 from ...optics.modules.virtual_slms import VirtualSLM
 from ...optics.systems import SLMFourierLensModel, load_optical_system
 from ...optics.systems.abstract import OpticalSystem
+from ...optimization import (
+    LimitedMemoryBFGS,
+    LineSearchOptimizer,
+    NonlinearConjugateGradient,
+)
 from ...serialization import SaveableRecord, record_type
 from ...utils import ProgressBar, Timer, as_image, gpu_to_numpy
 from ...visualizer import VisualizationData
@@ -387,6 +393,11 @@ FIRST_ORDER_OPTIMIZERS: dict[str, Callable[..., torch.optim.Optimizer]] = {
     "sgd": torch.optim.SGD,
 }
 
+LINE_SEARCH_OPTIMIZERS: dict[str, type[LineSearchOptimizer]] = {
+    "cg": NonlinearConjugateGradient,
+    "l-bfgs": LimitedMemoryBFGS,
+}
+
 DEFAULT_LEARNING_RATE = 0.03
 
 
@@ -417,6 +428,8 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
         self.loss_factory: (
             Callable[[torch.Tensor, torch.Tensor], LossFunction] | None
         ) = None
+        # The field of the last evaluation of the cost, for the run's metrics.
+        self._evaluated_field: ComplexAmplitude | None = None
         if target is not None:
             self.set_target(target, signal_region)
 
@@ -520,88 +533,101 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
         self,
         number_of_iterations: int,
         method: str,
-        display: int = 0,
         learning_rate: float | None = None,
     ) -> None:
         """Build the optimizer this search steps.
 
         Args:
             number_of_iterations: Maximum optimizer iterations.
-            method: A torchmin method, or a key of :data:`FIRST_ORDER_OPTIMIZERS`.
-            display: torchmin's own verbosity.
+            method: A key of :data:`LINE_SEARCH_OPTIMIZERS` or of
+                :data:`FIRST_ORDER_OPTIMIZERS`.
             learning_rate: Step size for a first-order method. Defaults to
                 :data:`DEFAULT_LEARNING_RATE`.
+
+        Raises:
+            ValueError: ``method`` names neither kind of optimizer.
         """
+        parameters = [
+            parameter
+            for parameter in self.slm_camera_model.parameters()
+            if parameter.requires_grad
+        ]
         first_order = FIRST_ORDER_OPTIMIZERS.get(method)
         if first_order is not None:
             self.optimizer = first_order(
-                [
-                    parameter
-                    for parameter in self.slm_camera_model.parameters()
-                    if parameter.requires_grad
-                ],
+                parameters,
                 lr=DEFAULT_LEARNING_RATE if learning_rate is None else learning_rate,
             )
             return
 
-        self.optimizer = torchmin.Minimizer(
-            [
-                parameter
-                for parameter in self.slm_camera_model.parameters()
-                if parameter.requires_grad
-            ],
-            method=method,
-            max_iter=number_of_iterations,
-            disp=display,
-            callback=self.callback,
+        line_search = LINE_SEARCH_OPTIMIZERS.get(method)
+        if line_search is None:
+            methods = sorted({*LINE_SEARCH_OPTIMIZERS, *FIRST_ORDER_OPTIMIZERS})
+            raise ValueError(
+                f"Unknown optimizer method {method!r}. The methods are "
+                f"{', '.join(methods)}."
+            )
+        self.optimizer = line_search(
+            parameters,
+            self.closure,
+            number_of_iterations,
+            iteration_callback=self.record_iteration,
+            evaluation_callback=self.record_evaluation,
             **self.optimizer_options(),
         )
 
     def optimizer_options(self) -> dict:
-        """Extra keyword arguments for the optimizer, for a search that needs them."""
+        """Extra keyword arguments for a line-search optimizer, for a search that needs
+        them.
+        """
         return {}
 
-    def callback(self, state: torch.Tensor) -> bool:
-        """One optimizer iteration done, which is where the bar advances and a step is
-        due. The optimized parameter's values are kept while they are finite.
-
-        Not :meth:`closure`, which the line search calls several times per iteration.
+    def record_evaluation(self, loss: float) -> None:
+        """Note one evaluation of the cost in the run, with the field it was evaluated
+        on.
 
         Args:
-            state: The new values from torchmin, or the loss from a first-order step.
-                torchmin still holds the previous values in the parameter.
+            loss: The cost.
+        """
+        self.run.record_loss(loss, self._evaluated_field)
 
-        Returns:
-            bool: True, which stops the search, once ``state`` or the parameter is not
-            finite.
+    def record_iteration(self, loss: float) -> None:
+        """Count one optimizer iteration, which is where the bar advances and a step is
+        due.
+
+        Args:
+            loss: The cost at the new parameters. :meth:`record_evaluation` has noted
+                it already.
         """
         self.iteration += 1
         self.run.record_iteration(self.iteration, self.slm_camera_model)
-        finite = bool(torch.isfinite(self.parameter).all())
-        if finite:
-            self.finite_values = self.parameter.detach().clone()
-        return not (finite and bool(torch.isfinite(state).all()))
 
     def step_first_order(self, number_of_iterations: int) -> None:
-        """Drive a torch.optim optimizer, which takes one step per call. It stops
-        early once the search goes non-finite.
+        """Drive a torch.optim optimizer, which takes one step per call. The optimized
+        parameter's values are kept while they are finite, and the search stops early
+        once the cost or the parameter is not finite.
 
         Args:
             number_of_iterations: How many steps to take.
         """
         for _ in range(number_of_iterations):
-            loss = self.closure()
-            loss.backward()
+            loss = float(self.closure())
             self.optimizer.step()
-            if self.callback(loss):
+            self.record_evaluation(loss)
+            self.record_iteration(loss)
+            finite = bool(torch.isfinite(self.parameter).all())
+            if finite:
+                self.finite_values = self.parameter.detach().clone()
+            if not (finite and math.isfinite(loss)):
                 break
 
     def closure(self) -> torch.Tensor:
-        """The objective, evaluated once per optimizer call."""
+        """The cost at the current parameters, with its gradient left in them."""
         self.optimizer.zero_grad()
         field = self.slm_camera_model()
         loss = self.loss_function(field)
-        self.run.record_loss(loss.item(), field)
+        loss.backward()
+        self._evaluated_field = field
         return loss
 
     def set_gradient_requirements(
@@ -650,8 +676,8 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
             torch.Tensor: The retrieved SLM phase.
 
         Warns:
-            UserWarning: The search left non-finite values. The last finite values it
-                reached are restored.
+            UserWarning: The search met a non-finite cost or gradient, or left
+                non-finite values. It ends at the last finite values it reached.
         """
         self.timer.start()
         self.run = run if run is not None else RetrievalRun()
@@ -664,21 +690,28 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
         self.set_optimizer(
             number_of_iterations,
             method=chosen,
-            display=0,
             learning_rate=learning_rate,
         )
 
+        optimizer = self.optimizer
         with self._show_progress(
             number_of_iterations, "Phase retrieval", verbose, progress_bar
         ):
-            if chosen in FIRST_ORDER_OPTIMIZERS:
-                self.step_first_order(number_of_iterations)
+            if isinstance(optimizer, LineSearchOptimizer):
+                optimizer.step()
             else:
-                assert isinstance(self.optimizer, torchmin.Minimizer)
-                self.optimizer.step(self.closure)
-        if not torch.isfinite(self.parameter).all():
-            # torchmin's line search computes in the parameter's precision. In float32
-            # it can overflow and step to NaN.
+                self.step_first_order(number_of_iterations)
+        self._evaluated_field = None
+        if (
+            isinstance(optimizer, LineSearchOptimizer)
+            and optimizer.stop_reason == "non-finite"
+        ):
+            warnings.warn(
+                f"The {chosen} search met a non-finite cost or gradient in {name}. It "
+                "stopped at the last finite values it reached.",
+                stacklevel=2,
+            )
+        elif not torch.isfinite(self.parameter).all():
             with torch.no_grad():
                 self.parameter.copy_(self.finite_values)
             warnings.warn(

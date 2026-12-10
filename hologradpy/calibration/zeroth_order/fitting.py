@@ -137,9 +137,11 @@ def fit_kernel_and_wrap_weight(
     ``L(K)`` is the focal field of the kernel, the same for every grating, and ``G_g``
     the focal field of the beam on the wrapped edges of that grating's probes. The
     weight ``w`` is eliminated. The kernel is fitted to the measured fields and to the
-    wrap fields by :func:`~hologradpy.optimization.solve_linear_least_squares`, and
-    ``w`` is the ratio of the parts of the two that the kernel leaves. The kernel and
-    one complex number have curvatures far apart, which this leaves out of the solve.
+    wrap fields by
+    :func:`~hologradpy.optimization.levenberg_marquardt.solve_linear_least_squares`,
+    and ``w`` is the ratio of the parts of the two that the kernel leaves. The kernel
+    and one complex number have curvatures far apart, which this leaves out of the
+    solve.
 
     Args:
         measured: The measured fields ``U_g``, ``(G, H, W)``.

@@ -299,6 +299,10 @@ def _feedback(**kwargs) -> SimpleFeedbackCorrector:
 
 
 ITERATIONS = 8
+# The first retrieval of the closed loop. Five iterations leave the first frame at an
+# RMS error of about 0.5 on the aberrated bench, so the loop starts from a pattern it
+# has to correct.
+FIRST_RETRIEVAL_ITERATIONS = 5
 
 
 @pytest.fixture(scope="module")
@@ -324,7 +328,7 @@ def feedback_run() -> CameraFeedbackData:
     # in one go, and asking for it makes the loop oscillate rather than settle. The
     # off-axis target needs a longer search than a centered one to get anywhere.
     return feedback.run(
-        retriever_iterations=[40] * ITERATIONS,
+        retriever_iterations=[FIRST_RETRIEVAL_ITERATIONS] + [40] * (ITERATIONS - 1),
         gain=0.7,
         averages=1,
         retrieve_options={"method": "cg"},
@@ -1800,12 +1804,13 @@ def test_a_measurement_overexposed_in_one_of_its_frames_is_reported(
 ) -> None:
     """One pixel of the region reaches full scale in every other frame. In the other
     frames it sits 10 counts below full scale, so the mean of two frames stays below
-    full scale. The measurement still counts as overexposed.
+    full scale. The measurement still counts as overexposed. The frames are taken at
+    the exposure of an autoexposed run of the same hologram, so only that pixel
+    reaches full scale.
     """
-    plain = _feedback().run(
-        retriever_iterations=[5], averages=2, autoexpose=False, verbose=False
-    )
+    plain = _feedback().run(retriever_iterations=[5], averages=2, verbose=False)
     assert plain.metadata["overexposed_iterations"] == []
+    exposure = plain.metadata["exposures"][0]
 
     feedback = _feedback()
     camera = feedback.camera
@@ -1825,7 +1830,11 @@ def test_a_measurement_overexposed_in_one_of_its_frames_is_reported(
 
     with pytest.warns(UserWarning, match="are overexposed"):
         data = feedback.run(
-            retriever_iterations=[5], averages=2, autoexpose=False, verbose=False
+            retriever_iterations=[5],
+            averages=2,
+            autoexpose=False,
+            exposure=exposure,
+            verbose=False,
         )
 
     assert len(captured) == 2
@@ -1836,8 +1845,13 @@ def test_a_measurement_overexposed_in_one_of_its_frames_is_reported(
 def test_overexposure_outside_the_signal_region_is_not_reported(monkeypatch) -> None:
     """A saturated zeroth order can put a pixel at full scale outside the signal
     region. Such a pixel leaves the loop unaffected, so the measurement does not count
-    as overexposed.
+    as overexposed. The frame is taken at the exposure of an autoexposed run of the
+    same hologram, so only that pixel reaches full scale.
     """
+    plain = _feedback().run(retriever_iterations=[5], averages=1, verbose=False)
+    assert plain.metadata["overexposed_iterations"] == []
+    exposure = plain.metadata["exposures"][0]
+
     feedback = _feedback()
     camera = feedback.camera
     region = gpu_to_numpy(feedback.signal_region).astype(bool)
@@ -1853,7 +1867,11 @@ def test_overexposure_outside_the_signal_region_is_not_reported(monkeypatch) -> 
     monkeypatch.setattr(camera, "_capture_frame", one_pixel_at_full_scale)
 
     data = feedback.run(
-        retriever_iterations=[5], averages=1, autoexpose=False, verbose=False
+        retriever_iterations=[5],
+        averages=1,
+        autoexpose=False,
+        exposure=exposure,
+        verbose=False,
     )
 
     assert data.final_camera_image[row, column] == camera.max_pixel_value

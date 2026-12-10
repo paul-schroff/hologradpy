@@ -1,4 +1,6 @@
-"""Optimization routines shared across the package."""
+"""Linear least squares by conjugate gradients, and Levenberg-Marquardt steps on a
+residual given in chunks.
+"""
 
 from __future__ import annotations
 
@@ -8,7 +10,7 @@ from typing import overload
 import torch
 from torch import Tensor
 
-from .utils import as_real_vector, from_real_vector
+from ..utils import as_real_vector, from_real_vector
 
 
 def solve_linear_least_squares(

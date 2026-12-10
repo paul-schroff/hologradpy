@@ -53,13 +53,13 @@ class ZerothOrderSuppressor:
     The model carries a
     :class:`~hologradpy.optics.modules.zeroth_order.ZerothOrderField` after its virtual
     SLM. Levenberg-Marquardt steps on the levels
-    (:class:`~hologradpy.optimization.LevenbergMarquardt`) change the hologram the
-    model shows, such as one a phase retriever designed. The residual of a step is the
-    model's field in the region and the change of the field over the rest of the output
-    plane from the hologram the step starts from. The steps cancel the zeroth order and
-    keep the rest of the light where it was. The light at the wraps is renewed before
-    every step (:meth:`~.ZerothOrderField.update_wraps`), and the steps run without
-    quantization, since a rounded level has no gradient.
+    (:class:`~hologradpy.optimization.levenberg_marquardt.LevenbergMarquardt`) change
+    the hologram the model shows, such as one a phase retriever designed. The residual
+    of a step is the model's field in the region and the change of the field over the
+    rest of the output plane from the hologram the step starts from. The steps cancel
+    the zeroth order and keep the rest of the light where it was. The light at the
+    wraps is renewed before every step (:meth:`~.ZerothOrderField.update_wraps`), and
+    the steps run without quantization, since a rounded level has no gradient.
     """
 
     def __init__(

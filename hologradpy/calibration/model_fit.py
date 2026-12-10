@@ -265,8 +265,8 @@ class ModelFitter:
         verbose: bool = True,
     ) -> list[float]:
         """Fit the model by Levenberg-Marquardt
-        (:class:`~hologradpy.optimization.LevenbergMarquardt`), and return the cost
-        before every step and after the last.
+        (:class:`~hologradpy.optimization.levenberg_marquardt.LevenbergMarquardt`), and
+        return the cost before every step and after the last.
 
         The residual of a frame is ``sqrt(I_model + floor) - sqrt(I_frame + floor)`` at
         the pixels of the region, with each intensity scaled to mean 1 over the region.

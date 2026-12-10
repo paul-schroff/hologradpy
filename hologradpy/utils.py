@@ -426,9 +426,9 @@ def progress(
 class ProgressBar:
     """A bar for loops that are not a plain ``for``, advanced by :meth:`update`.
 
-    The optimizers here run their loop inside ``torchmin.Minimizer.step`` using a
-    callback, so there is no iterable to wrap. Use as a context manager so the bar
-    closes even when the loop raises::
+    A line-search optimizer runs its whole loop inside one ``step`` call and reports
+    each iteration to a callback, so there is no iterable to wrap. Use as a context
+    manager so the bar closes even when the loop raises::
 
         with ProgressBar(total=iterations, description="Conjugate gradient") as bar:
             ...

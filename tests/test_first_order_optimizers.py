@@ -1,7 +1,7 @@
 """Tests for driving a retrieval with a torch.optim optimizer.
 
-torchmin runs a whole search inside one ``step`` call and line searches within it, so a
-first-order method needs its own loop. These pin that the loop records what every other
+A line-search optimizer runs a whole search inside one ``step`` call, so a first-order
+method needs its own loop. These pin that the loop records what every other
 retrieval records, that the step size reaches the optimizer, and that a search which
 runs away cannot write to a parameter it was told to leave alone.
 """
@@ -97,11 +97,7 @@ def test_the_learning_rate_reaches_the_optimizer() -> None:
 
 
 def test_a_first_order_search_is_handed_only_what_it_varies() -> None:
-    """This path is handed the one parameter it varies.
-
-    torchmin is given every parameter instead, held back by ``requires_grad``, which
-    stops holding once a step goes non-finite.
-    """
+    """This path is handed the one parameter it varies."""
     model = _model()
     target, region = _target(model)
     retriever = PixelwisePhaseRetriever(model, target, region)

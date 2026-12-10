@@ -13,6 +13,7 @@ import pytest
 import torch
 
 import hologradpy.fourier_transforms.czt as chirp_z_module
+from hologradpy.geometry import PartialAffineTransform
 from hologradpy.optics.complex_amplitude import ComplexAmplitude
 from hologradpy.optics.modules.propagators import FourierLensCZT
 from hologradpy.optics.modules.propagators.fourier_lens_czt import (
@@ -23,6 +24,7 @@ from hologradpy.fourier_transforms import (
     fft_shear,
     windowed_fft_shear,
 )
+from hologradpy.roi import ROI
 
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
@@ -147,6 +149,138 @@ def test_a_frozen_partial_affine_runs_the_lens_of_a_fixed_one(monkeypatch) -> No
 
     assert torch.equal(frozen(field).as_tensor(), fixed(field).as_tensor())
     assert shears == []
+
+
+def _count_chirp_z_builds(monkeypatch) -> list[tuple]:
+    """Record the arguments of every chirp-z transform the lens builds."""
+    built_transforms = []
+    build = FourierLensCZT._chirp_z
+
+    def counted_build(self, *args):
+        built_transforms.append(args)
+        return build(self, *args)
+
+    monkeypatch.setattr(FourierLensCZT, "_chirp_z", counted_build)
+    return built_transforms
+
+
+@pytest.mark.parametrize(("learnable", "passes_that_build"), [(False, 1), (True, 3)])
+def test_a_partial_affine_without_a_gradient_builds_the_transforms_once(
+    monkeypatch, learnable: bool, passes_that_build: int
+) -> None:
+    """While the partial affine takes no gradient, the lens holds the chirp-z of each
+    wavelength over two forward passes and an adjoint. A learnable partial affine
+    builds them on every pass.
+    """
+    built_transforms = _count_chirp_z_builds(monkeypatch)
+    field = make_field((2, *RESOLUTION), 2, seed=7)
+    lens = FourierLensCZT(
+        FOCAL_LENGTH, RESOLUTION, (5e-6, 8e-6), angle=8.0, learnable=learnable
+    )
+
+    focal_field = lens(field)
+    lens(field)
+    lens.adjoint(focal_field)
+
+    assert len(built_transforms) == passes_that_build * field.number_of_wavelengths
+
+
+def _output_read_afresh(lens: FourierLensCZT, field: ComplexAmplitude) -> torch.Tensor:
+    """The output of ``lens`` with the partial affine read on this pass, as for a
+    partial affine that takes a gradient.
+    """
+    partial_affine = lens.focal_plane_partial_affine
+    partial_affine.requires_grad_(True)
+    with torch.no_grad():
+        output = lens(field).as_tensor()
+    partial_affine.requires_grad_(False)
+    return output
+
+
+def _set_partial_affine(lens: FourierLensCZT) -> None:
+    lens.focal_plane_partial_affine.set(
+        PartialAffineTransform.from_components(
+            scale=1.1, angle_deg=-5.0, shift=(1.5, -0.5), center=(8.0, 6.0)
+        )
+    )
+
+
+def _turn_in_place(lens: FourierLensCZT) -> None:
+    with torch.no_grad():
+        lens.focal_plane_partial_affine.angle.add_(1.0)
+
+
+def _shift_in_place(lens: FourierLensCZT) -> None:
+    with torch.no_grad():
+        lens.focal_plane_partial_affine.shift.sub_(0.5)
+
+
+def _load_angle(lens: FourierLensCZT) -> None:
+    state = lens.state_dict()
+    state["focal_plane_partial_affine.angle"] = torch.tensor(11.0)
+    lens.load_state_dict(state)
+
+
+LENS_WRITES = {
+    "set": _set_partial_affine,
+    "reset": lambda lens: lens.focal_plane_partial_affine.reset(),
+    "angle in place": _turn_in_place,
+    "shift in place": _shift_in_place,
+    "load_state_dict": _load_angle,
+    "to float64": lambda lens: lens.to(torch.float64),
+    "output_roi": lambda lens: setattr(lens, "output_roi", ROI(2, 3, 6, 8)),
+    "focal_length": lambda lens: setattr(lens, "focal_length", 0.2),
+    "power_normalized": lambda lens: setattr(lens, "power_normalized", False),
+}
+
+
+@pytest.mark.parametrize("write", LENS_WRITES.values(), ids=LENS_WRITES.keys())
+def test_a_write_to_the_lens_builds_the_transforms_again(monkeypatch, write) -> None:
+    """A write to the partial affine, the output rectangle, the focal length or the
+    power normalization builds the transforms on the next pass. Its output equals the
+    output of a lens that reads the partial affine on every pass.
+    """
+    built_transforms = _count_chirp_z_builds(monkeypatch)
+    field = make_field((2, *RESOLUTION), 2, seed=7)
+    lens = FourierLensCZT(
+        FOCAL_LENGTH,
+        RESOLUTION,
+        (5e-6, 8e-6),
+        shift=(1.0, 2.0),
+        angle=8.0,
+        learnable=False,
+    )
+    lens(field)
+    built_transforms.clear()
+
+    write(lens)
+    focal_field = lens(field).as_tensor()
+
+    assert len(built_transforms) == field.number_of_wavelengths
+    assert torch.equal(focal_field, _output_read_afresh(lens, field))
+
+
+def test_an_angle_replaced_for_one_call_leaves_the_lens_as_it_was() -> None:
+    """The model fits replace parameters for one call
+    (``torch.func.functional_call``). The call runs the lens at the replaced angle,
+    and the next pass runs it at its own angle again.
+    """
+    field = make_field((2, *RESOLUTION), 2, seed=7)
+    settings = dict(shift=(1.0, 2.0), learnable=False)
+    lens = FourierLensCZT(FOCAL_LENGTH, RESOLUTION, (5e-6, 8e-6), angle=8.0, **settings)
+    built_at_replaced_angle = FourierLensCZT(
+        FOCAL_LENGTH, RESOLUTION, (5e-6, 8e-6), angle=9.0, **settings
+    )
+    at_own_angle = lens(field).as_tensor()
+
+    replaced = torch.func.functional_call(
+        lens, {"focal_plane_partial_affine.angle": torch.tensor(9.0)}, (field,)
+    )
+
+    assert torch.equal(
+        replaced.as_tensor(), built_at_replaced_angle(field).as_tensor()
+    )
+    assert torch.equal(lens(field).as_tensor(), at_own_angle)
 
 
 def test_czt_lens_preserves_batch_rank_and_geometry() -> None:

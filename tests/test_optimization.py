@@ -7,7 +7,7 @@ from __future__ import annotations
 import torch
 from scipy.optimize import least_squares
 
-from hologradpy.optimization import (
+from hologradpy.optimization.levenberg_marquardt import (
     LevenbergMarquardt,
     _ChunkedResidual,
     solve_linear_least_squares,
