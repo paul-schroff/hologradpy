@@ -159,7 +159,7 @@ StoreType = TypeVar("StoreType", bound=_SampleStore)
 
 
 class CaptureStore(_SampleStore):
-    """Camera frames and the levels that produced them.
+    """Camera frames, and the SLM levels that produced them when an SLM did.
 
     The record describing the capture travels in the same file, so one path is the whole
     dataset.
@@ -178,8 +178,8 @@ class CaptureStore(_SampleStore):
         record: SaveableRecord,
         *,
         frame_shape: tuple[int, int],
-        slm_levels: Sequence[NDArray],
-        phase_bitdepth: int,
+        slm_levels: Sequence[NDArray] | None = None,
+        phase_bitdepth: int | None = None,
         frame_dtype: DTypeLike = SAMPLE_DTYPE,
     ) -> CaptureStore:
         """Open a store and write everything but the camera frames.
@@ -191,8 +191,10 @@ class CaptureStore(_SampleStore):
                 exposure or a region, is measured ahead of this call.
             frame_shape: ``(height, width)`` of one camera frame.
             slm_levels: The patterns to display, known up front because the tree is
-                written before the first frame streams.
-            phase_bitdepth: The depth those levels were quantized at.
+                written before the first frame streams. None for a capture without an
+                SLM.
+            phase_bitdepth: The depth those levels were quantized at, or None without
+                levels.
             frame_dtype: What one frame is stored as. The default is wide enough for any
                 camera this drives.
 
@@ -200,9 +202,10 @@ class CaptureStore(_SampleStore):
             CaptureStore: Open for appending. Close it, or use it as a context manager.
         """
         tree = _tree(record, phase_bitdepth)
-        tree[_BLOCK_NAMES["slm_levels"]] = _stack(
-            slm_levels, "slm_levels", phase_bitdepth
-        )
+        if slm_levels is not None:
+            tree[_BLOCK_NAMES["slm_levels"]] = _stack(
+                slm_levels, "slm_levels", phase_bitdepth
+            )
         return cls._start(
             path,
             tree,
@@ -219,18 +222,21 @@ class CaptureStore(_SampleStore):
         record: SaveableRecord,
         *,
         camera_images: Sequence[NDArray],
-        slm_levels: Sequence[NDArray],
-        phase_bitdepth: int,
+        slm_levels: Sequence[NDArray] | None = None,
+        phase_bitdepth: int | None = None,
         frame_dtype: DTypeLike = SAMPLE_DTYPE,
     ) -> Path:
-        """Write a complete capture in one call, for one that fits in memory."""
+        """Write a complete capture in one call, for one that fits in memory. Without
+        ``slm_levels``, the file holds the frames and the record only.
+        """
         tree = _tree(record, phase_bitdepth)
         tree[_BLOCK_NAMES["camera_image"]] = _stack(
             camera_images, "camera_image", phase_bitdepth, frame_dtype
         )
-        tree[_BLOCK_NAMES["slm_levels"]] = _stack(
-            slm_levels, "slm_levels", phase_bitdepth
-        )
+        if slm_levels is not None:
+            tree[_BLOCK_NAMES["slm_levels"]] = _stack(
+                slm_levels, "slm_levels", phase_bitdepth
+            )
 
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)

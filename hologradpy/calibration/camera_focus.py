@@ -151,7 +151,7 @@ class CameraFocus:
 
     def __str__(self) -> str:
         lines = [
-            f"Waist along {name}: {fit.waist_position * 1e3:+.3f} ± "
+            f"Waist along {name}: {fit.waist_position * 1e3:+.3f} +/- "
             f"{_waist_error(fit) * 1e3:.3f} mm, "
             f"radius {fit.waist_radius * 1e6:.1f} um, "
             f"Rayleigh range {fit.rayleigh_range * 1e3:.2f} mm"

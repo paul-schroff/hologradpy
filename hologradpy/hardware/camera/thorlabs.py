@@ -48,15 +48,7 @@ class ThorlabsCamera(Camera):
         Raises:
             ImportError: If ``pylablib`` is not installed.
         """
-        try:
-            from pylablib.devices import Thorlabs
-        except ImportError as error:
-            raise ImportError(
-                "ThorlabsCamera needs the 'pylablib' package, which is not installed. "
-                "Install it with 'pip install pylablib'."
-            ) from error
-
-        self._device = Thorlabs.ThorlabsTLCamera(serial)
+        self._device = _thorlabs().ThorlabsTLCamera(serial)
         info = self._device.get_device_info()
         self.name = f"{info.model} {info.serial_number}"
 
@@ -273,6 +265,33 @@ class ThorlabsCamera(Camera):
             self.close()
         except Exception:
             pass
+
+    @staticmethod
+    def connected_serials() -> list[str]:
+        """Return the serial numbers of the Thorlabs cameras plugged into this PC.
+
+        It opens no camera.
+
+        Raises:
+            ImportError: If ``pylablib`` is not installed.
+        """
+        return list(_thorlabs().list_cameras_tlcam())
+
+
+def _thorlabs():
+    """Return pylablib's Thorlabs module.
+
+    Raises:
+        ImportError: If ``pylablib`` is not installed.
+    """
+    try:
+        from pylablib.devices import Thorlabs
+    except ImportError as error:
+        raise ImportError(
+            "ThorlabsCamera needs the 'pylablib' package, which is not installed. "
+            "Install it with 'pip install pylablib'."
+        ) from error
+    return Thorlabs
 
 
 def _window(roi: tuple) -> ROI:

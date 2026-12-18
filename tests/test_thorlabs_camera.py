@@ -208,7 +208,9 @@ def fake_pylablib(monkeypatch):
         return device
 
     devices = types.ModuleType("pylablib.devices")
-    devices.Thorlabs = types.SimpleNamespace(ThorlabsTLCamera=open_camera)
+    devices.Thorlabs = types.SimpleNamespace(
+        ThorlabsTLCamera=open_camera, list_cameras_tlcam=lambda: ["23702", "14942"]
+    )
     package = types.ModuleType("pylablib")
     package.devices = devices
 
@@ -540,6 +542,13 @@ def test_context_manager_closes(fake_pylablib):
     with ThorlabsCamera(PIXEL_SIZE):
         pass
     assert fake_pylablib["device"].closes == 1
+
+
+def test_connected_serials_lists_the_plugged_in_cameras_and_opens_none(fake_pylablib):
+    from hologradpy.hardware.camera.thorlabs import ThorlabsCamera
+
+    assert ThorlabsCamera.connected_serials() == ["23702", "14942"]
+    assert "device" not in fake_pylablib
 
 
 def test_without_pylablib_the_error_says_how_to_install(monkeypatch):
