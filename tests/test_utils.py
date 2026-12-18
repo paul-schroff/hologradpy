@@ -10,6 +10,7 @@ one kind of file becomes values in [0, 1].
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -21,7 +22,10 @@ from hologradpy.optics.complex_amplitude import ComplexAmplitude
 from hologradpy.utils import (
     ProgressBar,
     as_image,
+    as_pair,
     as_real_vector,
+    as_resolution,
+    format_time_of_day,
     from_real_vector,
     load_grayscale_image,
     progress,
@@ -126,6 +130,27 @@ def test_as_image_reads_a_field_as_a_plain_tensor() -> None:
     assert image.shape == (4, 4)
 
 
+def test_as_pair_repeats_a_number_and_unpacks_a_pair() -> None:
+    assert as_pair(2.5) == (2.5, 2.5)
+    assert as_pair(np.float32(0.5)) == (0.5, 0.5)
+    assert as_pair([1, 2]) == (1.0, 2.0)
+    assert as_pair(np.array([3.0, 4.0])) == (3.0, 4.0)
+    assert as_pair(torch.tensor([5.0, 6.0])) == (5.0, 6.0)
+    assert all(type(value) is float for value in as_pair(np.array([3.0, 4.0])))
+
+
+def test_as_resolution_reads_two_lengths_as_ints() -> None:
+    resolution = as_resolution((np.int64(3), np.int64(5)))
+    assert resolution == (3, 5)
+    assert all(type(length) is int for length in resolution)
+    assert as_resolution(torch.zeros(4, 6).shape) == (4, 6)
+
+
+def test_as_resolution_refuses_anything_but_two_lengths() -> None:
+    with pytest.raises(ValueError, match="two lengths"):
+        as_resolution((2, 3, 4))
+
+
 def _saved(folder: Path, name: str, pixels: np.ndarray) -> Path:
     """``pixels`` saved by Pillow as ``name`` in ``folder``. The dtype and shape set the
     mode: uint8 gray, RGB or RGBA, uint16 for 16 bits, float32 for floats.
@@ -207,3 +232,9 @@ def test_a_complex_tensor_goes_through_the_real_vector_and_back() -> None:
     assert vector.dtype == torch.float32 and vector.numel() == 2 * 12 + 5
     assert torch.equal(restored[0], kernel)
     assert torch.equal(restored[1], gains)
+
+
+def test_the_time_of_day_drops_the_microseconds_past_the_millisecond() -> None:
+    timestamp = datetime(2026, 12, 8, 9, 5, 3, 123987)
+
+    assert format_time_of_day(timestamp) == "09:05:03.123"

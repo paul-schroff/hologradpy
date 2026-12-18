@@ -157,25 +157,29 @@ def unwrap_2d_laplace(
     return unwrapped_phase
 
 
-def _poisson_preconditioner(mask: NDArray[np.bool_]):
+class _PoissonPreconditioner(LinearOperator):
     """Approximate inverse of the masked laplacian, via a DCT Poisson solve."""
-    rows, columns = mask.shape
-    eigenvalues = (
-        2 * (np.cos(np.pi * np.arange(rows) / rows) - 1)[:, None]
-        + 2 * (np.cos(np.pi * np.arange(columns) / columns) - 1)[None, :]
-    )
-    # The constant mode is the gauge freedom and has no inverse. Held at one to keep the
-    # divide finite, then zeroed, which projects it out.
-    eigenvalues[0, 0] = 1.0
 
-    def apply(vector: NDArray[np.float64]) -> NDArray[np.float64]:
-        grid = np.zeros(mask.shape)
-        grid[mask] = vector
-        transformed = dctn(grid, type=2, norm="ortho") / -eigenvalues
+    def __init__(self, mask: NDArray[np.bool_]) -> None:
+        number_of_pixels = int(mask.sum())
+        super().__init__(np.float64, (number_of_pixels, number_of_pixels))
+        self.mask = mask
+        rows, columns = mask.shape
+        eigenvalues = (
+            2 * (np.cos(np.pi * np.arange(rows) / rows) - 1)[:, None]
+            + 2 * (np.cos(np.pi * np.arange(columns) / columns) - 1)[None, :]
+        )
+        # The constant mode is the gauge freedom and has no inverse. Held at one to keep
+        # the divide finite, then zeroed, which projects it out.
+        eigenvalues[0, 0] = 1.0
+        self.eigenvalues = eigenvalues
+
+    def _matvec(self, x: NDArray[np.float64]) -> NDArray[np.float64]:
+        grid = np.zeros(self.mask.shape)
+        grid[self.mask] = x
+        transformed = dctn(grid, type=2, norm="ortho") / -self.eigenvalues
         transformed[0, 0] = 0.0
-        return idctn(transformed, type=2, norm="ortho")[mask]
-
-    return apply
+        return idctn(transformed, type=2, norm="ortho")[self.mask]
 
 
 def unwrap_2d_poisson(
@@ -213,9 +217,7 @@ def unwrap_2d_poisson(
     laplacian, right_hand_side, wrapped = _normal_equations(phase, mask)
     _, labels, anchors = _region_anchors(laplacian)
 
-    preconditioner = LinearOperator(
-        (number_of_pixels, number_of_pixels), matvec=_poisson_preconditioner(mask)
-    )
+    preconditioner = _PoissonPreconditioner(mask)
     solution, info = cg(
         laplacian,
         right_hand_side,

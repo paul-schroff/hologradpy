@@ -25,7 +25,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 import warnings
 from collections.abc import Sequence
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -40,7 +40,7 @@ from mpl_toolkits.axes_grid1 import Divider, Size
 from numpy.typing import ArrayLike
 from PIL import Image
 
-from .serialization import record_type
+from .serialization import Record, record_type
 
 
 # One colormap per kind of quantity, package wide.
@@ -90,7 +90,7 @@ Panel = Callable[[Axes], ScalarMappable | None]
 
 @record_type("visualization_data")
 @dataclass
-class VisualizationData:
+class VisualizationData(Record):
     """Base for a result's visualization payload."""
 
 
@@ -118,7 +118,7 @@ class GridCell:
 
     name: str
     colspan: int = 1
-    aspect: float | str = "equal"
+    aspect: float | Literal["equal", "auto"] = "equal"
     colorbar: bool = False
     colorbar_label: str | None = None
     height: float | None = None
@@ -392,7 +392,7 @@ class BaseVisualizer:
         xticklabels: bool = True,
         yticklabels: bool = True,
         max_ticks: int | None = None,
-        aspect: float | str | None = None,
+        aspect: float | Literal["equal", "auto"] | None = None,
     ) -> ScalarMappable:
         """Show ``data`` as an image and return the mappable (for a colorbar).
 
@@ -644,14 +644,14 @@ class AnimatedVisualizer(BaseVisualizer):
     ) -> FuncAnimation:
         """Build a :class:`~matplotlib.animation.FuncAnimation` of the frames."""
         layout = layout if layout is not None else self.default_layout()
-        layout.build()
+        figure = layout.build()
         frame_indices = self._frame_indices(max_frames)
 
         def update(frame: int) -> None:
             self._draw_frame(layout, int(frame))
 
         return FuncAnimation(
-            layout.figure, update, frames=frame_indices, interval=1000 / fps
+            figure, update, frames=frame_indices, interval=1000 / fps
         )
 
     def save_gif(
@@ -807,10 +807,13 @@ class PlotBuilder:
             ),
         )
 
+    def panels(self) -> dict[str, Panel]:
+        """One panel per cell, running the cell's draw ops in order."""
+        return {cell: self._fold(ops) for cell, ops in self._ops.items()}
+
     def build(self, *, suptitle: str | None = None) -> Figure:
         """Compose the figure from the cells' accumulated draw ops."""
-        panels = {cell: self._fold(ops) for cell, ops in self._ops.items()}
-        return BaseVisualizer.compose(self.layout, panels, suptitle=suptitle)
+        return BaseVisualizer.compose(self.layout, self.panels(), suptitle=suptitle)
 
     @staticmethod
     def _fold(ops: list[Panel]) -> Panel:
@@ -1048,7 +1051,7 @@ def image_grid(
 def _fit_right_margin(figure: Figure, margin: float) -> None:
     """Match the figure width to the content."""
     figure.canvas.draw()
-    bounds = figure.get_tightbbox(figure.canvas.get_renderer())
+    bounds = figure.get_tightbbox()
     width, height = figure.get_size_inches()
     wanted = float(bounds.x1) + margin
     if abs(wanted - width) > 0.01:

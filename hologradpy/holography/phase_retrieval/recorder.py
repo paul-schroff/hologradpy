@@ -10,8 +10,9 @@ from torch import Tensor
 from ...analysis.error_metrics import IntensityMetric, evaluate_metrics
 from ...datasets import RetrievalStepStore
 from ...optics.complex_amplitude import ComplexAmplitude
+from ...optics.modules.virtual_slms import VirtualSLM
 from ...optics.systems import SLMFourierLensModel
-from ...utils import ProgressBar, as_image, gpu_to_numpy
+from ...utils import ProgressBar, as_image, as_resolution, gpu_to_numpy
 
 # The model the steps were taken from. Always stored with them, so the simulated
 # output can be reconstructed.
@@ -68,14 +69,14 @@ class RetrievalStepWriter:
         self.iterations: list[int] = []
         self.store: RetrievalStepStore = RetrievalStepStore.capture(
             self.directory / RETRIEVAL_STEPS_NAME,
-            frame_shape=tuple(model.virtual_slm.levels.shape),
+            frame_shape=as_resolution(model.get(VirtualSLM).levels.shape),
         )
 
     def record(self, iteration: int, model: SLMFourierLensModel) -> None:
         """Record the model's parameter if this iteration is one of the nth."""
         if iteration % self.stride:
             return
-        self.store.append(gpu_to_numpy(model.virtual_slm.levels))
+        self.store.append(gpu_to_numpy(model.get(VirtualSLM).levels))
         self.iterations.append(iteration)
 
     def close(self) -> None:

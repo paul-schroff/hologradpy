@@ -14,23 +14,25 @@ from ....profiles.zernike import (
     DEFAULT_UNIT_DISK_MODE,
     Zernike,
     Conventions,
+    UnitDiskMode,
     make_per_wavelength_coefficients,
 )
 
-from .abstract import VirtualSLM
+from .abstract import VirtualSLMBase
 
 if TYPE_CHECKING:
+    from typing_extensions import Self
+
     from ....hardware.slm import SLM
 
 
-class ZernikeSLM(VirtualSLM):
+class ZernikeSLM(VirtualSLMBase):
     """A virtual SLM with its phase parametrized by learnable Zernike
     coefficients, with an independent set of coefficients per wavelength.
 
-    Unlike :class:`VirtualSLM`, which learns a per-pixel phase, ``ZernikeSLM``
-    learns ``(n_wavelengths, n_coefficients)`` Zernike coefficients. The
-    desired phase is reconstructed from a fixed Zernike basis built lazily
-    for the input field's resolution.
+    It learns ``(n_wavelengths, n_coefficients)`` Zernike coefficients. The desired
+    phase is reconstructed from a fixed Zernike basis built lazily for the input
+    field's resolution.
     """
 
     def __init__(
@@ -39,7 +41,7 @@ class ZernikeSLM(VirtualSLM):
         number_of_radial_orders: int = 5,
         initial_coefficients: torch.Tensor | None = None,
         convention: Conventions = "Noll",
-        unit_disk_mode: str = DEFAULT_UNIT_DISK_MODE,
+        unit_disk_mode: UnitDiskMode = DEFAULT_UNIT_DISK_MODE,
         phase_response: PhaseResponse | None = None,
     ) -> None:
         """
@@ -66,11 +68,9 @@ class ZernikeSLM(VirtualSLM):
         self.number_of_radial_orders: int = number_of_radial_orders
         self.initial_coefficients: torch.Tensor | None = initial_coefficients
         self.convention: Conventions = convention
-        self.unit_disk_mode: str = unit_disk_mode
+        self.unit_disk_mode: UnitDiskMode = unit_disk_mode
 
     def lazy_init(self: ZernikeSLM, complex_amplitude: ComplexAmplitude) -> None:
-        # Intentionally does NOT call VirtualSLM.lazy_init: ZernikeSLM builds its
-        # phase from Zernike coefficients, not VirtualSLM's per-pixel Parameter.
         self.prepare_crosstalk(complex_amplitude)
         number_of_wavelengths = complex_amplitude.number_of_wavelengths
 
@@ -100,12 +100,6 @@ class ZernikeSLM(VirtualSLM):
             coefficients, requires_grad=True
         )
 
-    def set_phase(self, phase: torch.Tensor) -> None:
-        raise NotImplementedError(
-            "ZernikeSLM does not support setting the phase directly; optimize "
-            "the Zernike coefficients instead."
-        )
-
     def get_phase(self: ZernikeSLM) -> torch.Tensor:
         """Reconstruct the per-wavelength phase ``(n_wavelengths, H, W)`` from
         the learnable coefficients and the Zernike basis.
@@ -130,13 +124,13 @@ class ZernikeSLM(VirtualSLM):
 
     @classmethod
     def from_slm(
-        cls: type[ZernikeSLM],
+        cls,
         slm: SLM,
         number_of_radial_orders: int = 5,
         initial_coefficients: torch.Tensor | None = None,
         convention: Conventions = "Noll",
-        unit_disk_mode: str = DEFAULT_UNIT_DISK_MODE,
-    ) -> ZernikeSLM:
+        unit_disk_mode: UnitDiskMode = DEFAULT_UNIT_DISK_MODE,
+    ) -> Self:
         return cls._from_source(
             slm,
             number_of_radial_orders=number_of_radial_orders,

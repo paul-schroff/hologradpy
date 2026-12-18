@@ -69,7 +69,7 @@ class ZernikeConventionHandler:
         self,
         radial_order_n: int,
         azimuthal_frequency_m: int,
-    ) -> torch.Tensor:
+    ) -> float:
         match self._canonical_convention:
             case "osa_ansi" | "noll":
                 if azimuthal_frequency_m == 0:
@@ -96,14 +96,15 @@ class ZernikeConventionHandler:
 
 # How the unit disk maps onto a rectangular resolution when no radius is given.
 # "fill" covers the whole SLM, "fit" uses half the short axis as radius.
-DEFAULT_UNIT_DISK_MODE: Literal["fill", "fit"] = "fill"
+UnitDiskMode = Literal["fill", "fit"]
+DEFAULT_UNIT_DISK_MODE: UnitDiskMode = "fill"
 
 
 class Zernike:
     def __init__(
         self,
         resolution: tuple[int, int],
-        unit_disk_mode: Literal["fill", "fit"] = DEFAULT_UNIT_DISK_MODE,
+        unit_disk_mode: UnitDiskMode = DEFAULT_UNIT_DISK_MODE,
         unit_disk_radius: float | None = None,
         unit_disk_center: tuple[float, float] = (0.0, 0.0),
         number_of_radial_orders: int | None = None,
@@ -145,14 +146,13 @@ class Zernike:
         return len(self._indices)
 
     @property
-    def indices(self) -> list[int] | None:
+    def indices(self) -> list[tuple[int, int]]:
         self.raise_init_error()
         return self._indices
 
     @staticmethod
     def log_factorial(n: int, device: torch.device) -> torch.Tensor:
-        n = torch.tensor(n, device=device)
-        return torch.special.gammaln(n + 1)
+        return torch.special.gammaln(torch.tensor(n, device=device) + 1)
 
     @staticmethod
     def sanitize_zernike_indices(
@@ -229,7 +229,7 @@ class Zernike:
     def get_unit_disk_coordinates(
         self,
         resolution: tuple[int, int],
-        unit_disk_mode: Literal["fill", "fit"] = DEFAULT_UNIT_DISK_MODE,
+        unit_disk_mode: UnitDiskMode = DEFAULT_UNIT_DISK_MODE,
         unit_disk_radius: float | None = None,
         unit_disk_center: tuple[float, float] = (0.0, 0.0),
         device: torch.device | None = None,
@@ -305,11 +305,13 @@ class Zernike:
         else:
             raise ValueError("Must specify either indices or number_of_radial_orders.")
 
-        indices = [(n, m) for n, m in zip(radial_orders_n, azimuthal_frequencies_m)]
+        nm_indices = [
+            (n, m) for n, m in zip(radial_orders_n, azimuthal_frequencies_m)
+        ]
 
         return (
             self.evaluate_zernike_polynomials(radial_orders_n, azimuthal_frequencies_m),
-            indices,
+            nm_indices,
         )
 
     def get_phase(self, coefficients: torch.Tensor) -> torch.Tensor:

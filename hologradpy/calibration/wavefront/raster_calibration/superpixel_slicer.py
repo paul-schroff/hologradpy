@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 import numpy as np
 from numpy.typing import NDArray
@@ -156,7 +156,7 @@ class SuperpixelSlicer:
 
     def average(
         self,
-        values: Sequence[float],
+        values: Iterable[float],
         slices: Sequence[tuple[slice, slice]],
     ) -> tuple[NDArray[np.float64], NDArray[np.bool_]]:
         """The mean of ``values`` over the superpixels that cover each SLM pixel.
@@ -205,9 +205,7 @@ class SuperpixelSlicer:
         )
         return superpixel_slice
 
-    def remove_invalid_slices(
-        self,
-    ) -> list[tuple[slice, slice]]:
+    def remove_invalid_slices(self) -> None:
         """Removes slices that are out of bounds of the SLM shape."""
         valid_slices = []
         for slice_ in self.slices:

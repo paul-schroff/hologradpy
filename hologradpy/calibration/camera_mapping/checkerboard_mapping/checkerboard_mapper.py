@@ -105,7 +105,7 @@ class CheckerboardMapper(CameraMapper):
             self.camera.preserve_exposure_gain_and_roi(full_sensor=True),
             self.slm_camera_model.bypass_partial_affine(),
         ):
-            number_of_corners = tuple([i - 1 for i in number_of_squares])
+            number_of_corners = (number_of_squares[0] - 1, number_of_squares[1] - 1)
 
             if coarse_mapping is None:
                 coarse_mapping = CoarseMapper(
@@ -178,7 +178,9 @@ class CheckerboardMapper(CameraMapper):
                 center_camera, self.camera.pixel_size, camera_shape
             )
             camera_grid = get_spatial_grid(
-                self.camera.resolution, self.camera.pixel_size, device=self.device
+                self.camera.resolution,
+                torch.tensor(self.camera.pixel_size, dtype=torch.float64),
+                device=self.device,
             )
             roi_mask_camera = rectangular_mask(
                 *camera_grid,
@@ -395,12 +397,10 @@ class CheckerboardMapper(CameraMapper):
         board_x, board_y = coarse_mapping.sensor_to_image_plane([center_camera])[0]
         # The shift is in (column, row) model pixels, as
         # profiles.amplitude.checkerboard takes it.
-        shift = pixel_frame_vector(
-            (
-                int(round(board_x / pixel_size_out[1])),
-                int(round(board_y / pixel_size_out[0])),
-            )
+        column, row = pixel_frame_vector(
+            (board_x / pixel_size_out[1], board_y / pixel_size_out[0])
         )
+        shift = (int(round(column)), int(round(row)))
         return shift, square_size, (float(center_camera[0]), float(center_camera[1]))
 
     def capture_phase_shifted_image(
@@ -480,7 +480,15 @@ class CheckerboardMapper(CameraMapper):
         Returns:
             tuple[NDArray, float]: Detected corner coordinates and the
                 detection score.
+
+        Raises:
+            ValueError: ``number_of_attempts`` is less than one.
         """
+        if number_of_attempts < 1:
+            raise ValueError(
+                f"number_of_attempts is {number_of_attempts}, but the detection needs "
+                "at least one attempt."
+            )
         for i in range(number_of_attempts):
             kernel_width = i
             blurred_image = gaussian_filter(image, kernel_width)

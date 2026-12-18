@@ -1,7 +1,7 @@
 """Analytic phase profiles on a 2D grid (lenses, tilts, curvatures)."""
 
 from __future__ import annotations
-from typing import Literal, TypeVar
+from typing import Literal
 
 import numpy as np
 from numpy.typing import NDArray
@@ -12,18 +12,18 @@ from array_api_compat import array_namespace
 from ..analysis.fourier_filter import fourier_filter
 from ..fourier_optics import beam_shaping_focal_length, get_focal_spot_radius
 from ..grids import get_pixel_grid
+from ..utils import ArrayOrTensor, as_resolution
 
-ArrayLike = TypeVar("ArrayLike", torch.Tensor, NDArray)
 TiltUnits = Literal["degrees", "radians", "metres", "lines_per_mm"]
 CurvatureUnits = Literal["radians_per_pixel_squared", "radians_per_metre_squared"]
 
 
 def tilt_to_angle(
-    tilt: ArrayLike,
+    tilt: float | torch.Tensor,
     tilt_units: TiltUnits = "metres",
-    wavenumber: float | None = None,
-    focal_length: float | None = None,
-) -> ArrayLike:
+    wavenumber: float | torch.Tensor | None = None,
+    focal_length: float | torch.Tensor | None = None,
+) -> float | torch.Tensor:
     """Convert a tilt in ``tilt_units`` to the beam deflection angle in radians.
 
     A linear phase ramp ``k * angle * x`` steers the focal spot. This is the single
@@ -46,7 +46,7 @@ def tilt_to_angle(
             ``"metres"``.
 
     Returns:
-        ArrayLike: The beam deflection angle in radians (same type/shape as ``tilt``).
+        float | torch.Tensor: The beam deflection angle in radians.
 
     Raises:
         ValueError: when an argument required by ``tilt_units`` is missing, or when
@@ -79,8 +79,11 @@ def tilt_to_angle(
 
 
 def lens_phase(
-    x: ArrayLike, y: ArrayLike, focal_length: float, wavenumber: float
-) -> ArrayLike:
+    x: ArrayOrTensor,
+    y: ArrayOrTensor,
+    focal_length: float | torch.Tensor,
+    wavenumber: float | torch.Tensor,
+) -> ArrayOrTensor:
     """Calculates the phase of an ideal lens on a 2D grid.
 
     Args:
@@ -90,14 +93,14 @@ def lens_phase(
         wavenumber: Wavenumber of the light.
 
     Returns:
-        ArrayLike: Lens phase.
+        ArrayOrTensor: Lens phase.
     """
     return -0.5 * wavenumber / focal_length * (x**2 + y**2)
 
 
 def hyperbolic_lens_phase(
-    x: ArrayLike, y: ArrayLike, focal_length: float, wavenumber: float
-) -> ArrayLike:
+    x: ArrayOrTensor, y: ArrayOrTensor, focal_length: float, wavenumber: float
+) -> ArrayOrTensor:
     """Calculates the phase of a lens that focuses a plane wave onto its focal point
     without aberration, on a 2D grid.
 
@@ -110,7 +113,7 @@ def hyperbolic_lens_phase(
         wavenumber: Wavenumber of the light, in radians per metre.
 
     Returns:
-        ArrayLike: Lens phase in radians.
+        ArrayOrTensor: Lens phase in radians.
     """
     radius_squared = x**2 + y**2
     xp = array_namespace(radius_squared)
@@ -120,12 +123,12 @@ def hyperbolic_lens_phase(
 
 
 def defocus_phase(
-    x: ArrayLike,
-    y: ArrayLike,
+    x: ArrayOrTensor,
+    y: ArrayOrTensor,
     defocus: float,
     focal_length: float,
     wavenumber: float,
-) -> ArrayLike:
+) -> ArrayOrTensor:
     """Calculates the SLM phase that moves the focus of the Fourier lens by
     ``defocus`` along the beam.
 
@@ -141,7 +144,7 @@ def defocus_phase(
         wavenumber: Wavenumber of the light, in radians per metre.
 
     Returns:
-        ArrayLike: Defocus phase in radians.
+        ArrayOrTensor: Defocus phase in radians.
     """
     sine_squared = (x**2 + y**2) / focal_length**2
     xp = array_namespace(sine_squared)
@@ -149,12 +152,12 @@ def defocus_phase(
 
 
 def spherical_surface(
-    x: ArrayLike,
-    y: ArrayLike,
+    x: ArrayOrTensor,
+    y: ArrayOrTensor,
     radius: float,
     shift_x: float = 0.0,
     shift_y: float = 0.0,
-) -> ArrayLike:
+) -> ArrayOrTensor:
     """Calculates a spherical surface.
 
     Args:
@@ -165,7 +168,7 @@ def spherical_surface(
         shift_y: Y-offset of lens [m].
 
     Returns:
-        ArrayLike: The spherical surface [m].
+        ArrayOrTensor: The spherical surface [m].
     """
     xp = array_namespace(x, y)
     surface = radius * (
@@ -175,9 +178,9 @@ def spherical_surface(
 
 
 def doublet_lens(
-    x: ArrayLike,
-    y: ArrayLike,
-    wavenumber: float,
+    x: ArrayOrTensor,
+    y: ArrayOrTensor,
+    wavenumber: float | torch.Tensor,
     refractive_index_flint: float,
     refractive_index_crown: float,
     radius_crown: float,
@@ -185,7 +188,7 @@ def doublet_lens(
     radius_flint: float,
     shift_x: float = 0.0,
     shift_y: float = 0.0,
-) -> ArrayLike:
+) -> ArrayOrTensor:
     """Calculates the phase of a doublet lens.
 
     Args:
@@ -202,7 +205,7 @@ def doublet_lens(
         shift_y: Y-offset of lens [m].
 
     Returns:
-        ArrayLike: Phase of the doublet lens [rad].
+        ArrayOrTensor: Phase of the doublet lens [rad].
     """
     crown_surface = spherical_surface(x, y, radius_crown, shift_x, shift_y)
 
@@ -219,14 +222,14 @@ def doublet_lens(
 
 
 def linear_phase(
-    x: ArrayLike,
-    y: ArrayLike,
-    tilt_x: float,
-    tilt_y: float,
+    x: ArrayOrTensor,
+    y: ArrayOrTensor,
+    tilt_x: float | torch.Tensor,
+    tilt_y: float | torch.Tensor,
     tilt_units: TiltUnits = "metres",
-    wavenumber: float | None = None,
-    focal_length: float | None = None,
-) -> ArrayLike:
+    wavenumber: float | torch.Tensor | None = None,
+    focal_length: float | torch.Tensor | None = None,
+) -> ArrayOrTensor:
     """Calculates a linear phase ramp on a 2D grid.
 
     The phase is ``wavenumber * (angle_x * x + angle_y * y)``, where the beam
@@ -244,7 +247,7 @@ def linear_phase(
             None.
 
     Returns:
-        ArrayLike: Linear phase.
+        ArrayOrTensor: Linear phase.
 
     Raises:
         ValueError: when ``wavenumber`` is None.
@@ -257,12 +260,12 @@ def linear_phase(
 
 
 def quadratic_phase(
-    x: ArrayLike,
-    y: ArrayLike,
+    x: ArrayOrTensor,
+    y: ArrayOrTensor,
     curvature: float,
     aspect_ratio: float = 0.5,
     curvature_units: CurvatureUnits = "radians_per_metre_squared",
-) -> ArrayLike:
+) -> ArrayOrTensor:
     """Calculates a quadratic phase with some `curvature` and an
     `aspect_ratio` on a 2D grid.
 
@@ -275,7 +278,7 @@ def quadratic_phase(
             "radians_per_metre_squared".
 
     Returns:
-        ArrayLike: Quadratic phase.
+        ArrayOrTensor: Quadratic phase.
     """
     if curvature_units == "radians_per_pixel_squared":
         x = x / (x.max() - x.min()) * x.shape[1]
@@ -284,17 +287,17 @@ def quadratic_phase(
 
 
 def analytic_phase_guess(
-    x: ArrayLike,
-    y: ArrayLike,
-    tilt_x: float,
-    tilt_y: float,
+    x: ArrayOrTensor,
+    y: ArrayOrTensor,
+    tilt_x: float | torch.Tensor,
+    tilt_y: float | torch.Tensor,
     curvature: float,
     aspect_ratio: float = 0.5,
     tilt_units: TiltUnits = "metres",
     curvature_units: CurvatureUnits = "radians_per_metre_squared",
-    wavenumber: float | None = None,
-    focal_length: float | None = None,
-) -> ArrayLike:
+    wavenumber: float | torch.Tensor | None = None,
+    focal_length: float | torch.Tensor | None = None,
+) -> ArrayOrTensor:
     """Calculates a combined linear and quadratic phase term.
 
     Args:
@@ -312,7 +315,7 @@ def analytic_phase_guess(
             "metres". Defaults to None.
 
     Returns:
-        ArrayLike: Combined linear and quadratic phase.
+        ArrayOrTensor: Combined linear and quadratic phase.
     """
     linear_phase_term = linear_phase(
         x, y, tilt_x, tilt_y, tilt_units, wavenumber, focal_length
@@ -324,15 +327,15 @@ def analytic_phase_guess(
 
 
 def gaussian_phase_guess(
-    x: ArrayLike,
-    y: ArrayLike,
+    x: ArrayOrTensor,
+    y: ArrayOrTensor,
     input_beam_radius: tuple[float, float],
     output_beam_radius: tuple[float | None, float | None],
     focal_length: float,
     wavenumber: float,
     output_beam_shift: tuple[float, float] = (0.0, 0.0),
     angle_degrees: float = 0.0,
-) -> ArrayLike:
+) -> ArrayOrTensor:
     """A lens that shapes a Gaussian beam with ``input_beam_radius`` into a Gaussian
     spot in the Fourier plane with the specified ``output_beam_radius``, placed at
     ``output_beam_shift``.
@@ -355,7 +358,7 @@ def gaussian_phase_guess(
         angle_degrees: The angle of the axes from +x towards +y, in degrees.
 
     Returns:
-        ArrayLike: The phase in radians, on the grid of ``x`` and ``y``.
+        ArrayOrTensor: The phase in radians, on the grid of ``x`` and ``y``.
 
     Raises:
         ValueError: An output radius is not above the diffraction-limited focal
@@ -387,7 +390,9 @@ def gaussian_phase_guess(
             )
         lens = beam_shaping_focal_length(radius, focal_length, output, wavelength)
         # TODO: Make lens_phase() accept different focal lengths for x and y.
-        phase = phase + lens_phase(coordinate, 0.0, lens, wavenumber)
+        phase = phase + lens_phase(
+            coordinate, xp.zeros_like(coordinate), lens, wavenumber
+        )
 
     shift_x, shift_y = output_beam_shift
     if shift_x or shift_y:
@@ -495,7 +500,9 @@ def random_diversity_phase(
     )
     phase = fourier_filter(white, band_mask)
     weights = weights.to(phase).reshape(-1)
-    grid_x, grid_y = get_pixel_grid(tuple(phase.shape), phase.device, phase.dtype)
+    grid_x, grid_y = get_pixel_grid(
+        as_resolution(phase.shape), phase.device, phase.dtype
+    )
     plane_basis = torch.stack((torch.ones_like(grid_x), grid_x, grid_y)).reshape(3, -1)
     # The weighted least-squares plane, from its 3 x 3 normal equations.
     weighted_basis = plane_basis * weights
@@ -552,8 +559,11 @@ def vortex_field(
         charges: Charges of the vortices.
 
     Returns:
-        torch.Tensor: The resulting electric field with vortices.
+        torch.Tensor: The resulting electric field with vortices, one everywhere when
+        there are none.
     """
+    if vortex_coordinates.shape[0] == 0:
+        return torch.ones_like(x + 1j * y)
     for i in range(vortex_coordinates.shape[0]):
         charge = charges[i]
         center = vortex_coordinates[i, :]
@@ -565,12 +575,12 @@ def vortex_field(
 
 
 def hermite_gaussian_phase(
-    x: ArrayLike,
-    y: ArrayLike,
+    x: ArrayOrTensor,
+    y: ArrayOrTensor,
     m: int,
     n: int,
     beam_radius: float | None = None,
-) -> ArrayLike:
+) -> ArrayOrTensor:
     """The phase of the Hermite-Gaussian mode HG(m, n), about (0, 0) of ``x`` and ``y``.
 
     Args:
@@ -583,7 +593,7 @@ def hermite_gaussian_phase(
             their dark lines on the axes, so they need none.
 
     Returns:
-        ArrayLike: The phase, 0 or pi, in the type and dtype of ``x``.
+        ArrayOrTensor: The phase, 0 or pi, in the type and dtype of ``x``.
 
     Raises:
         ValueError: An order is negative, or an order of 2 or above has no
@@ -602,7 +612,7 @@ def hermite_gaussian_phase(
     return (x * 0 + np.pi) * (sign < 0)
 
 
-def _hermite(order: int, u: ArrayLike) -> ArrayLike:
+def _hermite(order: int, u: ArrayOrTensor) -> ArrayOrTensor:
     """The physicists' Hermite polynomial ``H_order`` at ``u``, from its recurrence
     ``H_(k+1) = 2 u H_k - 2 k H_(k-1)``.
     """

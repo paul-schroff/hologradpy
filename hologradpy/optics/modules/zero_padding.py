@@ -22,8 +22,9 @@ class ZeroPadding(OpticsModule):
 
     def lazy_init(self, complex_amplitude: ComplexAmplitude) -> None:
         pitch = self.pixel_size_in.reshape(-1, 2)[0]
-        resolution = tuple(
-            round(self.extent[axis] / float(pitch[axis])) for axis in range(2)
+        resolution = (
+            round(self.extent[0] / float(pitch[0])),
+            round(self.extent[1] / float(pitch[1])),
         )
         if any(padded < own for padded, own in zip(resolution, self.resolution_in)):
             raise ValueError(

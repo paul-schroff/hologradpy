@@ -2,6 +2,7 @@
 
 import dataclasses
 
+import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_hex
@@ -121,6 +122,31 @@ def test_compose_renders_and_fills_colorbar():
     for name in ("left", "right"):
         colorbar_axs = layout.colorbar_axes[name]
         assert len(colorbar_axs.images) + len(colorbar_axs.collections) > 0
+    plt.close(figure)
+
+
+@pytest.fixture
+def svg_backend():
+    """Draw with the SVG backend for one test, then return to the suite's backend."""
+    backend = matplotlib.get_backend()
+    plt.switch_backend("svg")
+    yield
+    plt.switch_backend(backend)
+
+
+def test_compose_fits_the_right_margin_on_an_svg_canvas(svg_backend):
+    """Only Agg canvases define ``get_renderer``, and the SVG canvas has none."""
+    layout = PlotLayout(fit_right=True)
+    layout.add_row([GridCell("image", colorbar=True)])
+    figure = BaseVisualizer.compose(
+        layout,
+        {
+            "image": lambda axs: BaseVisualizer.draw_image(
+                axs, np.random.rand(8, 10), cmap="magma"
+            )
+        },
+    )
+    assert type(figure.canvas).__name__ == "FigureCanvasSVG"
     plt.close(figure)
 
 

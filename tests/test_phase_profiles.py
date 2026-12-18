@@ -32,6 +32,8 @@ from hologradpy.profiles.phase import (
     gaussian_phase_guess,
     hyperbolic_lens_phase,
     random_diversity_phase,
+    vortex_field,
+    vortex_phase,
 )
 
 WAVELENGTH = 0.63e-6
@@ -486,21 +488,6 @@ def test_turning_the_lenses_by_90_degrees_swaps_their_axes():
     np.testing.assert_allclose(turned, swapped)
 
 
-def test_the_focal_spot_and_the_shaping_lens_of_a_pair_are_pairs():
-    radii, targets = (2e-3, 1e-3), (200e-6, 100e-6)
-
-    spots = get_focal_spot_radius(radii, WAVELENGTH, FOCAL_LENGTH)
-    lenses = beam_shaping_focal_length(radii, FOCAL_LENGTH, targets, WAVELENGTH)
-
-    assert spots == tuple(
-        get_focal_spot_radius(radius, WAVELENGTH, FOCAL_LENGTH) for radius in radii
-    )
-    assert lenses == tuple(
-        beam_shaping_focal_length(radius, FOCAL_LENGTH, target, WAVELENGTH)
-        for radius, target in zip(radii, targets)
-    )
-
-
 # --- hermite_gaussian_phase ---------------------------------------------------
 
 
@@ -664,3 +651,21 @@ def test_band_limited_random_phase_puts_pi_over_four_of_its_power_in_the_band():
     intensity, band = _random_phase_far_field(seed=1)
 
     assert float(intensity[band].sum()) > math.pi / 4
+
+
+def test_vortex_field_without_vortices_is_one_everywhere():
+    y, x = torch.meshgrid(torch.arange(3.0), torch.arange(4.0), indexing="ij")
+
+    field = vortex_field(x, y, torch.zeros(0, 2), torch.zeros(0))
+
+    assert torch.equal(field, torch.ones(3, 4, dtype=torch.complex64))
+
+
+def test_vortex_field_of_one_vortex_is_the_phasor_of_its_phase():
+    y, x = torch.meshgrid(torch.arange(3.0), torch.arange(4.0), indexing="ij")
+    center = torch.tensor([1.5, 1.0])
+    charge = torch.tensor(-2.0)
+
+    field = vortex_field(x, y, center[None], charge[None])
+
+    assert torch.equal(field, torch.exp(1j * vortex_phase(x, y, center, charge)))

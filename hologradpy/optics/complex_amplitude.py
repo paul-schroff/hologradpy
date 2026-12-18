@@ -4,11 +4,10 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 import torch
 from torch import Tensor
-from torch.autograd.function import FunctionCtx
 from torch.utils._pytree import tree_map, tree_flatten
 from torch._ops import OpOverload
 from torch._prims_common import (
@@ -21,6 +20,7 @@ from numpy.typing import NDArray
 from jaxtyping import Float
 
 from ..grids import get_spatial_grid, pixel_frame_vector
+from ..utils import as_resolution
 
 if TYPE_CHECKING:
     from ..hardware.slm import SLM
@@ -154,6 +154,22 @@ class BatchSpec:
     original_ndim: int
 
 
+class _GeometryContext(Protocol):
+    """The autograd context of :class:`_WrapperToTensor`, which carries the geometry of
+    the field to the backward pass.
+    """
+
+    geometry: FieldGeometry
+
+
+class _InputShapeContext(Protocol):
+    """The autograd context of :class:`_TensorToWrapper`, which carries the shape of the
+    plain tensor to the backward pass.
+    """
+
+    input_shape: tuple[int, ...]
+
+
 class _WrapperToTensor(torch.autograd.Function):
     """Convert a :class:`ComplexAmplitude` to a plain ``Tensor`` on-graph.
 
@@ -167,12 +183,13 @@ class _WrapperToTensor(torch.autograd.Function):
     """
 
     @staticmethod
-    def forward(ctx: FunctionCtx, field: ComplexAmplitude) -> Tensor:
+    def forward(ctx: _GeometryContext, field: ComplexAmplitude) -> Tensor:
         ctx.geometry = field.geometry
         return field._data
 
     @staticmethod
-    def backward(ctx: FunctionCtx, grad: Tensor) -> ComplexAmplitude:
+    def backward(ctx: _GeometryContext, *grad_outputs: Tensor) -> ComplexAmplitude:
+        (grad,) = grad_outputs
         geometry = ctx.geometry
         return ComplexAmplitude(grad, geometry.wavelength, geometry.pixel_size)
 
@@ -194,7 +211,7 @@ class _TensorToWrapper(torch.autograd.Function):
 
     @staticmethod
     def forward(
-        ctx: FunctionCtx,
+        ctx: _InputShapeContext,
         data: Tensor,
         wavelength: Tensor,
         pixel_size: Tensor,
@@ -207,7 +224,10 @@ class _TensorToWrapper(torch.autograd.Function):
         return ComplexAmplitude(data.detach(), wavelength, pixel_size)
 
     @staticmethod
-    def backward(ctx: FunctionCtx, grad: ComplexAmplitude) -> tuple[Tensor, None, None]:
+    def backward(
+        ctx: _InputShapeContext, *grad_outputs: Tensor
+    ) -> tuple[Tensor, None, None]:
+        (grad,) = grad_outputs
         inner = grad._data if isinstance(grad, ComplexAmplitude) else grad
         # wavelength / pixel_size are geometry metadata and never differentiable.
         return inner.reshape(ctx.input_shape), None, None
@@ -398,11 +418,12 @@ class FieldGeometry:
         # along +z if y increases with the row index, and along -z if y increases with
         # decreasing row index. The normal completes a right-handed frame.
         _, row_sense = pixel_frame_vector((0.0, 1.0))
-        options = {"device": device, "dtype": dtype}
         transverse = torch.tensor(
-            [1.0, 0.0, 0.0] if axis == "x" else [0.0, 1.0, 0.0], **options
+            [1.0, 0.0, 0.0] if axis == "x" else [0.0, 1.0, 0.0],
+            device=device,
+            dtype=dtype,
         )
-        along_z = torch.tensor([0.0, 0.0, row_sense], **options)
+        along_z = torch.tensor([0.0, 0.0, row_sense], device=device, dtype=dtype)
         normal = torch.linalg.cross(transverse, along_z)
         rotation = torch.stack((transverse, along_z, normal), dim=1)
 
@@ -469,9 +490,11 @@ def _touches_reserved_axis(reduced: Any, ndim: int) -> bool:
 def _same_pose(one: FieldGeometry, other: FieldGeometry) -> bool:
     """Whether two geometries sit in the same place, facing the same way."""
     for left, right in ((one.origin, other.origin), (one.rotation, other.rotation)):
-        if (left is None) != (right is None):
+        if left is None and right is None:
+            continue
+        if left is None or right is None:
             return False
-        if left is not None and not torch.allclose(left, right.to(left)):
+        if not torch.allclose(left, right.to(left)):
             return False
     return True
 
@@ -491,7 +514,7 @@ class ComplexAmplitude(Tensor):
     an autograd function that preserves the edge.
     """
 
-    __torch_function__ = torch._C._disabled_torch_function_impl
+    __torch_function__ = torch._C._disabled_torch_function_impl  # ty: ignore[incompatible-method-override]
 
     @staticmethod
     def __new__(
@@ -565,7 +588,7 @@ class ComplexAmplitude(Tensor):
         self.geometry: FieldGeometry = FieldGeometry(
             wavelength,
             pixel_size,
-            data.shape[-2:],
+            as_resolution(data.shape[-2:]),
             number_of_components=data.shape[COMPONENT_DIM],
         )
 
@@ -715,7 +738,7 @@ class ComplexAmplitude(Tensor):
                 f"Component {index} of a field carrying "
                 f"{self.number_of_components}."
             )
-        return self.narrow(COMPONENT_DIM, index, 1)
+        return require_field(self.narrow(COMPONENT_DIM, index, 1))
 
     def at_wavelength(self, index: int) -> ComplexAmplitude:
         """The field at one wavelength, carrying that wavelength's own pitch.
@@ -732,7 +755,7 @@ class ComplexAmplitude(Tensor):
                 f"Wavelength {index} of a field carrying "
                 f"{self.number_of_wavelengths}."
             )
-        return self.narrow(WAVELENGTH_DIM, index, 1)
+        return require_field(self.narrow(WAVELENGTH_DIM, index, 1))
 
     def as_tensor(self) -> Tensor:
         """Return the underlying complex field as a plain ``torch.Tensor``,
@@ -824,7 +847,7 @@ class ComplexAmplitude(Tensor):
         ``power`` is matched per ``(*batch, wavelength)``, summed over the components.
         """
         factor = _power_factor(self.power(), power, self.device)
-        return self * factor.to(self.dtype_r)
+        return require_field(self * factor.to(self.dtype_r))
 
     def with_polarization(
         self, jones: Sequence[complex] | Tensor
@@ -856,7 +879,7 @@ class ComplexAmplitude(Tensor):
                 f"A Jones vector is {VECTOR} values (J_x, J_y, J_z), got shape "
                 f"{tuple(weights.shape)}."
             )
-        return self * weights.reshape(VECTOR, 1, 1, 1)
+        return require_field(self * weights.reshape(VECTOR, 1, 1, 1))
 
     @classmethod
     def from_components(
@@ -887,11 +910,16 @@ class ComplexAmplitude(Tensor):
                     "vector is a scalar field."
                 )
 
-        return torch.cat(parts, dim=COMPONENT_DIM)
+        return require_field(torch.cat(parts, dim=COMPONENT_DIM))
 
-    def numpy(self) -> NDArray[np.complex128]:
-        """The field as a numpy array, detached and on the host."""
-        return self._data.detach().cpu().numpy()
+    def numpy(self, *, force: bool = False) -> NDArray[np.complex128]:
+        """The field as a numpy array, detached and on the host.
+
+        Args:
+            force: Passed to :meth:`torch.Tensor.numpy`, which then also resolves the
+                conjugate and negative bits.
+        """
+        return self._data.detach().cpu().numpy(force=force)
 
     @property
     def dtype_r(self: ComplexAmplitude) -> torch.dtype:
@@ -911,7 +939,13 @@ class ComplexAmplitude(Tensor):
     def eps(self: ComplexAmplitude) -> float:
         return torch.finfo(self.dtype_r).eps
 
-    def __repr__(self) -> str:
+    def __repr__(self, *, tensor_contents: str | None = None) -> str:
+        """A summary of the field's shape, components, dtype and sampling.
+
+        Args:
+            tensor_contents: The keyword of :meth:`torch.Tensor.__repr__`, which the
+                summary leaves out.
+        """
         return (
             f"ComplexAmplitude(shape={tuple(self._data.shape)}, "
             f"number_of_components={self.number_of_components}, "
@@ -1118,7 +1152,7 @@ class ComplexAmplitude(Tensor):
         return out
 
     @classmethod
-    def __torch_dispatch__(
+    def __torch_dispatch__(  # ty: ignore[incompatible-method-override]
         cls,
         func: OpOverload,
         types: tuple[type, ...],
@@ -1280,3 +1314,26 @@ class ComplexAmplitude(Tensor):
             return x
 
         return wrap_output(out)
+
+
+def require_field(value: Tensor) -> ComplexAmplitude:
+    """The result of an operation on a field, checked to be a field.
+
+    The dispatch of :class:`ComplexAmplitude` wraps a result as a field while the result
+    keeps the layout of a field, and returns a plain tensor otherwise.
+
+    Args:
+        value: The result of the operation.
+
+    Returns:
+        ComplexAmplitude: ``value``.
+
+    Raises:
+        TypeError: The result lost the layout of a field.
+    """
+    if not isinstance(value, ComplexAmplitude):
+        raise TypeError(
+            f"A field operation returned a plain tensor of shape {tuple(value.shape)}, "
+            "since the result lost the layout of a field."
+        )
+    return value

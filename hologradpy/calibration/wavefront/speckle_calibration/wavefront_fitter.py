@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Iterable
-
 import torch
 
 from ...model_fit import ModelFitter
@@ -16,7 +14,7 @@ class WavefrontFitter(ModelFitter):
 
     description = "Fitting wavefront"
 
-    def trainable_parameters(self) -> Iterable[torch.nn.Parameter]:
+    def trainable_parameters(self) -> list[torch.nn.Parameter]:
         """The SLM-plane field and the parameters already enabled on the model, except
         the focal-plane partial affine. The affine is frozen, so it keeps the values
         calibrated from the camera mapping.

@@ -3,6 +3,8 @@
 from __future__ import annotations
 import functools
 import inspect
+import weakref
+from collections.abc import Mapping
 from typing import Callable, TypedDict, Any  # , Self
 
 import torch
@@ -19,11 +21,11 @@ class SaveDict(TypedDict):
 
     ``class_name`` identifies what wrote it, so a state dict cannot be loaded into an
     unrelated module. ``kwargs`` are the constructor arguments :func:`capture_init`
-    recorded, so the file can be reopened.
+    recorded, so the file can be reopened, or None for a class without it.
     """
 
     class_name: str
-    kwargs: dict[str, Any]
+    kwargs: dict[str, Any] | None
     state_dict: dict[str, Any]
     input_geometry: FieldGeometry
     resolution_out: tuple[int, int]
@@ -67,7 +69,9 @@ def capture_init(init: Callable[..., None]) -> Callable[..., None]:
     return wrapper
 
 
-def _check_checkpoint_class(state: dict, expected: type, path: str) -> None:
+def _check_checkpoint_class(
+    state: Mapping[str, Any], expected: type, path: str
+) -> None:
     """Refuse a checkpoint written by a different module class.
 
     Mirrors what :meth:`hologradpy.optics.systems.OpticalSystem.load` does for a whole
@@ -81,7 +85,12 @@ def _check_checkpoint_class(state: dict, expected: type, path: str) -> None:
         )
 
 
-def _auto_init_forward(forward: Callable) -> Callable:
+# The wrappers __init_subclass__ installed, so a subclass that reuses a wrapped method
+# is not wrapped twice.
+_AUTO_INIT_WRAPPERS: weakref.WeakSet[Callable[..., Tensor]] = weakref.WeakSet()
+
+
+def _auto_init_forward(forward: Callable[..., Tensor]) -> Callable[..., Tensor]:
     """Wrap a subclass ``forward`` so the module lazily initializes itself from
     its input field on first use (replaces the old forward pre-hook).
     """
@@ -92,11 +101,11 @@ def _auto_init_forward(forward: Callable) -> Callable:
             self._lazy_initialize(complex_amplitude)
         return forward(self, complex_amplitude, *args, **kwargs)
 
-    wrapper._optics_wrapped = True
+    _AUTO_INIT_WRAPPERS.add(wrapper)
     return wrapper
 
 
-def _auto_init_adjoint(adjoint: Callable) -> Callable:
+def _auto_init_adjoint(adjoint: Callable[..., Tensor]) -> Callable[..., Tensor]:
     """Wrap a subclass ``adjoint`` so it requires the module to be initialized
     first -- its input is an output-plane field, so it cannot infer the input
     geometry and must have seen a forward() / initialize_from_geometry().
@@ -107,7 +116,7 @@ def _auto_init_adjoint(adjoint: Callable) -> Callable:
         self._ensure_initialized()
         return adjoint(self, complex_amplitude, *args, **kwargs)
 
-    wrapper._optics_wrapped = True
+    _AUTO_INIT_WRAPPERS.add(wrapper)
     return wrapper
 
 
@@ -137,15 +146,15 @@ class OpticsModule(RecordingMixin, nn.Module):
         # double-wrap.
         super().__init_subclass__(**kwargs)
         forward = cls.__dict__.get("forward")
-        if forward is not None and not getattr(forward, "_optics_wrapped", False):
-            cls.forward = _auto_init_forward(forward)
+        if forward is not None and forward not in _AUTO_INIT_WRAPPERS:
+            setattr(cls, "forward", _auto_init_forward(forward))
         adjoint = cls.__dict__.get("adjoint")
-        if adjoint is not None and not getattr(adjoint, "_optics_wrapped", False):
-            cls.adjoint = _auto_init_adjoint(adjoint)
+        if adjoint is not None and adjoint not in _AUTO_INIT_WRAPPERS:
+            setattr(cls, "adjoint", _auto_init_adjoint(adjoint))
 
     def __init__(
         self,
-        pixel_size_out: tuple[float, float] | None = None,
+        pixel_size_out: tuple[float, float] | Tensor | None = None,
         resolution_out: tuple[int, int] | None = None,
     ) -> None:
         """
@@ -307,7 +316,7 @@ class OpticsModule(RecordingMixin, nn.Module):
 
     @property
     def input_geometry(self) -> FieldGeometry:
-        if not self.initialized:
+        if self._input_geometry is None:
             raise ValueError(
                 "OpticsModule.input_geometry is not available until the first "
                 "forward() call."
@@ -334,25 +343,37 @@ class OpticsModule(RecordingMixin, nn.Module):
 
     @property
     def pixel_size_out(self) -> Tensor:
-        """Output pixel size in metres.
-
-        Note: this is ``None`` until the module is lazily initialized (the tensor
-        is built in ``lazy_init``). This is intentional and relied upon -- callers
-        that need it before a forward pass fall back to the constructor value
-        ``_pixel_size_out_init`` (see ``SimulatedCameraTorch``).
+        """Output pixel size in metres, built on the first forward pass.
 
         Returns:
-            Tensor: Output pixel size (height, width), or ``None`` before init.
+            Tensor: Output pixel size (height, width).
+
+        Raises:
+            ValueError: The module has not run yet.
         """
+        if self._pixel_size_out is None:
+            raise ValueError(
+                "OpticsModule.pixel_size_out is not available until the first "
+                "forward() call."
+            )
         return self._pixel_size_out
 
     @property
     def resolution_out(self) -> tuple[int, int]:
-        """Output resolution in pixels.
+        """Output resolution in pixels, from the constructor or the first forward pass.
 
         Returns:
             tuple[int, int]: Output resolution (height, width).
+
+        Raises:
+            ValueError: The module has not run yet, and its constructor was given no
+                output resolution.
         """
+        if self._resolution_out is None:
+            raise ValueError(
+                "OpticsModule.resolution_out is not available until the first "
+                "forward() call."
+            )
         return self._resolution_out
 
     @property
@@ -362,7 +383,15 @@ class OpticsModule(RecordingMixin, nn.Module):
         Returns:
             int: One for a scalar field and three for a field vector. A module that
             leaves the components alone reports what it was given.
+
+        Raises:
+            ValueError: The module has not run yet.
         """
+        if self._number_of_components_out is None:
+            raise ValueError(
+                "OpticsModule.number_of_components_out is not available until the "
+                "first forward() call."
+            )
         return self._number_of_components_out
 
     def forward(self, complex_amplitude: ComplexAmplitude) -> ComplexAmplitude:

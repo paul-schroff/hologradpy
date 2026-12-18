@@ -6,7 +6,7 @@ from torch import Tensor
 
 from ..fourier_transforms.fft import fft_2d, ifft_2d
 from ..grids import get_frequency_grid
-from .complex_amplitude import ComplexAmplitude
+from .complex_amplitude import ComplexAmplitude, require_field
 
 # Plane waves travelling within this fraction of a wavenumber of the plane carry no
 # power through it, and their longitudinal component is unbounded, so they are dropped.
@@ -43,7 +43,7 @@ def longitudinal_component(
         )
 
     spectrum_x = fft_2d(x.as_tensor())
-    spectrum_y = fft_2d((y * torch.ones_like(x)).as_tensor())
+    spectrum_y = fft_2d(require_field(y * torch.ones_like(x)).as_tensor())
 
     frequency_x, frequency_y = get_frequency_grid(
         x.resolution, x.pixel_size[0], x.device

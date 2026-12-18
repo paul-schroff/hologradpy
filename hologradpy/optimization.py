@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
+from typing import overload
 
 import torch
 from torch import Tensor
@@ -78,62 +79,97 @@ class LevenbergMarquardt(torch.optim.Optimizer):
     lowers the cost is taken and divides the damping by 3. Any other step is dropped
     and multiplies the damping by 4 (Madsen, Nielsen and Tingleff 2004, Sec. 3.2).
 
-    The closure of :meth:`step` is ``closure(chunk, values)``. It returns the real
-    residual of one chunk of the data with the parameters replaced by ``values``, one
-    tensor per parameter in their order, differentiable in ``values``. For None, it
-    takes the parameters themselves. The parameters change only when a step lowers the
-    cost. A step dropped leaves the residual and its graph at the current point for the
-    next step with the same closure.
+    The residual is ``chunk_residual(chunk, values)``, given to the constructor. It
+    returns the real residual of one chunk of the data with the parameters replaced by
+    ``values``, one tensor per parameter in their order, differentiable in ``values``.
+    For None, it takes the parameters themselves. The parameters change only when a
+    step lowers the cost. A step dropped leaves the residual and its graph at the
+    current point for the next step, as long as :attr:`chunk_residual` stays the same.
     """
 
     def __init__(
         self,
         params: Iterable[torch.nn.Parameter],
+        chunk_residual: Callable[[int, list[Tensor] | None], Tensor],
         number_of_chunks: int = 1,
         cg_steps: int = 10,
     ) -> None:
         """
         Args:
             params: The parameters to fit, real or complex, of one real dtype.
+            chunk_residual: ``chunk_residual(chunk, values)``, the residual of one chunk
+                with the parameters replaced by ``values``. It can be replaced between
+                steps.
             number_of_chunks: The chunks the residual is split into. With a single
                 chunk, the graph is held through each step.
             cg_steps: The conjugate gradient steps of each Levenberg-Marquardt step.
         """
         super().__init__(params, {})
+        self.chunk_residual: Callable[[int, list[Tensor] | None], Tensor] = (
+            chunk_residual
+        )
         self.number_of_chunks: int = number_of_chunks
         self.cg_steps: int = cg_steps
         self._scale: Tensor | None = None
         self._damping: float | None = None
         self._residual: _ChunkedResidual | None = None
-        self._closure: Callable[[int, list[Tensor] | None], Tensor] | None = None
+        self._residual_function: (
+            Callable[[int, list[Tensor] | None], Tensor] | None
+        ) = None
 
-    def step(self, closure: Callable[[int, list[Tensor] | None], Tensor]) -> float:
-        """Take one Levenberg-Marquardt step, and return the cost before it.
+    @property
+    def cost(self) -> float:
+        """Half the sum of squares of the residual at the current parameters."""
+        residual, _, _ = self._residual_at_parameters()
+        return residual.cost
 
-        Args:
-            closure: ``closure(chunk, values)``, the residual of one chunk with the
-                parameters replaced by ``values``.
+    def _residual_at_parameters(
+        self,
+    ) -> tuple[_ChunkedResidual, list[Tensor], list[slice]]:
+        """The residual at the current parameters, the parameters and their blocks.
 
-        Returns:
-            float: Half the sum of squares of the residual before the step. The
-            parameters stay where they are when the gradient there vanishes.
+        The residual is evaluated again when the parameters or :attr:`chunk_residual`
+        changed since it was last evaluated.
         """
         parameters = [p for group in self.param_groups for p in group["params"]]
         point, blocks = as_real_vector(parameters)
+        chunk_residual = self.chunk_residual
         residual = self._residual
         if (
             residual is None
-            or closure is not self._closure
+            or chunk_residual is not self._residual_function
             or not torch.equal(residual.point, point)
         ):
             residual = _ChunkedResidual(
-                lambda values, chunk: closure(
+                lambda values, chunk: chunk_residual(
                     chunk, from_real_vector(values, parameters, blocks)
                 ),
                 self.number_of_chunks,
                 point,
             )
-            self._residual, self._closure = residual, closure
+            self._residual, self._residual_function = residual, chunk_residual
+        return residual, parameters, blocks
+
+    @overload
+    def step(self, closure: None = None) -> None: ...
+    @overload
+    def step(self, closure: Callable[[], float]) -> float: ...
+    def step(self, closure: Callable[[], float] | None = None) -> float | None:
+        """Take one Levenberg-Marquardt step. The parameters stay where they are when
+        the gradient there vanishes.
+
+        Args:
+            closure: Evaluates the model and returns the loss, as for any torch
+                optimizer. It is called before the step.
+
+        Returns:
+            float | None: The loss ``closure`` returned, or None without a closure.
+        """
+        loss = None
+        if closure is not None:
+            with torch.enable_grad():
+                loss = closure()
+        residual, parameters, blocks = self._residual_at_parameters()
         cost = residual.cost
         if self._scale is None:
             self._scale = self._block_scale(residual, blocks)
@@ -153,7 +189,7 @@ class LevenbergMarquardt(torch.optim.Optimizer):
         scaled_gradient = scale * residual.transpose_product(residual.values)
         gradient_norm = float((scaled_gradient.double() ** 2).sum())
         if gradient_norm == 0.0:
-            return cost
+            return loss
         if self._damping is None:
             curvature = sum(
                 float((product.double() ** 2).sum())
@@ -185,7 +221,7 @@ class LevenbergMarquardt(torch.optim.Optimizer):
             self._damping = damping / 3.0
         else:
             self._damping = damping * 4.0
-        return cost
+        return loss
 
     @staticmethod
     def _block_scale(residual: _ChunkedResidual, blocks: Sequence[slice]) -> Tensor:

@@ -2,6 +2,7 @@ from .abstract import (
     Camera,
     CameraData,
     CameraOrientation,
+    CapturedFrame,
     reorient_pixels,
 )
 from .background import Background, background_at
@@ -13,6 +14,7 @@ __all__ = [
     "Camera",
     "CameraData",
     "CameraOrientation",
+    "CapturedFrame",
     "reorient_pixels",
     "Background",
     "background_at",

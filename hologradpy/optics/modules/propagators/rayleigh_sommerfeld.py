@@ -4,11 +4,11 @@ from dataclasses import replace
 
 import torch
 from jaxtyping import Complex
-from scipy.fft import next_fast_len
 from torch import Tensor
 
 from ..abstract import OpticsModule, capture_init
 from ...complex_amplitude import BatchSpec, ComplexAmplitude, FieldGeometry
+from ....fourier_transforms import next_fast_fft_length
 
 DEFAULT_BLOCK = 2**22
 
@@ -157,11 +157,13 @@ class RayleighSommerfeld(OpticsModule):
         pixel = complex_amplitude.pixel_size.reshape(-1, 2)[0].to(torch.float64)
         area = pixel[0] * pixel[1]
 
+        device = complex_amplitude.device
         sizes = tuple(
-            next_fast_len(resolution_in[axis] + resolution_out[axis] - 1)
+            next_fast_fft_length(
+                resolution_in[axis] + resolution_out[axis] - 1, device
+            )
             for axis in range(2)
         )
-        device = complex_amplitude.device
         offsets_y = self._offset_axis(
             resolution_in[0], resolution_out[0], pixel[0], sizes[0], device
         )
@@ -207,7 +209,7 @@ class RayleighSommerfeld(OpticsModule):
         stacked = torch.stack(outputs, dim=1)
         return stacked.to(complex_amplitude.dtype), spec
 
-    def _apply(
+    def _by_direct_sum(
         self,
         complex_amplitude: ComplexAmplitude,
         conjugate: bool,
@@ -294,7 +296,9 @@ class RayleighSommerfeld(OpticsModule):
             )
         if not self.initialized:
             self._lazy_initialize(complex_amplitude)
-        out, spec = self._apply(complex_amplitude, conjugate=False, geometry=geometry)
+        out, spec = self._by_direct_sum(
+            complex_amplitude, conjugate=False, geometry=geometry
+        )
         return ComplexAmplitude.unflatten_batch(
             out, spec, complex_amplitude.wavelength, geometry.pixel_size
         ).with_geometry(origin=geometry.origin, rotation=geometry.rotation)
@@ -304,7 +308,7 @@ class RayleighSommerfeld(OpticsModule):
         if self.convolution and self._shares_a_grid(complex_amplitude):
             out, spec = self._by_convolution(complex_amplitude, conjugate=False)
         else:
-            out, spec = self._apply(complex_amplitude, conjugate=False)
+            out, spec = self._by_direct_sum(complex_amplitude, conjugate=False)
         return ComplexAmplitude.unflatten_batch(
             out, spec, complex_amplitude.wavelength, self.pixel_size_out
         )
@@ -314,7 +318,7 @@ class RayleighSommerfeld(OpticsModule):
         if self.convolution and self._shares_a_grid(complex_amplitude):
             out, spec = self._by_convolution(complex_amplitude, conjugate=True)
         else:
-            out, spec = self._apply(complex_amplitude, conjugate=True)
+            out, spec = self._by_direct_sum(complex_amplitude, conjugate=True)
         return ComplexAmplitude.unflatten_batch(
             out, spec, complex_amplitude.wavelength, self.pixel_size_in
         )

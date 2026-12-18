@@ -169,7 +169,6 @@ class DatasetGenerator:
             tilt = self.camera_mapping.tilt_to_sensor_center(self.camera)
         height, width = (int(size) for size in self.camera.sensor_resolution)
         sensor_size = np.array([width, height], dtype=np.float64)
-        tilt = np.asarray(tilt, dtype=np.float64)
         # The sensor (column, row) of the speckle centre.
         center = self.camera_mapping.image_plane_to_sensor(tilt)[0]
 
@@ -289,7 +288,7 @@ class DatasetGenerator:
         self.metadata["seed"] = seed
         self.phase_pattern_type = pattern
 
-        half_extent = None if extent is None else tuple(size / 2 for size in extent)
+        half_extent = None if extent is None else (extent[0] / 2, extent[1] / 2)
         self.benchmark_calibration = benchmark_calibration
         self.phase_patterns = self._draw_patterns(half_extent, tilt, seed, verbose)
         self.roi_mask = self._region_of_interest(half_extent, tilt)
@@ -331,7 +330,7 @@ class DatasetGenerator:
             radius_fft_pixels = None
             band_mask = torch.ones(tuple(self.slm.resolution), dtype=torch.bool)
         else:
-            radius_fft_pixels = tuple(
+            radius_y, radius_x = (
                 float(
                     half_extent[i]
                     / fourier_lens_pixel_size(
@@ -343,11 +342,10 @@ class DatasetGenerator:
                 )
                 for i in range(2)
             )
+            radius_fft_pixels = (radius_y, radius_x)
             pixel_grid = get_pixel_grid(tuple(self.slm.resolution))
             band_mask = elliptical_mask(
-                *pixel_grid,
-                radius_x=radius_fft_pixels[1],
-                radius_y=radius_fft_pixels[0],
+                *pixel_grid, radius_x=radius_x, radius_y=radius_y
             )
         self.metadata["band_radius_fft_pixels"] = radius_fft_pixels
 
@@ -432,7 +430,7 @@ class DatasetGenerator:
             sensor_resolution, radius_pixels
         )
 
-        roi_mask = speckle_mask & ~excluded
+        roi_mask = np.logical_and(speckle_mask, ~excluded)
         if not roi_mask.any():
             raise ValueError(
                 "The region of interest is empty, since the speckle region lies inside "
@@ -477,7 +475,8 @@ class DatasetGenerator:
         Raises:
             RuntimeError: The patterns have not been generated.
         """
-        if self.roi_mask is None:
+        roi_mask = self.roi_mask
+        if roi_mask is None:
             raise RuntimeError(
                 "No region-of-interest mask yet. Call generate_phase_patterns() "
                 "before capture_camera_images()."
@@ -491,10 +490,12 @@ class DatasetGenerator:
         with self.camera.preserve_exposure_gain_and_roi(full_sensor=True):
             # The camera is autoexposed before the capture, since the exposure goes into
             # the record. The record is written before the first frame.
-            self.metadata["exposure_time"] = self._expose_for_patterns(set_fraction)
+            self.metadata["exposure_time"] = self._expose_for_patterns(
+                set_fraction, roi_mask
+            )
             self.metadata["exposure_set_fraction"] = float(set_fraction)
 
-            capture_data = self._capture_data()
+            capture_data = self._capture_data(roi_mask)
             with CaptureStore.capture(
                 self.dataset_path,
                 capture_data,
@@ -512,7 +513,9 @@ class DatasetGenerator:
 
         return capture_data
 
-    def _expose_for_patterns(self, set_fraction: float) -> float:
+    def _expose_for_patterns(
+        self, set_fraction: float, roi_mask: NDArray[np.bool_]
+    ) -> float:
         """Autoexpose the camera on the first pattern.
 
         The camera autoexposes on the region of interest of the first pattern, in up
@@ -522,12 +525,13 @@ class DatasetGenerator:
         Args:
             set_fraction: The peak of the first pattern is exposed to this fraction of
                 full scale.
+            roi_mask: The region of interest on the whole sensor.
 
         Returns:
             float: The exposure in seconds, as read back from the camera.
         """
-        roi = ROI.detect(self.roi_mask, pad=0)
-        mask = roi.crop(self.roi_mask)
+        roi = ROI.detect(roi_mask, pad=0)
+        mask = roi.crop(roi_mask)
 
         self.slm.set_phase(self.phase_patterns[0])
         return self.camera.autoexpose(
@@ -537,7 +541,7 @@ class DatasetGenerator:
             max_iterations=_AUTOEXPOSURE_MAX_ITERATIONS,
         )
 
-    def _capture_data(self) -> SpeckleCaptureData:
+    def _capture_data(self, roi_mask: NDArray[np.bool_]) -> SpeckleCaptureData:
         return SpeckleCaptureData(
             timestamp=datetime.now(),
             phase_pattern_type=self.phase_pattern_type,
@@ -546,7 +550,7 @@ class DatasetGenerator:
             # Lean: the mapping's diagnostic frames are its own business, not
             # something every dataset that references it should carry.
             camera_mapping=self.camera_mapping.lean(),
-            roi_mask=self.roi_mask,
+            roi_mask=roi_mask,
             benchmark_calibration=self.benchmark_calibration,
             metadata=dict(self.metadata),
         )

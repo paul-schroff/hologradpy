@@ -11,7 +11,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
+import torch
 from matplotlib.ticker import MaxNLocator
+from mpl_toolkits.mplot3d import Axes3D
 from numpy.typing import NDArray
 from scipy.ndimage import gaussian_filter
 
@@ -30,7 +32,6 @@ from ..visualizer import INTENSITY_CMAP, BaseVisualizer, GridCell, Panel, PlotLa
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
-    from mpl_toolkits.mplot3d import Axes3D
 
 # The crop of the spot without a lens reaches this many pixels from the spot.
 _FIRST_CROP_PIXELS = 150
@@ -168,7 +169,7 @@ class CameraFocus:
 def _measure_spot(
     slm: SLM,
     camera: Camera,
-    phase: NDArray,
+    phase: NDArray | torch.Tensor,
     half_side: int,
     radius_guess: float,
 ) -> tuple[NDArray[np.float64], GaussianBeam]:
@@ -188,8 +189,11 @@ def _measure_spot(
     blur = half_side / (2 * _CROP_RADII)
     row, column = np.unravel_index(np.argmax(gaussian_filter(frame, blur)), frame.shape)
     side = 2 * half_side + 1
-    crop = ROI.centered((column, row), (side, side)).trimmed_to(frame.shape).crop(frame)
-    gaussian = Gaussian(crop.shape, tuple(camera.pixel_size))
+    peak = (int(column), int(row))
+    crop = ROI.centered(peak, (side, side)).trimmed_to(frame.shape).crop(frame)
+    gaussian = Gaussian(
+        crop.shape, torch.tensor(camera.pixel_size, dtype=torch.float64)
+    )
     return crop, gaussian.fit(crop, radius_guess, blur_sigma=blur).beam
 
 
@@ -298,7 +302,7 @@ def find_camera_focus(
         defocus=defocus,
         spots=spots,
         beams=beams,
-        pixel_size=tuple(float(pitch) for pitch in camera.pixel_size),
+        pixel_size=camera.pixel_size,
         fit_x=fit_focus(defocus, radii_x),
         fit_y=fit_focus(defocus, radii_y),
         delay_rises_with_level=slm.delay_rises_with_level,
@@ -353,7 +357,12 @@ class CameraFocusVisualizer(BaseVisualizer):
         axs.set_title(focus.instruction)
         axs.legend(title="Along")
 
-    def _stack_panel(self, axs: Axes3D) -> None:
+    def _stack_panel(self, axs: Axes) -> None:
+        if not isinstance(axs, Axes3D):
+            raise TypeError(
+                "The focus stack is drawn on 3D axes, so its cell needs "
+                'projection="3d".'
+            )
         focus = self.focus
         levels = np.linspace(math.exp(-2), 1.0, _STACK_LEVELS)
         for distance, spot, beam in zip(focus.defocus, focus.spots, focus.beams):

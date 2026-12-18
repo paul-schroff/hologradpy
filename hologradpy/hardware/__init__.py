@@ -10,6 +10,7 @@ from .camera import (
 from .slm import SLM, SimulatedSLMTorch
 from ..roi import ROI
 from .as_native import as_camera, as_slm
+from .phase_and_frame import PhaseAndFrame, PhaseAndFrameVisualizer
 from .factory import (
     open_camera,
     open_slm,
@@ -38,6 +39,8 @@ __all__ = [
     "SLMSuiteSLMAdapter",
     "as_camera",
     "as_slm",
+    "PhaseAndFrame",
+    "PhaseAndFrameVisualizer",
     "open_camera",
     "open_slm",
     "register_camera_backend",

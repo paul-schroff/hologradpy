@@ -13,6 +13,7 @@ hologram that was just found rather than the one that was there before.
 
 from __future__ import annotations
 
+import contextlib
 import math
 
 import pytest
@@ -461,6 +462,38 @@ def _scalings(beam, wanted, kernel_y, kernel_x, iterations):
         scaling = scaling / scaling.max()
         other = wanted / (kernel_y.T @ scaling @ kernel_x)
     return scaling, other
+
+
+# --- denormal floats ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("flushing", [False, True])
+def test_the_sweeps_hand_back_the_denormal_setting_they_found(flushing):
+    """The sweeps flush denormals, and the caller's setting comes back afterwards.
+
+    PyTorch has no getter for the setting, so the retriever reads it off a product
+    with a denormal float. Both starting states are checked.
+    """
+    if not torch.set_flush_denormal(flushing):
+        pytest.skip("This CPU cannot flush denormal floats.")
+    try:
+        with optimal_transport._flush_denormals():
+            assert optimal_transport._is_flushing_denormals()
+        assert optimal_transport._is_flushing_denormals() is flushing
+    finally:
+        torch.set_flush_denormal(False)
+
+
+def test_flushing_denormals_leaves_the_phase_unchanged(monkeypatch):
+    """Denormals only slow the sweeps down. The phase is the same without the flush."""
+    model = _model()
+    retriever = _retriever(model, _gaussian_target(model, 60e-6))
+    flushed = retriever._transport_phase(50)
+
+    monkeypatch.setattr(optimal_transport, "_flush_denormals", contextlib.nullcontext)
+    unflushed = retriever._transport_phase(50)
+
+    torch.testing.assert_close(flushed, unflushed)
 
 
 # --- rectangular geometry -----------------------------------------------------------

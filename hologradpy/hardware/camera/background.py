@@ -45,8 +45,9 @@ def background_at(
                 "The background is a function of the exposure, and the frames record "
                 "no exposure. Pass a level or a whole-sensor frame."
             )
-        background = background(float(equivalent_exposure))
-    counts = np.asarray(background, dtype=np.float64)
+        counts = np.asarray(background(float(equivalent_exposure)), dtype=np.float64)
+    else:
+        counts = np.asarray(background, dtype=np.float64)
     if not np.all(np.isfinite(counts)):
         raise ValueError("A background holds finite counts only.")
     if counts.ndim == 0:

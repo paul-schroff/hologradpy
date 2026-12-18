@@ -28,11 +28,12 @@ from ...calibration.camera_mapping import CameraMapping, SpotArrayMapper
 from ...fourier_transforms import translate_intensity, translate_real
 from ...hardware import Camera, SLM, as_camera, as_slm
 from ...loss_functions import LossAbsoluteIntensityMSE
+from ...optics.modules.virtual_slms import VirtualSLM
 from ...optics.systems import SLMFourierLensModel
 from ...profiles.amplitude import gaussian_blur
 from ...roi import ROI
 from ...serialization import SaveableRecord, record_type
-from ...utils import ProgressBar, as_image, gpu_to_numpy
+from ...utils import ProgressBar, as_image, as_resolution, gpu_to_numpy
 
 
 @record_type("camera_feedback")
@@ -228,11 +229,14 @@ class FeedbackCorrectorBase(ABC):
                 "phase retriever from, or a phase_retriever to drive."
             )
 
-        options = {} if loss_scale is None else {"loss_scale": loss_scale}
+        if loss_scale is None:
+            return PixelwisePhaseRetriever(
+                slm_camera_model=slm_camera_model, init_slm_phase=init_slm_phase
+            )
         return PixelwisePhaseRetriever(
             slm_camera_model=slm_camera_model,
             init_slm_phase=init_slm_phase,
-            **options,
+            loss_scale=loss_scale,
         )
 
     def target_center_pixels(self) -> tuple[float, float]:
@@ -328,7 +332,7 @@ class FeedbackCorrectorBase(ABC):
         center_column, center_row = center
         height, width = (int(size) for size in self.camera.sensor_resolution)
         placed = ROI.centered(
-            (round(center_column), round(center_row)), tuple(patch.shape[-2:])
+            (round(center_column), round(center_row)), as_resolution(patch.shape[-2:])
         )
         try:
             on_sensor = placed.trimmed_to((height, width))
@@ -415,7 +419,7 @@ class FeedbackCorrectorBase(ABC):
         roi = self._signal_roi
         retriever = self.phase_retriever
         held_loss_factory = retriever.loss_factory
-        sensor_shape = tuple(int(size) for size in self.signal_region.shape[-2:])
+        sensor_shape = as_resolution(self.signal_region.shape[-2:])
         with self.slm_camera_model.restrict_output_to(roi):
             try:
                 retriever.set_target(
@@ -473,7 +477,7 @@ class FeedbackCorrectorBase(ABC):
         if self.camera_mapping is None:
             if verbose:
                 print("No camera mapping supplied. Measuring one with a spot array.")
-            virtual_slm = self.slm_camera_model.virtual_slm
+            virtual_slm = self.slm_camera_model.get(VirtualSLM)
             held_phase = virtual_slm.get_phase().detach().clone()
             try:
                 self.camera_mapping = SpotArrayMapper(
@@ -557,7 +561,7 @@ class FeedbackCorrectorBase(ABC):
         signal_roi = self._signal_roi
         region = signal_roi.crop(sensor_region)
         band_mask = intensity_band_mask(
-            self.slm_camera_model, self._mapping, tuple(region.shape)
+            self.slm_camera_model, self._mapping, as_resolution(region.shape)
         )
         return SignalWindow(
             roi=signal_roi,
@@ -774,6 +778,8 @@ class FeedbackCorrectorBase(ABC):
             for raw, fit in zip(raws, fits)
         ]
         mean = torch.stack(moved).mean(dim=0)
+        # frame_count is at least 1, so the loop captured a frame.
+        assert captured_total is not None
         return (
             normalize(mean, region.to(mean.dtype)),
             fits,
@@ -822,7 +828,7 @@ class FeedbackCorrectorBase(ABC):
         value: float | Sequence[float], iterations: int, name: str
     ) -> list:
         """One value per iteration, from either a scalar or a sequence."""
-        if np.isscalar(value):
+        if isinstance(value, (int, float, np.generic)):
             return [value] * iterations
 
         values = list(value)

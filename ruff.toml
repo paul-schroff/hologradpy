@@ -1,8 +1,8 @@
 line-length = 88
 
 [lint]
-# Enable line-length rule
-extend-select = ["E501", "D"]
+# The rules are listed by name, so they stay the same when Ruff changes its defaults.
+select = ["E4", "E7", "E9", "F", "E501", "D"]
 ignore = [
     "D1",
     "D205", # Docstring summaries wrapping 

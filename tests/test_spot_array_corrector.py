@@ -576,7 +576,7 @@ def test_a_gradient_retriever_needs_the_positions_and_a_target():
         SpotArrayCorrector(
             slm, camera, _pixelwise_retriever(model, positions), _bench_mapping()
         )
-    with pytest.raises(ValueError, match="has no target"):
+    with pytest.raises(RuntimeError, match="has no target"):
         SpotArrayCorrector(
             slm, camera, PixelwisePhaseRetriever(model), _bench_mapping(), positions
         )

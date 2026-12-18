@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import warnings
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 
@@ -70,9 +71,31 @@ class _Lattice:
     """
 
     roi_size: tuple[int, int]
-    center: tuple[int, int]
+    center: tuple[float, float]
     separation: tuple[float, float]
     wavenumbers: tuple[float, float]
+
+
+@dataclass
+class _LatticeScan:
+    """The optical lattice over a phase scan, and what the scan records of it.
+
+    Attributes:
+        lattice: The lattice.
+        main_box: The region of the main spot in the frames of the scan.
+        lattice_box: The region of the lattice in the frames of the scan.
+        grid: The focal-plane ``(x, y)`` grid of the lattice region, for the fringe
+            fits.
+        images: The captured lattice region for each superpixel.
+        fitted_images: The fitted lattice fringes for each superpixel.
+    """
+
+    lattice: _Lattice
+    main_box: ROI
+    lattice_box: ROI
+    grid: tuple[NDArray, NDArray]
+    images: NDArray
+    fitted_images: NDArray
 
 
 class RasterCalibrator(WavefrontCalibratorBase):
@@ -89,7 +112,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
         super().__init__(slm, camera, device)
         self.focal_length = focal_length
         self.autoexposure_max_iterations = autoexposure_max_iterations
-        self.camera_mapping: CameraMapping | None = None
+        self._camera_mapping: CameraMapping | None = None
         self._slm_camera_model: SLMFourierLensModel | None = None
         self.power_reference: NDArray[np.float64] | None = None
 
@@ -103,10 +126,29 @@ class RasterCalibrator(WavefrontCalibratorBase):
             self._slm_camera_model = SLMFFT.from_slm(
                 self.slm,
                 self.focal_length,
-                tuple(self.camera.pixel_size),
+                self.camera.pixel_size,
                 self.device,
             )
         return self._slm_camera_model
+
+    @property
+    def camera_mapping(self) -> CameraMapping:
+        """The mapping between the camera pixels and the model's output pixels. A scan
+        measures a coarse mapping when none was supplied.
+
+        Raises:
+            RuntimeError: No mapping was supplied and no scan has run.
+        """
+        if self._camera_mapping is None:
+            raise RuntimeError(
+                "The calibrator has no camera mapping. Pass one to a scan, or run a "
+                "scan to measure a coarse mapping."
+            )
+        return self._camera_mapping
+
+    @camera_mapping.setter
+    def camera_mapping(self, mapping: CameraMapping) -> None:
+        self._camera_mapping = mapping
 
     def _ensure_camera_mapping(
         self,
@@ -130,9 +172,9 @@ class RasterCalibrator(WavefrontCalibratorBase):
             self._slm_camera_model = slm_camera_model.build()
         if camera_mapping is not None:
             camera_mapping.check_camera(self.camera)
-            self.camera_mapping = camera_mapping
+            self._camera_mapping = camera_mapping
             return
-        self.camera_mapping = CoarseMapper(
+        self._camera_mapping = CoarseMapper(
             self.slm, self.camera, self._model
         ).map_camera()
 
@@ -169,7 +211,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
         )
         return np.linalg.inv(camera_metres_per_pixel @ pixels_per_metre)
 
-    def _orient_grid(self, grid: list[NDArray]) -> list[NDArray]:
+    def _orient_grid(self, grid: Sequence[NDArray]) -> tuple[NDArray, NDArray]:
         """Carry a camera-plane ``(x, y)`` grid in metres into focal-plane metres along
         the model axes, through :meth:`_orientation_matrix`.
 
@@ -178,10 +220,10 @@ class RasterCalibrator(WavefrontCalibratorBase):
         """
         matrix = self._orientation_matrix()
         grid_x, grid_y = grid
-        return [
+        return (
             matrix[0, 0] * grid_x + matrix[0, 1] * grid_y,
             matrix[1, 0] * grid_x + matrix[1, 1] * grid_y,
-        ]
+        )
 
     def _diagonal_direction(self) -> NDArray[np.float64]:
         """Unit 45/135/225/315 deg diagonal pointing from the zeroth order toward the
@@ -289,7 +331,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
         zeroth order as fits. Returns ``(tilt, target, direction)`` so the lattice can
         reuse the direction and the main target.
         """
-        if self.camera_mapping is None:
+        if self._camera_mapping is None:
             self._ensure_camera_mapping(camera_mapping, slm_camera_model)
         direction = self._diagonal_direction()
         clearance = 2.0 * max(camera_roi_size)
@@ -312,7 +354,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
         ``main_target`` is the main spot's camera pixel, used to sit beyond it;
         ``None`` falls back to one ROI width from the DC.
         """
-        if self.camera_mapping is None:
+        if self._camera_mapping is None:
             self._ensure_camera_mapping(None, None)
         direction = self._diagonal_direction()
         zeroth = np.asarray(self.camera_mapping.zeroth_order_position)
@@ -345,7 +387,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
         corner_slices: list[tuple[slice, slice]],
         lattice_phase_tilt: tuple[float, float],
         roi_size: tuple[int, int],
-        spot_center_pixels: tuple[int, int],
+        spot_center_pixels: tuple[float, float],
         exposure_time: float | None = None,
         frame_averages: int = _LATTICE_FRAME_AVERAGES,
     ) -> list[tuple[float, float]]:
@@ -378,7 +420,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
         window or whose peak fails to clear the residual noise is discarded in favour
         of the shared lattice tilt (no per-corner steering) for that corner.
         """
-        if self.camera_mapping is None:
+        if self._camera_mapping is None:
             self._ensure_camera_mapping(None, None)
         camera_to_focal_plane = self._orientation_matrix()
 
@@ -401,7 +443,9 @@ class RasterCalibrator(WavefrontCalibratorBase):
             # orientation matrix takes it. The fitted center minus the spot center is
             # the spot's offset, also when the window was clamped.
             gaussian = Gaussian(
-                self.camera.sensor_resolution, self.camera.pixel_size, window
+                self.camera.sensor_resolution,
+                torch.tensor(self.camera.pixel_size, dtype=torch.float64),
+                window,
             )
             spot_center_x, spot_center_y = pixel_to_metres(
                 (center_x, center_y),
@@ -499,7 +543,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
 
     def _set_scan_window(
         self, main: ROI, second: ROI | None, refusal: str
-    ) -> tuple[ROI | None, ROI | None]:
+    ) -> tuple[ROI, ROI] | None:
         """Read out the region of the main spot, or the smallest region that holds the
         regions of both spots.
 
@@ -510,15 +554,15 @@ class RasterCalibrator(WavefrontCalibratorBase):
             refusal: The message of the ValueError.
 
         Returns:
-            tuple[ROI | None, ROI | None]: The regions of the two spots in the frames of
-            the scan, or None for both when the frames hold the main region alone.
+            tuple[ROI, ROI] | None: The regions of the two spots in the frames of the
+            scan, or None when the frames hold the main region alone.
 
         Raises:
             ValueError: The two regions do not fit on the sensor together.
         """
         if second is None:
             self.camera.set_roi(main)
-            return None, None
+            return None
         window = main.enclosing(second)
         if not window.lies_inside(self.camera.sensor_resolution):
             raise ValueError(refusal)
@@ -604,7 +648,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
             reference_grating = None
             reference_region = None
             if normalize_power:
-                if self.camera_mapping is None:
+                if self._camera_mapping is None:
                     self._ensure_camera_mapping(camera_mapping, slm_camera_model)
                 # A second linear phase places a bright fixed reference spot on the
                 # opposite diagonal from the main pattern (across the zeroth order), one
@@ -626,7 +670,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
                     verbose=verbose,
                 )
                 reference_region = ROI.centered(reference_center, camera_roi_size)
-            main_box, reference_box = self._set_scan_window(
+            boxes = self._set_scan_window(
                 main_region,
                 reference_region,
                 "The main and reference spots do not both fit on the sensor. Reduce "
@@ -649,7 +693,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
             # instead of a flat zero phase, so the unmodulated SLM area diffracts into
             # higher diffraction orders instead of the bright central zeroth-order.
             base_phase = binary_phase_grating(self.slm.resolution)
-            if normalize_power:
+            if reference_grating is not None:
                 # Central superpixel holds the reference grating on every frame.
                 base_phase[slicer.central_slice] = reference_grating[
                     slicer.central_slice
@@ -686,7 +730,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
                 )
             )
             superpixel_powers = []
-            power_reference = [] if normalize_power else None
+            power_reference: list[float] = []
 
             # Take camera images
             for i, superpixel_slice in enumerate(
@@ -702,7 +746,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
                 masked_phase = np.copy(base_phase)
                 if not is_reference:
                     masked_phase[superpixel_slice] = linear_slm_phase[superpixel_slice]
-                if normalize_power:
+                if reference_grating is not None:
                     # Keep the reference spot intact even if this superpixel
                     # overlaps it.
                     masked_phase[slicer.central_slice] = reference_grating[
@@ -712,7 +756,8 @@ class RasterCalibrator(WavefrontCalibratorBase):
                 self.slm.set_phase(masked_phase)
                 image = self.camera.get_image(exposure_time)
 
-                if normalize_power:
+                if boxes is not None:
+                    main_box, reference_box = boxes
                     camera_images[i, ...] = main_box.crop(image)
                     reference_power = float(np.sum(reference_box.crop(image)))
                     power_reference.append(reference_power)
@@ -834,7 +879,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
     def _lattice_shift(
         self,
         lattice: _Lattice,
-        grid: list[NDArray],
+        grid: tuple[NDArray, NDArray],
         image: NDArray,
         phase_guess: tuple[float, float],
     ) -> tuple[NDArray, tuple[float, float]]:
@@ -860,7 +905,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
             )
         except (RuntimeError, ValueError):
             return (
-                (phase_guess[0], phase_guess[1], np.max(image) / 2),
+                np.array([phase_guess[0], phase_guess[1], np.max(image) / 2]),
                 (np.nan, np.nan),
             )
         phase_error = np.sqrt(np.diag(pcov))
@@ -1007,7 +1052,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
         # measured when none is supplied.
         if camera_mapping is not None or slm_camera_model is not None:
             self._ensure_camera_mapping(camera_mapping, slm_camera_model)
-        elif self.camera_mapping is None:
+        elif self._camera_mapping is None:
             self._ensure_camera_mapping(None, None)
 
         timer = Timer(verbose=verbose)
@@ -1022,8 +1067,9 @@ class RasterCalibrator(WavefrontCalibratorBase):
             beam = replace(
                 self.fit_gaussian_beam(measured_intensity), intensity=1.0, offset=0.0
             )
+            slm_pitch = torch.tensor(self.slm.pixel_size, dtype=torch.float64)
             intensity = gpu_to_numpy(
-                Gaussian(self.slm.resolution, self.slm.pixel_size).get_intensity(beam)
+                Gaussian(self.slm.resolution, slm_pitch).get_intensity(beam)
             )
 
         base_phase = binary_phase_grating(self.slm.resolution)
@@ -1089,7 +1135,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
                 verbose=verbose,
             )
             main_region = ROI.centered(main_center, camera_roi_size)
-            main_box, lattice_box = self._set_scan_window(
+            boxes = self._set_scan_window(
                 main_region,
                 None
                 if lattice is None
@@ -1127,10 +1173,11 @@ class RasterCalibrator(WavefrontCalibratorBase):
 
             camera_images = np.zeros((len(slicer.slices), *camera_roi_size))
             fitted_images = np.zeros((len(slicer.slices), *camera_roi_size))
+            camera_pitch = torch.tensor(self.camera.pixel_size, dtype=torch.float64)
             # Grid centered on the main-spot crop.
             main_grid = self._orient_grid([
                 gpu_to_numpy(grid)
-                for grid in get_spatial_grid(camera_roi_size, self.camera.pixel_size)
+                for grid in get_spatial_grid(camera_roi_size, camera_pitch)
             ])
 
             # Per-superpixel lattice-drift series (filled only when compensating) and
@@ -1139,23 +1186,27 @@ class RasterCalibrator(WavefrontCalibratorBase):
             lattice_shift_y = np.zeros(slicer.number_of_superpixels)
             lattice_shift_x_err = np.zeros(slicer.number_of_superpixels)
             lattice_shift_y_err = np.zeros(slicer.number_of_superpixels)
-            lattice_images = None
-            fitted_lattice_images = None
+            lattice_scan: _LatticeScan | None = None
 
-            if lattice is not None:
+            if lattice is not None and boxes is not None:
+                main_box, lattice_box = boxes
                 lattice_grid = self._orient_grid([
                     gpu_to_numpy(grid)
-                    for grid in get_spatial_grid(
-                        lattice.roi_size, self.camera.pixel_size
-                    )
+                    for grid in get_spatial_grid(lattice.roi_size, camera_pitch)
                 ])
                 # Captured and fitted lattice ROI images, kept for troubleshooting and
                 # plotting (mirrors camera_images / fitted_images).
-                lattice_images = np.zeros(
-                    (slicer.number_of_superpixels, *lattice.roi_size)
-                )
-                fitted_lattice_images = np.zeros(
-                    (slicer.number_of_superpixels, *lattice.roi_size)
+                lattice_scan = _LatticeScan(
+                    lattice,
+                    main_box,
+                    lattice_box,
+                    lattice_grid,
+                    images=np.zeros(
+                        (slicer.number_of_superpixels, *lattice.roi_size)
+                    ),
+                    fitted_images=np.zeros(
+                        (slicer.number_of_superpixels, *lattice.roi_size)
+                    ),
                 )
                 # Baseline lattice phase from the displayed reference/exposure pattern
                 # (which already shows the constant lattice). This anchors the
@@ -1197,7 +1248,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
 
                 self.slm.set_phase(masked_phase)
 
-                if record_displayed_phases:
+                if displayed_slm_phases is not None:
                     displayed_slm_phases.append(np.asarray(self.slm.display).copy())
 
                 if record_displayed_phases and full_frame_image is None:
@@ -1226,32 +1277,33 @@ class RasterCalibrator(WavefrontCalibratorBase):
                 # remove it (shift stays 0 when not compensating).
                 shift_x = 0.0
                 shift_y = 0.0
-                if lattice is not None:
-                    lattice_image = lattice_box.crop(full_image)
+                if lattice_scan is not None:
+                    lattice_image = lattice_scan.lattice_box.crop(full_image)
                     popt_lattice, (
                         lattice_shift_x_err[i],
                         lattice_shift_y_err[i],
                     ) = self._lattice_shift(
-                        lattice,
-                        lattice_grid,
+                        lattice_scan.lattice,
+                        lattice_scan.grid,
                         lattice_image,
                         (phase_x_prev, phase_y_prev),
                     )
                     phase_x_prev, phase_y_prev = popt_lattice[0], popt_lattice[1]
 
-                    shift_x = (phase_x0 - phase_x_prev) / lattice.wavenumbers[0]
-                    shift_y = (phase_y0 - phase_y_prev) / lattice.wavenumbers[1]
+                    wavenumbers = lattice_scan.lattice.wavenumbers
+                    shift_x = (phase_x0 - phase_x_prev) / wavenumbers[0]
+                    shift_y = (phase_y0 - phase_y_prev) / wavenumbers[1]
                     lattice_shift_x[i] = shift_x
                     lattice_shift_y[i] = shift_y
-                    lattice_images[i, ...] = lattice_image
-                    fitted_lattice_images[i, ...] = optical_lattice_fringes(
-                        *lattice_grid,
-                        *lattice.separation,
+                    lattice_scan.images[i, ...] = lattice_image
+                    lattice_scan.fitted_images[i, ...] = optical_lattice_fringes(
+                        *lattice_scan.grid,
+                        *lattice_scan.lattice.separation,
                         wavenumber,
                         self.focal_length,
                         *popt_lattice,
                     )
-                    main_image = main_box.crop(full_image)
+                    main_image = lattice_scan.main_box.crop(full_image)
                 else:
                     main_image = full_image
 
@@ -1309,15 +1361,17 @@ class RasterCalibrator(WavefrontCalibratorBase):
             fitted_images=fitted_images,
             measured_phase=phase,
             superpixel_coordinates=superpixel_coordinates,
-            lattice_images=lattice_images,
-            fitted_lattice_images=fitted_lattice_images,
+            lattice_images=None if lattice_scan is None else lattice_scan.images,
+            fitted_lattice_images=(
+                None if lattice_scan is None else lattice_scan.fitted_images
+            ),
             lattice_shift_x=lattice_shift_x,
             lattice_shift_y=lattice_shift_y,
             lattice_shift_x_err=lattice_shift_x_err,
             lattice_shift_y_err=lattice_shift_y_err,
             displayed_slm_phases=(
                 np.array(displayed_slm_phases)
-                if record_displayed_phases
+                if displayed_slm_phases is not None
                 else None
             ),
             full_frame_image=full_frame_image,
@@ -1332,10 +1386,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
                         if lattice is not None
                         else None
                     ),
-                    "zeroth order": tuple(
-                        float(value)
-                        for value in self.camera_mapping.zeroth_order_position
-                    ),
+                    "zeroth order": self.camera_mapping.zeroth_order_position,
                 }
                 if full_frame_image is not None
                 else None
@@ -1395,22 +1446,22 @@ class RasterCalibrator(WavefrontCalibratorBase):
         """
         slm_shape = tuple(self.slm.resolution)
         height, width = self.slm.resolution
-        if number_of_superpixels is None and superpixel_size is not None:
+        if number_of_superpixels is not None and superpixel_size is not None:
+            rows, columns = number_of_superpixels
+            superpixel_height, superpixel_width = superpixel_size
+        elif superpixel_size is not None:
             rows, columns = SuperpixelSlicer.counts_for_size(slm_shape, superpixel_size)
             superpixel_height, superpixel_width = height // rows, width // columns
-        elif superpixel_size is None and number_of_superpixels is not None:
+        elif number_of_superpixels is not None:
             superpixel_height, superpixel_width = SuperpixelSlicer.size_for_counts(
                 slm_shape, number_of_superpixels
             )
             rows, columns = height // superpixel_height, width // superpixel_width
-        elif superpixel_size is None and number_of_superpixels is None:
+        else:
             superpixel_height, superpixel_width = SuperpixelSlicer.size_for_counts(
                 slm_shape, (16, 16)
             )
             rows, columns = height // superpixel_height, width // superpixel_width
-        else:
-            rows, columns = number_of_superpixels
-            superpixel_height, superpixel_width = superpixel_size
 
         if camera_roi_size is None:
             camera_roi_size = self.get_roi_size((superpixel_height, superpixel_width))
@@ -1420,7 +1471,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
         # supplied, so both scans reuse it.
         if camera_mapping is not None or slm_camera_model is not None:
             self._ensure_camera_mapping(camera_mapping, slm_camera_model)
-        elif self.camera_mapping is None:
+        elif self._camera_mapping is None:
             self._ensure_camera_mapping(None, None)
 
         intensity, camera_images_intensity = self.measure_intensity(
@@ -1454,7 +1505,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
         complex_amplitude = ComplexAmplitude(
             torch.as_tensor(field, dtype=torch.complex64),
             wavelength=torch.as_tensor(self.slm.wavelength),
-            pixel_size=torch.as_tensor(tuple(self.slm.pixel_size)),
+            pixel_size=torch.tensor(self.slm.pixel_size, dtype=torch.float64),
         )
 
         kind = "Intensity Raster" if intensity_only else "Raster Calibration"

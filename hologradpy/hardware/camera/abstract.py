@@ -8,19 +8,24 @@ the conversion of a gain in dB to a linear factor and back.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import datetime
 import warnings
 
 import numpy as np
 import torch
 from numpy.typing import NDArray
 
-from ...geometry import dihedral_affine_matrix, dihedral_array_transform
+from ...geometry import (
+    ArrayTransform,
+    dihedral_affine_matrix,
+    dihedral_array_transform,
+)
 from ...grids import get_spatial_grid as _spatial_grid
 from ...roi import ROI
-from ...serialization import SaveableRecord, record_type
+from ...serialization import Record, SaveableRecord, record_type
 from .stuck_pixels import STUCK_PIXEL_RESPONSE_TOLERANCE, stuck_pixel_mask
 
 
@@ -232,16 +237,17 @@ class Camera(ABC):
     :func:`hologradpy.hardware.as_native.as_camera`.
     """
 
-    transform: Callable[[NDArray], NDArray] = staticmethod(dihedral_array_transform())
+    transform: ArrayTransform = staticmethod(dihedral_array_transform())
     """The function that reorients a raw sensor frame into the displayed frame. The base
     camera displays the frame as the sensor reads it out."""
     _excluded_pixels: list[tuple[int, int]] | None = None
     _overexposed: bool = False
+    _last_capture: CapturedFrame | None = None
     _gain_onset_exposure: float | None = DEFAULT_GAIN_ONSET_EXPOSURE
 
     @property
     @abstractmethod
-    def pixel_size(self) -> NDArray[np.float64]:
+    def pixel_size(self) -> tuple[float, float]:
         """Pixel pitch ``(y, x)`` in metres."""
 
     @property
@@ -486,9 +492,10 @@ class Camera(ABC):
         """
         low, high = self._narrow_exposure_bounds(exposure_bounds)
         gain_range = self._gain_floor_and_ceiling
-        if gain_range is not None:
+        onset_exposure = self.gain_onset_exposure
+        if gain_range is not None and onset_exposure is not None:
             floor, ceiling = gain_range
-            onset = min(max(float(self.gain_onset_exposure), low), high)
+            onset = min(max(float(onset_exposure), low), high)
             gain = floor
             if equivalent_exposure > onset * linear_gain(floor):
                 gain = min(gain_in_db(equivalent_exposure / onset), ceiling)
@@ -562,7 +569,8 @@ class Camera(ABC):
 
         The device prepares the capture (:meth:`_prepare_capture`) after a given
         exposure is set. Whether the result is overexposed is recorded in
-        :attr:`overexposed`.
+        :attr:`overexposed`, and a copy of the result with its settings in
+        :attr:`last_capture`.
 
         Args:
             exposure: The exposure in seconds, set before the capture when given.
@@ -590,6 +598,18 @@ class Camera(ABC):
             for _ in range(frame_count - 1):
                 frame += self._get_image()
         self._overexposed = self._is_overexposed(frame, frame_count, mask)
+        self._last_capture = CapturedFrame(
+            # A copy, so a caller changing the frame leaves the record as captured.
+            frame=np.array(frame),
+            averaging=frame_count,
+            exposure=float(self.get_exposure()),
+            gain=float(self.get_gain()),
+            roi=self.roi,
+            overexposed=self._overexposed,
+            saturation_level=float(self.saturation_level),
+            max_pixel_value=int(self.max_pixel_value),
+            timestamp=datetime.now(),
+        )
         return frame
 
     def _prepare_capture(self) -> None:
@@ -615,7 +635,11 @@ class Camera(ABC):
         Args:
             device: The device to build the grid on, the CPU for None.
         """
-        return _spatial_grid(self.resolution, self.pixel_size, device=device)
+        return _spatial_grid(
+            self.resolution,
+            torch.tensor(self.pixel_size, dtype=torch.float64),
+            device=device,
+        )
 
     @contextmanager
     def preserve_roi(self, full_sensor: bool = False) -> Generator[Camera, None, None]:
@@ -791,6 +815,17 @@ class Camera(ABC):
         first capture.
         """
         return bool(self._overexposed)
+
+    @property
+    def last_capture(self) -> CapturedFrame | None:
+        """The last frame from :meth:`get_image`, with the settings it was captured at,
+        or None before the first capture.
+
+        The record outlives a routine that raises, so the frame that went wrong can be
+        inspected. :class:`~hologradpy.hardware.PhaseAndFrame` pairs it with the last
+        phase of an SLM.
+        """
+        return self._last_capture
 
     def _is_overexposed(
         self,
@@ -987,7 +1022,9 @@ class Camera(ABC):
         so far has been overexposed. A hidden limit is one that the camera does not
         state. The search rails at a hidden floor, and at a hidden ceiling reached
         through a request at a bound. A hidden ceiling reached through a request inside
-        the bounds ends the search with no finer exposure step to take.
+        the bounds ends the search with no finer exposure step to take. The message of
+        a rail states whether the region was overexposed, brighter or dimmer than the
+        target, and whether the beam needs attenuating or more power.
 
         The search settles on a measured exposure when it does not converge. It picks
         the exposure whose peak lies below full scale and closest to the target, or the
@@ -1138,14 +1175,16 @@ class Camera(ABC):
                         outcome = "rail" if railed else "no finer step"
                         break
 
-                if outcome == "rail" and raise_on_rail:
-                    raise RuntimeError(
-                        "autoexposure has railed at "
-                        f"{self._describe_exposure_and_gain(gain_range)}: the region "
-                        f"peaks at {peak:.0f} of {full_scale} there, and the target "
-                        "lies beyond "
-                        f"{self._describe_search_bounds(low, high, gain_range)}."
+                if outcome == "rail":
+                    rail_cause, remedy = self._describe_rail(
+                        peak, search, low, high, gain_range
                     )
+                    if raise_on_rail:
+                        raise RuntimeError(
+                            f"Autoexposure railed, since {rail_cause}. The region "
+                            f"peaks at {peak:.0f} of {full_scale} at "
+                            f"{self._describe_exposure_and_gain(gain_range)}. {remedy}"
+                        )
 
                 if outcome != "converged":
                     # Settle on the measured exposure closest to the target, and report
@@ -1165,20 +1204,22 @@ class Camera(ABC):
                 self._set_exposure_and_gain(stored_exposure, stored_gain)
 
         if outcome != "converged":
-            reason = {
-                "rail": "the search railed against "
-                + self._describe_search_bounds(low, high, gain_range),
-                "budget": f"the budget of {max_iterations} exposure steps ran out",
-                "no finer step": "the camera has no finer exposure step to take",
-            }[outcome]
-            warnings.warn(
+            if outcome == "rail":
+                reason = f"it railed, since {rail_cause}"
+            elif outcome == "budget":
+                reason = f"the budget of {max_iterations} exposure steps ran out"
+            else:
+                reason = "the camera has no finer exposure step to take"
+            message = (
                 f"Autoexposure did not reach its target: {reason}. The region peaks at "
                 f"{peak:.0f} of {full_scale} ({peak / full_scale:.1%}) against a "
                 f"target of {set_fraction:.0%}, at "
                 f"{self._describe_exposure_and_gain(gain_range)}. The frames that "
-                "follow are exposed as reported here, not as asked for.",
-                stacklevel=2,
+                "follow are exposed as reported here, not as asked for."
             )
+            if outcome == "rail":
+                message += f" {remedy}"
+            warnings.warn(message, stacklevel=2)
 
         if detect_stuck_pixels and outcome != "rail":
             frames, frame_exposures = search.recorded_frames
@@ -1206,6 +1247,55 @@ class Camera(ABC):
         if gain_range is None:
             return exposure
         return f"{exposure} and a gain of {float(self.get_gain()):.2f} dB"
+
+    def _describe_rail(
+        self,
+        peak: float,
+        search: _ExposureSearch,
+        low: float,
+        high: float,
+        gain_range: tuple[float, float] | None,
+    ) -> tuple[str, str]:
+        """Why the search railed, and what brings its target into reach, for a message.
+
+        The search rails at its shortest exposure and lowest gain when the last frame
+        peaks above the target, and at its longest exposure and largest gain when the
+        last frame peaks below it.
+
+        Args:
+            peak: The peak of the last frame in counts.
+            search: The state of the search.
+            low: The lower exposure bound of the search in seconds.
+            high: The upper exposure bound of the search in seconds.
+            gain_range: The gain floor and ceiling of the search in dB, or None when it
+                leaves the gain as it is.
+
+        Returns:
+            tuple[str, str]: The cause, as a clause, and the remedy, as a sentence.
+        """
+        if peak > search.set_value:
+            if peak >= search.saturation:
+                state = "overexposed"
+            else:
+                state = "brighter than the target"
+            setting = "the shortest exposure"
+            if gain_range is not None:
+                setting += " and the lowest gain"
+            remedy = "Attenuate the beam or a denser ND filter."
+        else:
+            state = "dimmer than the target"
+            setting = "the longest exposure"
+            if gain_range is not None:
+                setting += " and the largest gain"
+            remedy = (
+                "Raise the power of the beam, or check that its light reaches the "
+                "measured region."
+            )
+        cause = (
+            f"the region is {state} at {setting} the camera can set within "
+            f"{self._describe_search_bounds(low, high, gain_range)}"
+        )
+        return cause, remedy
 
     @staticmethod
     def _describe_search_bounds(
@@ -1324,7 +1414,7 @@ class Camera(ABC):
 
 @record_type("camera_orientation")
 @dataclass(frozen=True)
-class CameraOrientation:
+class CameraOrientation(Record):
     """How a sensor is mounted, as the rotate and flip flags a device takes.
 
     The flags carry the raw frame to the displayed frame, with the rotation before the
@@ -1346,7 +1436,7 @@ class CameraOrientation:
     fliplr: bool = False
     flipud: bool = False
 
-    def transformation(self) -> Callable[[NDArray], NDArray]:
+    def transformation(self) -> ArrayTransform:
         """The transform a camera in this orientation applies to its raw frames."""
         return dihedral_array_transform(self.rot, self.fliplr, self.flipud)
 
@@ -1382,9 +1472,12 @@ class CameraOrientation:
 
         # Non-square, so no two of the eight probe to the same matrix.
         shape = (3, 5)
-        return CameraOrientation.from_matrix(
+        orientation = CameraOrientation.from_matrix(
             dihedral_affine_matrix(combined, shape), shape
         )
+        # The eight orientations are closed under composition.
+        assert orientation is not None
+        return orientation
 
     @classmethod
     def dihedral(cls) -> list[CameraOrientation]:
@@ -1460,6 +1553,47 @@ def reorient_pixels(
     return [(int(row), int(col)) for row, col in target_rows_cols]
 
 
+@record_type("captured_frame")
+@dataclass(frozen=True, eq=False)
+class CapturedFrame(Record):
+    """A frame from :meth:`Camera.get_image`, with the settings it was captured at.
+
+    Attributes:
+        frame: The frame as :meth:`Camera.get_image` returned it, the sum of
+            ``averaging`` frames.
+        averaging: The number of frames summed into ``frame``.
+        exposure: The exposure in seconds, as the camera read it back.
+        gain: The gain in dB, as the camera read it back.
+        roi: The region of interest the frame covers.
+        overexposed: Whether the frame was overexposed (:attr:`Camera.overexposed`).
+        saturation_level: The count from which a pixel counts as overexposed.
+        max_pixel_value: The largest count a pixel can report.
+        timestamp: When the capture finished.
+    """
+
+    frame: NDArray
+    averaging: int
+    exposure: float
+    gain: float
+    roi: ROI
+    overexposed: bool
+    saturation_level: float
+    max_pixel_value: int
+    timestamp: datetime
+
+    @property
+    def mean_frame(self) -> NDArray[np.float64]:
+        """The mean of the summed frames, in counts per frame."""
+        return np.asarray(self.frame, dtype=np.float64) / self.averaging
+
+    @property
+    def overexposed_pixels(self) -> NDArray[np.bool_]:
+        """True at the overexposed pixels, where :attr:`mean_frame` reaches
+        :attr:`saturation_level`.
+        """
+        return self.mean_frame >= self.saturation_level
+
+
 @record_type("camera_data")
 @dataclass(frozen=True, unsafe_hash=True)
 class CameraData(SaveableRecord):
@@ -1506,7 +1640,7 @@ class CameraData(SaveableRecord):
         return cls(
             name=getattr(camera, "name", ""),
             sensor_resolution=camera.sensor_resolution,
-            pixel_size=tuple(float(v) for v in camera.pixel_size),
+            pixel_size=camera.pixel_size,
             adu_levels=camera.adu_levels,
             exposure=camera.get_exposure(),
             exposure_bounds=camera.exposure_bounds,

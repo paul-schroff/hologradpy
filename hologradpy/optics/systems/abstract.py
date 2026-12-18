@@ -5,14 +5,14 @@ import os
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 import torch
 import torch.nn as nn
 from numpy.typing import ArrayLike
 from torch import Tensor
 
-from ..modules.virtual_slms.abstract import VirtualSLM
+from ..modules.virtual_slms.abstract import VirtualSLMBase
 
 from ..modules.abstract import OpticsModule
 from ...fourier_optics import (
@@ -20,7 +20,7 @@ from ...fourier_optics import (
     focal_field,
     intensity_nyquist_pixel_size,
 )
-from ...utils import as_image
+from ...utils import as_image, as_resolution
 from ..complex_amplitude import ComplexAmplitude, FieldGeometry, pixel_area
 from ..modules.grid_adapter import GridAdapter
 from ..modules.slm_fields import SLMField
@@ -32,8 +32,11 @@ from ...grids import get_spatial_grid
 from ...profiles.phase import linear_phase
 
 if TYPE_CHECKING:
+    from typing_extensions import Self
+
     from ...calibration.camera_mapping.mapping import CameraMapping
     from ...roi import ROI
+    from ..modules.propagators.fourier_lens_fft import FourierLensFFT
 
 
 T = TypeVar("T", bound=nn.Module)
@@ -51,6 +54,8 @@ class OpticalSystem(nn.Module):
 
     # Every subclass, by name.
     _subclasses: dict[str, type[OpticalSystem]] = {}
+    # The buffer that tracks the device, registered in __init__.
+    _device_probe: Tensor
 
     def __init_subclass__(cls, **kwargs) -> None:
         super().__init_subclass__(**kwargs)
@@ -247,7 +252,7 @@ class OpticalSystem(nn.Module):
             else:
                 self._cropped_output_roi = held_roi
 
-    def build(self) -> OpticalSystem:
+    def build(self) -> Self:
         """Build the modules that make their state lazily, with one forward pass of
         the input field without a gradient.
 
@@ -427,7 +432,7 @@ class OpticalSystem(nn.Module):
     @classmethod
     def from_checkpoint_spec(
         cls,
-        spec: dict[str, object],
+        spec: dict[str, Any],
     ) -> OpticalSystem:
         """Reconstruct an optical system from a checkpoint spec."""
         return cls(**spec)
@@ -543,7 +548,7 @@ def load_optical_system(
 
 
 def slm_stages(
-    virtual_slm: VirtualSLM,
+    virtual_slm: VirtualSLMBase,
     slm_field: SLMField,
     grid_cache: bool = False,
 ) -> dict[str, OpticsModule]:
@@ -572,7 +577,7 @@ def slm_stages(
 
 def upscaled_padding(
     padded_resolution: tuple[int, int] | None,
-    virtual_slm: VirtualSLM,
+    virtual_slm: VirtualSLMBase,
 ) -> tuple[int, int] | None:
     """``padded_resolution`` grown by the sub-pixel factor of the SLM stage.
 
@@ -583,14 +588,16 @@ def upscaled_padding(
     if padded_resolution is None:
         return None
     factor = virtual_slm.upscale_factor
-    return tuple(int(length) * factor for length in padded_resolution)
+    height, width = padded_resolution
+    return int(height) * factor, int(width) * factor
 
 
 class SLMFourierLensModel(OpticalSystem):
     """A differentiable model of an SLM imaged onto a camera through a Fourier lens."""
 
-    virtual_slm: VirtualSLM
-    fourier_lens: OpticsModule
+    virtual_slm: VirtualSLMBase
+    slm_field: SLMField
+    fourier_lens: FourierLensFFT | PartialAffineFourierLens
 
     def __init__(
         self,
@@ -658,15 +665,15 @@ class SLMFourierLensModel(OpticalSystem):
             SLMFourierLensModel: This model, with its partial affine at identity.
         """
         partial_affine = self.focal_plane_partial_affine
-        held_state = None
-        if partial_affine is not None:
-            held_state = copy.deepcopy(partial_affine.state_dict())
-            partial_affine.reset()
+        if partial_affine is None:
+            yield self
+            return
+        held_state = copy.deepcopy(partial_affine.state_dict())
+        partial_affine.reset()
         try:
             yield self
         finally:
-            if held_state is not None:
-                partial_affine.load_state_dict(held_state)
+            partial_affine.load_state_dict(held_state)
 
     def calibrate_from_mapping(self, mapping: CameraMapping) -> None:
         """Calibrate the focal-plane partial affine from a fitted camera ``mapping``.
@@ -700,7 +707,7 @@ class SLMFourierLensModel(OpticalSystem):
                 "from a mapping."
             )
         mapping.check_unmirrored()
-        if self[-1].pixel_size_out is not None:
+        if self[-1].initialized:
             mapping.check_output_plane(*self.output_plane)
         partial_affine.set(mapping.partial_affine)
 
@@ -714,12 +721,8 @@ class SLMFourierLensModel(OpticalSystem):
         first forward pass.
         """
         output = self[-1]
-        pixel_size = tuple(
-            float(size)
-            for size in torch.as_tensor(output.pixel_size_out).reshape(-1, 2)[0]
-        )
-        resolution = tuple(int(size) for size in output.resolution_out)
-        return pixel_size, resolution
+        pitch = torch.as_tensor(output.pixel_size_out).reshape(-1, 2)[0]
+        return (float(pitch[0]), float(pitch[1])), as_resolution(output.resolution_out)
 
     @property
     def focal_length(self) -> float:
@@ -802,7 +805,7 @@ class SLMFourierLensModel(OpticalSystem):
         return focal_field(
             as_image(field).to(torch.complex128),
             positions,
-            tuple(float(pitch) for pitch in pixel_size),
+            (float(pixel_size[0]), float(pixel_size[1])),
             float(field.wavelength.reshape(-1)[0]),
             self.focal_length,
         )
@@ -856,7 +859,7 @@ class SLMFourierLensModel(OpticalSystem):
         resolution_in = self.fourier_lens.resolution_in
         pixel_size_out = self.fourier_lens.pixel_size_out.flatten()[:2]
 
-        return tuple(
+        margin_y, margin_x = (
             float(
                 intensity_nyquist_pixel_size(
                     wavelength,
@@ -868,3 +871,4 @@ class SLMFourierLensModel(OpticalSystem):
             )
             for axis in (0, 1)
         )
+        return margin_y, margin_x

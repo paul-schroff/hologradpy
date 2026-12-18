@@ -100,9 +100,12 @@ class PartialAffineFourierLens(OpticsModule):
         # resolution are (y, x), so it is flipped to the (column, row) of the
         # transforms. Its magnitudes along the columns and the rows are those along x
         # and y, so the (x, y) zoom of the partial affine scales it directly.
+        wavelength = self.input_geometry.wavelength.unsqueeze(-1)
         base_magnification = fourier_lens_magnification(
-            self.input_geometry.wavelength.unsqueeze(-1),
-            self.focal_length,
+            wavelength,
+            torch.tensor(
+                self.focal_length, dtype=wavelength.dtype, device=wavelength.device
+            ),
             self.pixel_size_in,
             torch.tensor(
                 resolution, device=scale_factor.device, dtype=scale_factor.dtype
@@ -133,5 +136,8 @@ class PartialAffineFourierLens(OpticsModule):
         pixel_size_in = self.pixel_size_in
         area = pixel_area(pixel_size_in)
         wavelength = self.input_geometry.wavelength.to(torch.float64).reshape(-1)
-        prefactor = fourier_lens_power_prefactor(area, wavelength, self.focal_length)
+        focal_length = torch.tensor(
+            self.focal_length, dtype=wavelength.dtype, device=wavelength.device
+        )
+        prefactor = fourier_lens_power_prefactor(area, wavelength, focal_length)
         return prefactor.to(pixel_size_in.dtype).reshape(1, -1, 1, 1)

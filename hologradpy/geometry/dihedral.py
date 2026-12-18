@@ -8,17 +8,27 @@ reoriented array. Points are pixel positions, ``(column, row)``.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from functools import reduce
+from typing import Protocol
 
 import numpy as np
 from array_api_compat import array_namespace
 from numpy.typing import NDArray
 
+from ..utils import ArrayOrTensor
+
+
+class ArrayTransform(Protocol):
+    """A function that maps an array to an array of its own kind, a NumPy array to a
+    NumPy array and a tensor to a tensor on the same device.
+    """
+
+    def __call__(self, array: ArrayOrTensor, /) -> ArrayOrTensor: ...
+
 
 def dihedral_array_transform(
     rot: str | int = "0", fliplr: bool = False, flipud: bool = False
-) -> Callable[[NDArray], NDArray]:
+) -> ArrayTransform:
     """The function that rotates a pixel array in 90 degree steps and then flips it.
 
     The rotation is applied before the flips, as in slmsuite. The function therefore
@@ -34,8 +44,7 @@ def dihedral_array_transform(
         flipud: Mirror the array up-down.
 
     Returns:
-        Callable[[NDArray], NDArray]: The function mapping an array to the reoriented
-        array.
+        ArrayTransform: The function mapping an array to the reoriented array.
     """
     transforms = []
 
@@ -55,7 +64,7 @@ def dihedral_array_transform(
 
 
 def dihedral_affine_matrix(
-    array_transform: Callable[[NDArray], NDArray], shape: tuple[int, int]
+    array_transform: ArrayTransform, shape: tuple[int, int]
 ) -> NDArray:
     """The ``(2, 3)`` pixel-space affine of a rotation and flip of a pixel array.
 

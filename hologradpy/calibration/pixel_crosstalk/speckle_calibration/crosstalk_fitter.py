@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Iterable
-
 import torch
 
 from ...model_fit import ModelFitter
@@ -15,7 +13,7 @@ class CrosstalkFitter(ModelFitter):
 
     description = "Fitting pixel crosstalk"
 
-    def trainable_parameters(self) -> Iterable[torch.nn.Parameter]:
+    def trainable_parameters(self) -> list[torch.nn.Parameter]:
         """The crosstalk model and the parameters already enabled on the model, except
         the SLM-plane beam and the focal-plane partial affine. The affine is frozen, so
         it keeps the values calibrated from the camera mapping.

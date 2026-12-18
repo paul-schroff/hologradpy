@@ -11,14 +11,15 @@ from ...profiles.gaussian import GaussianFit
 from ...geometry import AffineTransform, PartialAffineTransform
 from ...grids import metres_to_pixel, pixel_frame_angle, pixel_to_metres, plane_center
 from ...profiles.masks import disc_mask
-from ...serialization import SaveableRecord, record_type
-from ...visualizer import VisualizationData
+from ...serialization import Record, SaveableRecord, record_type
+from ...utils import as_resolution
 from ...hardware import as_camera
 from ...hardware.camera import Camera, CameraData, CameraOrientation
+from .visualizer import CameraMappingVisualizationData
 
 @record_type("focal_spot_fit")
 @dataclass(frozen=True)
-class FocalSpotFit:
+class FocalSpotFit(Record):
     """The focal spot's mean radius on the camera, and the fit of each spot it was
     measured on.
 
@@ -34,7 +35,7 @@ class FocalSpotFit:
 
 @record_type("mapping_fit")
 @dataclass(frozen=True)
-class MappingFit:
+class MappingFit(Record):
     """How well :attr:`CameraMapping.transform` fits its point pairs.
 
     ``reprojection_errors`` are the camera points carried to the model minus the model
@@ -50,7 +51,7 @@ class MappingFit:
 
 @record_type("orientation_suggestion")
 @dataclass(frozen=True)
-class OrientationSuggestion:
+class OrientationSuggestion(Record):
     """The mounting that aligns the sensor with the output plane, as
     :meth:`CameraMapping.suggest_orientation` suggests it.
     :meth:`~.CoarseMapper.map_camera` records it with ``find_camera_orientation=True``.
@@ -91,9 +92,10 @@ class CameraMapping(SaveableRecord):
     transform: NDArray | Tensor
     """The ``(2, 3)`` affine fitted from camera ``(column, row)`` pixels to model
     ``(column, row)`` pixels."""
-    detected_points: list[tuple[float, float]]
-    """The ``(column, row)`` camera pixels of the measured spots."""
-    calculated_points: list[tuple[float, float]]
+    detected_points: NDArray | list[tuple[float, float]]
+    """The ``(column, row)`` camera pixels of the measured spots, as an ``(N, 2)``
+    array or a list of pairs."""
+    calculated_points: NDArray | list[tuple[float, float]]
     """The ``(column, row)`` model pixels of the same spots, in the same order."""
     spot_fit: FocalSpotFit
     """The focal spot, fitted on the camera."""
@@ -110,7 +112,7 @@ class CameraMapping(SaveableRecord):
     """The ``(height, width)`` of the output plane the camera was measured against."""
     metadata: dict = field(default_factory=dict)
     """Values the mapper records beside the fit."""
-    visualization_data: VisualizationData | None = None
+    visualization_data: CameraMappingVisualizationData | None = None
     """The data the mapper's visualizer draws. :meth:`lean` leaves it out."""
 
     @property
@@ -166,12 +168,15 @@ class CameraMapping(SaveableRecord):
         column, row = self.image_plane_to_sensor([(0.0, 0.0)])[0]
         return (float(column), float(row))
 
-    def _check_similarity_in_metres(self) -> None:
+    def _check_similarity_in_metres(self) -> CameraData:
         """Raise unless :attr:`partial_affine` describes the camera in metres.
 
         The mapping has to be unmirrored, it has to record its camera and its output
         plane, and the pixels of both planes have to be square. The pitches are
         compared to a relative 1e-6, as :meth:`check_camera` compares them.
+
+        Returns:
+            CameraData: The camera the mapping records.
 
         Raises:
             ValueError: The mapping is mirrored, it records no camera or no output
@@ -179,14 +184,15 @@ class CameraMapping(SaveableRecord):
                 square.
         """
         self.check_unmirrored()
-        if self.camera_data is None:
+        camera = self.camera_data
+        if camera is None:
             raise ValueError(
                 "The camera mapping records no camera, so the sensor's pitch and its "
                 "centre pixel are unknown. Map the camera again to record it."
             )
         output_pitch, _ = self._output_plane()
         planes = {
-            "sensor": tuple(float(size) for size in self.camera_data.pixel_size),
+            "sensor": tuple(float(size) for size in camera.pixel_size),
             "output plane": output_pitch,
         }
         for plane, (pitch_y, pitch_x) in planes.items():
@@ -197,6 +203,7 @@ class CameraMapping(SaveableRecord):
                     "the camera in metres on square pixels only, so the mapping gives "
                     "no camera angle, shift or zoom."
                 )
+        return camera
 
     @property
     def camera_angle(self) -> float:
@@ -245,11 +252,11 @@ class CameraMapping(SaveableRecord):
         Raises:
             ValueError: As for :attr:`camera_angle`.
         """
-        self._check_similarity_in_metres()
+        camera = self._check_similarity_in_metres()
         x, y = pixel_to_metres(
             self.zeroth_order_position,
-            tuple(float(size) for size in self.camera_data.pixel_size),
-            tuple(int(size) for size in self.camera_data.sensor_resolution),
+            camera.pixel_size,
+            as_resolution(camera.sensor_resolution),
         )
         return (float(x), float(y))
 
@@ -272,9 +279,9 @@ class CameraMapping(SaveableRecord):
         Raises:
             ValueError: As for :attr:`camera_angle`.
         """
-        self._check_similarity_in_metres()
+        camera = self._check_similarity_in_metres()
         output_pitch, _ = self._output_plane()
-        sensor_pitch = float(self.camera_data.pixel_size[1])
+        sensor_pitch = float(camera.pixel_size[1])
         zoom_in_pixels = self.partial_affine.inverse().scale
         return float(zoom_in_pixels * sensor_pitch / output_pitch[1])
 
@@ -420,9 +427,7 @@ class CameraMapping(SaveableRecord):
                 "The camera mapping records no output plane, so its model pixels "
                 "cannot be converted to metres. Map the camera again to record it."
             )
-        pixel_size = tuple(float(size) for size in self.output_pixel_size)
-        resolution = tuple(int(size) for size in self.output_resolution)
-        return pixel_size, resolution
+        return self.output_pixel_size, as_resolution(self.output_resolution)
 
     @property
     def is_mirrored(self) -> bool:
@@ -470,13 +475,14 @@ class CameraMapping(SaveableRecord):
         - If the mapping records no camera, return None.
         - If the camera was mounted with a frame transform outside the eight, return
           None.
+        - If every orientation leaves a mirror in the residual, return None.
         """
         if self.camera_data is None:
             return None
         current = self.camera_data.orientation_flags
         if current is None:
             return None
-        camera_shape = tuple(int(size) for size in self.camera_data.sensor_resolution)
+        camera_shape = as_resolution(self.camera_data.sensor_resolution)
         matrix = np.asarray(self.transform, dtype=np.float64)
         linear, offset = matrix[:, :2], matrix[:, 2]
 
@@ -501,7 +507,7 @@ class CameraMapping(SaveableRecord):
                         np.column_stack([residual_linear, residual_offset]),
                     ),
                 )
-        return best[1]
+        return None if best is None else best[1]
 
     def lean(self) -> CameraMapping:
         """A copy without the frames it was fit from, ready to embed in another
@@ -575,12 +581,12 @@ class CameraMapping(SaveableRecord):
         """
         if self.output_pixel_size is None:
             return
-        resolution = tuple(int(size) for size in resolution)
-        recorded_pixel_size = tuple(float(size) for size in self.output_pixel_size)
+        resolution = as_resolution(resolution)
+        recorded_pixel_size = self.output_pixel_size
         recorded_resolution = (
             resolution
             if self.output_resolution is None
-            else tuple(int(size) for size in self.output_resolution)
+            else as_resolution(self.output_resolution)
         )
         same_pitch = np.allclose(recorded_pixel_size, pixel_size, rtol=1e-6, atol=0.0)
         if same_pitch and recorded_resolution == resolution:

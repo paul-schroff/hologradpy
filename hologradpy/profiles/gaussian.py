@@ -10,17 +10,18 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Sequence
+from typing import TYPE_CHECKING, Iterable
 
 import numpy as np
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike, NDArray
 import torch
 from scipy.ndimage import gaussian_filter
 from scipy.optimize import curve_fit
 
 from ..grids import get_spatial_grid
-from ..serialization import record_type
-from .amplitude import ArrayLike, _minor_radius, gaussian_beam_intensity
+from ..serialization import Record, record_type
+from ..utils import ArrayOrTensor
+from .amplitude import _minor_radius, gaussian_beam_intensity
 
 if TYPE_CHECKING:
     from ..roi import ROI
@@ -28,7 +29,7 @@ if TYPE_CHECKING:
 
 @record_type("gaussian_beam")
 @dataclass(frozen=True)
-class GaussianBeam:
+class GaussianBeam(Record):
     """An elliptical Gaussian beam intensity.
 
     The fields are the arguments of
@@ -51,7 +52,7 @@ class GaussianBeam:
     def __post_init__(self) -> None:
         _minor_radius(self.beam_radius_major, self.beam_radius_minor)
 
-    def evaluate(self, x: ArrayLike, y: ArrayLike) -> ArrayLike:
+    def evaluate(self, x: ArrayOrTensor, y: ArrayOrTensor) -> ArrayOrTensor:
         """Return the intensity of the beam at the points ``x`` and ``y``."""
         return gaussian_beam_intensity(
             x,
@@ -94,7 +95,7 @@ class GaussianBeam:
 
 @record_type("gaussian_fit")
 @dataclass(frozen=True, eq=False)
-class GaussianFit:
+class GaussianFit(Record):
     """A Gaussian beam fitted by :meth:`Gaussian.fit`.
 
     The fields are the fit's own parameters and their covariance. The parameters are
@@ -123,7 +124,7 @@ class Gaussian:
     def __init__(
         self,
         resolution: tuple[int, int],
-        pixel_size: tuple[float, float],
+        pixel_size: tuple[float, float] | torch.Tensor,
         roi: ROI | None = None,
     ) -> None:
         """
@@ -288,7 +289,7 @@ def _model(points: NDArray[np.float64], *parameters: float) -> NDArray[np.float6
     return _beam(parameters).evaluate(*points)
 
 
-def _beam(parameters: Sequence[float]) -> GaussianBeam:
+def _beam(parameters: Iterable[float]) -> GaussianBeam:
     """Return the beam of the fit's ``parameters``.
 
     The eigenvector of the smaller eigenvalue of ``L L^T`` lies along the long axis.

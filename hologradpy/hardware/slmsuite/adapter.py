@@ -13,8 +13,8 @@ from __future__ import annotations
 import math
 import operator
 import warnings
-from collections.abc import Callable
-from typing import Any
+from datetime import datetime
+from typing import Any, Generic, TypeVar, overload
 
 import numpy as np
 import torch
@@ -23,14 +23,19 @@ from numpy.typing import NDArray
 from slmsuite.hardware.cameras.camera import Camera as SLMSuiteCamera
 from slmsuite.hardware.slms.slm import SLM as SLMSuiteSLM
 
+from ...geometry import ArrayTransform
 from ...phase_levels import LinearResponse, PhaseResponse
 from ...roi import ROI
-from ..camera import Camera, CameraOrientation
+from ..camera import CapturedFrame, Camera, CameraOrientation
 from ..slm import SLM
 from .conversions import pixel_size_from_pitch_um, wavelength_from_wav_um
 
 
-def _delegated_property(wrapped: str, key: str, default: Any = None) -> property:
+# The value a delegated property holds.
+DelegatedValue = TypeVar("DelegatedValue")
+
+
+class _DelegatedProperty(Generic[DelegatedValue]):
     """A property whose value is kept on the wrapped device under ``key``.
 
     Every adapter of one device reads and writes the same value, since a consumer wraps
@@ -48,7 +53,9 @@ def _delegated_property(wrapped: str, key: str, default: Any = None) -> property
         adapters of one camera read the same region::
 
             class SLMSuiteCameraAdapter(Camera):
-                _roi = _delegated_property("_camera", "_hologradpy_roi")
+                _roi: _DelegatedProperty[ROI | None] = _DelegatedProperty(
+                    "_camera", "_hologradpy_roi", None
+                )
 
             first = SLMSuiteCameraAdapter(raw_camera)
             first._roi = ROI(0, 0, 10, 10)  # sets raw_camera._hologradpy_roi
@@ -56,13 +63,26 @@ def _delegated_property(wrapped: str, key: str, default: Any = None) -> property
             second._roi  # ROI(0, 0, 10, 10), read from raw_camera
     """
 
-    def read(adapter: object) -> Any:
-        return getattr(getattr(adapter, wrapped), key, default)
+    def __init__(self, wrapped: str, key: str, default: DelegatedValue) -> None:
+        self.wrapped = wrapped
+        self.key = key
+        self.default = default
 
-    def write(adapter: object, value: Any) -> None:
-        setattr(getattr(adapter, wrapped), key, value)
+    @overload
+    def __get__(
+        self, adapter: None, owner: type | None = None
+    ) -> _DelegatedProperty[DelegatedValue]: ...
+    @overload
+    def __get__(self, adapter: object, owner: type | None = None) -> DelegatedValue: ...
+    def __get__(
+        self, adapter: object | None, owner: type | None = None
+    ) -> _DelegatedProperty[DelegatedValue] | DelegatedValue:
+        if adapter is None:
+            return self
+        return getattr(getattr(adapter, self.wrapped), self.key, self.default)
 
-    return property(read, write)
+    def __set__(self, adapter: object, value: DelegatedValue) -> None:
+        setattr(getattr(adapter, self.wrapped), self.key, value)
 
 
 class SLMSuiteCameraAdapter(Camera):
@@ -73,18 +93,28 @@ class SLMSuiteCameraAdapter(Camera):
     interest is applied in software on the displayed frame, so the wrapped camera reads
     out its whole sensor.
 
-    The region of interest, the excluded pixels, :attr:`frame_timeout` and
-    :attr:`overexposed` are kept on the wrapped camera, so every adapter of one device
-    shares them.
+    The region of interest, the excluded pixels, :attr:`frame_timeout`,
+    :attr:`overexposed` and :attr:`last_capture` are kept on the wrapped camera, so
+    every adapter of one device shares them.
     """
 
-    # The device holds the region of interest, the excluded pixels, the frame timeout
-    # and whether the last frame was overexposed, so every adapter of it shares them.
-    _roi = _delegated_property("_camera", "_hologradpy_roi")
-    _excluded_pixels = _delegated_property("_camera", "_hologradpy_excluded_pixels")
-    _overexposed = _delegated_property("_camera", "_hologradpy_overexposed", False)
+    # The device holds the region of interest, the excluded pixels, the frame timeout,
+    # whether the last frame was overexposed and the last frame itself, so every adapter
+    # of it shares them.
+    _roi: _DelegatedProperty[ROI | None] = _DelegatedProperty(
+        "_camera", "_hologradpy_roi", None
+    )
+    _excluded_pixels: _DelegatedProperty[list[tuple[int, int]] | None] = (
+        _DelegatedProperty("_camera", "_hologradpy_excluded_pixels", None)
+    )
+    _overexposed: _DelegatedProperty[bool] = _DelegatedProperty(
+        "_camera", "_hologradpy_overexposed", False
+    )
+    _last_capture: _DelegatedProperty[CapturedFrame | None] = _DelegatedProperty(
+        "_camera", "_hologradpy_last_capture", None
+    )
     #: The seconds to wait for each frame beyond its exposure, 1 s unless set.
-    frame_timeout = _delegated_property("_camera", "_hologradpy_frame_timeout", 1.0)
+    frame_timeout = _DelegatedProperty("_camera", "_hologradpy_frame_timeout", 1.0)
 
     def __init__(self, camera: SLMSuiteCamera) -> None:
         self._camera = camera
@@ -95,14 +125,18 @@ class SLMSuiteCameraAdapter(Camera):
         return str(self._camera.name)
 
     @property
-    def transform(self) -> Callable[[NDArray], NDArray]:
+    def transform(self) -> ArrayTransform:
         """The wrapped camera's frame transform, from the raw sensor frame to the
         displayed frame.
         """
         return self._camera.transform
 
+    @transform.setter
+    def transform(self, transform: ArrayTransform) -> None:
+        self._camera.transform = transform
+
     @property
-    def pixel_size(self) -> NDArray[np.float64]:
+    def pixel_size(self) -> tuple[float, float]:
         """Pixel pitch ``(y, x)`` of the displayed frame in metres.
 
         A quarter turn of the :attr:`orientation` exchanges the sensor's axes in the
@@ -114,7 +148,7 @@ class SLMSuiteCameraAdapter(Camera):
         pixel_size = pixel_size_from_pitch_um(self._camera.pitch_um)
         orientation = self.orientation
         if orientation is not None and orientation.swaps_axes():
-            return pixel_size[::-1].copy()
+            return (pixel_size[1], pixel_size[0])
         return pixel_size
 
     @property
@@ -262,17 +296,32 @@ class SLMSuiteSLMAdapter(SLM):
     :meth:`set_resolution` makes the SLM the top-left part of the wrapped SLM. This
     suits an SLM driven as a screen in a display mode larger than the SLM.
 
-    The loaded corrections, the loaded response and the set resolution are kept on the
-    wrapped SLM, so every adapter of one device shares them. A driver setting outside
-    the native interface is set on the wrapped SLM.
+    The loaded corrections, the loaded response, the set resolution and
+    :attr:`last_phase` are kept on the wrapped SLM, so every adapter of one device
+    shares them. A driver setting outside the native interface is set on the wrapped
+    SLM.
     """
 
-    # Loaded corrections, the loaded response and the set resolution live on the
-    # device, so every adapter of it shares them.
-    _phase_correction = _delegated_property("_slm", "_hologradpy_phase_correction")
-    _vendor_correction = _delegated_property("_slm", "_hologradpy_vendor_correction")
-    _phase_response = _delegated_property("_slm", "_hologradpy_phase_response")
-    _resolution = _delegated_property("_slm", "_hologradpy_resolution")
+    # Loaded corrections, the loaded response, the set resolution and the last phase
+    # live on the device, so every adapter of it shares them.
+    _phase_correction: _DelegatedProperty[NDArray | None] = _DelegatedProperty(
+        "_slm", "_hologradpy_phase_correction", None
+    )
+    _vendor_correction: _DelegatedProperty[NDArray | None] = _DelegatedProperty(
+        "_slm", "_hologradpy_vendor_correction", None
+    )
+    _phase_response: _DelegatedProperty[PhaseResponse | None] = _DelegatedProperty(
+        "_slm", "_hologradpy_phase_response", None
+    )
+    _resolution: _DelegatedProperty[tuple[int, int] | None] = _DelegatedProperty(
+        "_slm", "_hologradpy_resolution", None
+    )
+    _last_phase: _DelegatedProperty[NDArray | None] = _DelegatedProperty(
+        "_slm", "_hologradpy_last_phase", None
+    )
+    _last_phase_timestamp: _DelegatedProperty[datetime | None] = _DelegatedProperty(
+        "_slm", "_hologradpy_last_phase_timestamp", None
+    )
 
     def __init__(self, slm: SLMSuiteSLM) -> None:
         self._slm = slm
@@ -287,7 +336,7 @@ class SLMSuiteSLMAdapter(SLM):
         self._slm.close()
 
     @property
-    def pixel_size(self) -> NDArray[np.float64]:
+    def pixel_size(self) -> tuple[float, float]:
         """Pixel pitch ``(y, x)`` in metres."""
         return pixel_size_from_pitch_um(self._slm.pitch_um)
 

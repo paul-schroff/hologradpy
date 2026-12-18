@@ -9,12 +9,20 @@ import gc
 import os
 from dataclasses import fields, is_dataclass
 from pathlib import Path
-from typing import Any, BinaryIO, Sequence, TypedDict, TypeVar
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    BinaryIO,
+    Protocol,
+    Sequence,
+    TypedDict,
+    TypeVar,
+)
 
 import asdf
 import numpy as np
 from asdf.tags.core import NDArrayType
-from numpy.typing import DTypeLike, NDArray
+from numpy.typing import ArrayLike, DTypeLike, NDArray
 
 from ..phase_levels import level_dtype
 from ..serialization import (
@@ -22,6 +30,9 @@ from ..serialization import (
     attach_source_path,
     check_record_recognized,
 )
+
+if TYPE_CHECKING:
+    from typing_extensions import NotRequired
 
 SAMPLE_STORE_SUFFIX = ".asdf"
 
@@ -40,10 +51,19 @@ SAMPLE_DTYPE = np.float32
 PHASE_BITDEPTH_KEY = "phase_bitdepth"
 
 
+class _Series(Protocol):
+    """A series in an open file, read one sample at a time."""
+
+    @property
+    def shape(self) -> tuple[int, ...]: ...
+
+    def __getitem__(self, index: int) -> ArrayLike: ...
+
+
 class CapturedSample(TypedDict):
-    """Sample captured from a camera and the SLM that produced it."""
+    """A camera frame, and the SLM levels that produced it when an SLM did."""
     camera_image: NDArray[np.float32]
-    slm_levels: NDArray
+    slm_levels: NotRequired[NDArray]
 
 
 class RetrievalSample(TypedDict):
@@ -121,11 +141,7 @@ class _SampleStore:
                 return int(array.shape[0])
         return 0
 
-    def _read_series(self, names: Sequence[str]) -> dict:
-        """The named series in full, still belonging to the open file."""
-        return {name: self._series(name) for name in names}
-
-    def _series(self, name: str) -> NDArrayType | None:
+    def _series(self, name: str) -> _Series | None:
         return self._require_file().tree.get(_BLOCK_NAMES[name])
 
     def _require_file(self) -> asdf.AsdfFile:
@@ -193,8 +209,8 @@ class CaptureStore(_SampleStore):
             slm_levels: The patterns to display, known up front because the tree is
                 written before the first frame streams. None for a capture without an
                 SLM.
-            phase_bitdepth: The depth those levels were quantized at, or None without
-                levels.
+            phase_bitdepth: The depth those levels were quantized at. With None, the
+                store records no depth and keeps any levels as 8-bit.
             frame_dtype: What one frame is stored as. The default is wide enough for any
                 camera this drives.
 
@@ -244,13 +260,15 @@ class CaptureStore(_SampleStore):
         return path
 
     def read(self, index: int) -> CapturedSample:
-        """One frame and the levels that produced it."""
-        series = self._read_series(("camera_image", "slm_levels"))
-        return {
-            name: np.array(array[index])
-            for name, array in series.items()
-            if array is not None
-        }
+        """One frame, and the levels that produced it when the capture holds levels."""
+        camera_images = self._series("camera_image")
+        if camera_images is None:
+            raise ValueError(f"{self.path} holds no camera images.")
+        sample: CapturedSample = {"camera_image": np.array(camera_images[index])}
+        slm_levels = self._series("slm_levels")
+        if slm_levels is not None:
+            sample["slm_levels"] = np.array(slm_levels[index])
+        return sample
 
     @property
     def phase_bitdepth(self) -> int | None:
@@ -293,7 +311,10 @@ class RetrievalStepStore(_SampleStore):
         )
 
     def read(self, index: int) -> RetrievalSample:
-        return {"slm_fraction": np.array(self._series("slm_fraction")[index])}
+        fractions = self._series("slm_fraction")
+        if fractions is None:
+            raise ValueError(f"{self.path} holds no SLM fractions.")
+        return {"slm_fraction": np.array(fractions[index])}
 
 
 def _realised(value: Any) -> Any:

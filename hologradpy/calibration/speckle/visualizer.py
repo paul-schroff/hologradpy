@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import ClassVar
 
 import numpy as np
@@ -24,6 +25,34 @@ from ...visualizer import (
 )
 
 
+@dataclass
+class SpeckleVisualizationDataBase(VisualizationData):
+    """The payload every speckle calibration records for the shared panels of
+    :class:`SpeckleVisualizerBase`.
+
+    ``slm_pattern`` is the SLM pattern that produced ``camera_image``, one full-sensor
+    capture from the dataset, and ``roi_mask`` is the full-frame region-of-interest
+    mask, so the last two overlay. Those three are all a dataset carries, and
+    :meth:`SpeckleVisualizerBase.render_dataset` draws them on their own, before
+    anything has been fitted.
+
+    The fit adds the rest. ``measured_roi`` and ``predicted_roi`` are cropped to
+    the region's bounding box and masked, as the loss sees them. ``loss_history`` is the
+    cost history of the fit, and ``loss_component_history`` the same history for each
+    term of the cost, empty when the cost held only one.
+    """
+
+    camera_image: NDArray
+    roi_mask: NDArray
+    # Defaulted so a payload can be built straight after the capture, with nothing
+    # fitted yet. render() names the one that is missing.
+    slm_pattern: NDArray | None = None
+    measured_roi: NDArray | None = None
+    predicted_roi: NDArray | None = None
+    loss_history: list[float] = field(default_factory=list)
+    loss_component_history: dict[str, list[float]] = field(default_factory=dict)
+
+
 class SpeckleVisualizerBase(BaseVisualizer):
     """The panels any speckle fit can draw.
 
@@ -32,9 +61,8 @@ class SpeckleVisualizerBase(BaseVisualizer):
     recovered is the subclass's business, since that is the only part that differs
     between fitting a wavefront and fitting a crosstalk kernel.
 
-    A subclass supplies :attr:`data` carrying at least ``camera_image``, ``roi_mask``,
-    ``slm_pattern``, ``measured_roi``, ``predicted_roi``, ``loss_history`` and
-    ``loss_component_history``.
+    The payload, :attr:`data`, is a :class:`SpeckleVisualizationDataBase` or a
+    subclass of it.
     """
 
     #: The step each entry of ``loss_history`` is recorded after, the x-axis label of
@@ -44,8 +72,8 @@ class SpeckleVisualizerBase(BaseVisualizer):
     #: before the fit's first step.
     first_loss_entry: ClassVar[int] = 1
 
-    def __init__(self, data: VisualizationData) -> None:
-        self.data = data
+    def __init__(self, data: SpeckleVisualizationDataBase) -> None:
+        self.data: SpeckleVisualizationDataBase = data
 
     def _aspect(self, image: NDArray) -> float:
         shape = np.asarray(image).shape

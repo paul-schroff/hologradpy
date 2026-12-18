@@ -260,21 +260,33 @@ def _make_model():
     )
 
 
-def test_simulated_camera_appends_sensor_and_emits_pixels() -> None:
+def test_simulated_camera_applies_its_sensor_and_emits_pixels() -> None:
     model = _make_model()
     camera = SimulatedCameraTorch(
         model, quantum_efficiency=0.5, full_well_capacity=1e5, bitdepth=8
     )
 
-    # A CameraSensor was built from the kwargs and appended as the last module.
-    assert isinstance(model[-1], CameraSensor)
-    assert camera.sensor is model[-1]
+    # The sensor is built from the keyword arguments and stays outside the model,
+    # which still returns a field.
+    assert camera.sensor.quantum_efficiency == 0.5
+    assert not any(isinstance(module, CameraSensor) for module in model.modules())
+    assert isinstance(model(), ComplexAmplitude)
 
     image = camera._capture_frame()
     assert image.shape == (24, 24)
     assert torch.all(image == image.floor())
     assert image.min() >= 0
     assert image.max() <= camera.sensor.max_pixel_value
+
+
+def test_simulated_camera_takes_a_configured_sensor() -> None:
+    sensor = CameraSensor(read_noise=7.0, bitdepth=12)
+    camera = SimulatedCameraTorch(_make_model(), sensor=sensor)
+
+    assert camera.sensor is sensor
+    assert camera.bitdepth == 12
+    with pytest.raises(ValueError, match="configured sensor"):
+        SimulatedCameraTorch(_make_model(), sensor=sensor, bitdepth=8)
 
 
 def test_camera_exposure_drives_sensor() -> None:

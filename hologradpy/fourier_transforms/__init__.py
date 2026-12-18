@@ -1,4 +1,4 @@
-from .fft import fft_2d, ifft_2d, FastFourierTransform
+from .fft import fft_2d, ifft_2d, FastFourierTransform, next_fast_fft_length
 from .abstract import FourierBase
 from .sampling import (
     get_zoom_frequency_axes,
@@ -29,6 +29,7 @@ __all__ = [
     "window_offset_from_pixels",
     "fft_2d",
     "ifft_2d",
+    "next_fast_fft_length",
     "FourierBase",
     "FastFourierTransform",
     "NUFFTPartialAffine",

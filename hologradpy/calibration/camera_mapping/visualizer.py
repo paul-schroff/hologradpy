@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -14,6 +14,7 @@ from ...visualizer import (
     INTENSITY_CMAP,
     BaseVisualizer,
     GridCell,
+    Panel,
     PlotBuilder,
     PlotLayout,
     VisualizationData,
@@ -22,7 +23,7 @@ from ...visualizer import (
 if TYPE_CHECKING:
     from matplotlib.figure import Figure
 
-    from .mapping import CameraMapping
+    from .mapping import CameraMapping, MappingFit
 
 
 @record_type("camera_mapping_visualization")
@@ -68,8 +69,14 @@ class CameraMapperVisualizer(BaseVisualizer):
                 "embedded in another record has been through lean(); plot the one the "
                 "mapper returned instead."
             )
+        if mapping.fit is None:
+            raise ValueError(
+                f"The {mapping.name!r} mapping records no fit, so its residuals cannot "
+                "be drawn."
+            )
         self.mapping = mapping
         self.frames: CameraMappingVisualizationData = mapping.visualization_data
+        self.mapping_fit: MappingFit = mapping.fit
 
     def default_layout(self) -> PlotLayout:
         camera_shape = np.asarray(self.frames.camera_image).shape
@@ -89,14 +96,22 @@ class CameraMapperVisualizer(BaseVisualizer):
             layout.add_row([GridCell("waist", colspan=2, aspect="auto", height=2.5)])
         return layout
 
-    def render(self) -> Figure:
-        """Build the figure for this mapping."""
+    def render(self, **kwargs: Any) -> Figure:
+        """Draw the figure of this mapping, titled with the mapping's name unless
+        ``suptitle`` is given.
+        """
+        kwargs.setdefault("suptitle", f"CameraMapping: {self.mapping.name}")
+        return super().render(**kwargs)
+
+    def panels(self) -> dict[str, Panel]:
         mapping = self.mapping
         detected = np.asarray(mapping.detected_points, dtype=float)
         calculated = np.asarray(mapping.calculated_points, dtype=float)
 
-        residual_vectors = np.asarray(mapping.fit.reprojection_errors, dtype=float)
-        rms = float(mapping.fit.reprojection_rms)
+        residual_vectors = np.asarray(
+            self.mapping_fit.reprojection_errors, dtype=float
+        )
+        rms = float(self.mapping_fit.reprojection_rms)
         residuals = np.linalg.norm(residual_vectors, axis=1)
 
         # Magnify the (sub-pixel) residual arrows to ~10% of the array span so
@@ -149,7 +164,7 @@ class CameraMapperVisualizer(BaseVisualizer):
         # Detections that were found but excluded from the transform (poor fit,
         # no target match, or affine outlier) -- marked so no spot disappears
         # silently.
-        excluded = mapping.fit.excluded_points
+        excluded = self.mapping_fit.excluded_points
         if excluded is not None and len(excluded) > 0:
             excluded = np.asarray(excluded, dtype=float)
             builder.draw_points(
@@ -185,5 +200,5 @@ class CameraMapperVisualizer(BaseVisualizer):
                 legend=True,
             )
 
-        return builder.build(suptitle=f"CameraMapping: {mapping.name}")
+        return builder.panels()
 

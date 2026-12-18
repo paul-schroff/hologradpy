@@ -13,7 +13,7 @@ class FourierBase(nn.Module):
     def __init__(
         self,
         resolution: tuple[int, int],
-        frequencies: Tensor,
+        frequencies: Tensor | None,
         resolution_out: tuple[int, int] | None = None,
         device: torch.device | None = None,
     ) -> None:
@@ -40,7 +40,7 @@ class FourierBase(nn.Module):
             "Subclasses of FourierBase must implement forward()."
         )
 
-    def adjoint(self, input: Tensor) -> Tensor:
+    def adjoint(self, input: Tensor, /) -> Tensor:
         raise NotImplementedError(
             "Subclasses of FourierBase must implement adjoint()."
         )

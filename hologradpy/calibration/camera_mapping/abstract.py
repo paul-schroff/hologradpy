@@ -1,21 +1,21 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime
 from typing import ClassVar
 
 import torch
-from numpy.typing import ArrayLike
+from numpy.typing import NDArray
 
 from ...geometry import AffineTransform
 from ...grids import pixel_frame_vector
 from ...hardware import Camera, SLM, as_camera, as_slm
 from ...hardware.camera import CameraData
 from ...optics import SLMFourierLensModel
-from ...visualizer import VisualizationData
 
 from .mapping import CameraMapping, FocalSpotFit, MappingFit
+from .visualizer import CameraMappingVisualizationData
 
 
 class CameraMapper:
@@ -44,7 +44,7 @@ class CameraMapper:
     @contextmanager
     def _model_window_centered_on(
         self, point: tuple[float, float]
-    ) -> Iterator[tuple[float, float]]:
+    ) -> Generator[tuple[float, float], None, None]:
         """Centre the model's output window on a focal-plane point for the duration of
         a ``with`` block.
 
@@ -88,10 +88,10 @@ class CameraMapper:
     def _record(
         self,
         affine: AffineTransform,
-        detected_points: ArrayLike,
-        calculated_points: ArrayLike,
+        detected_points: NDArray | list[tuple[float, float]],
+        calculated_points: NDArray | list[tuple[float, float]],
         spot_fit: FocalSpotFit,
-        visualization_data: VisualizationData,
+        visualization_data: CameraMappingVisualizationData,
         excluded_points: list[tuple[float, float]] | None = None,
     ) -> CameraMapping:
         """The mapping of a measurement, with its reprojection error, the time, the

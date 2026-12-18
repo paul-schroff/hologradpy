@@ -30,5 +30,5 @@ class ZernikePhaseRetriever(GradientPhaseRetriever):
 
     # What this search optimizes, and with which method. The run itself is the
     # base class template.
-    PARAMETER_NAME = "virtual_slm.zernike.zernike_coefficients"
+    PARAMETER_NAME = "virtual_slm.zernike_coefficients"
     METHOD = "l-bfgs"

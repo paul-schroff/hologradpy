@@ -102,10 +102,13 @@ class PSFSpeckleCalibrator(WavefrontSpeckleCalibrator):
         so the seed is sampled at the output pitch. The kernel is fitted to the
         SLM-plane field of the seed.
         """
-        camera_pixel_size = tuple(float(pitch) for pitch in self.camera.pixel_size)
-        output_pixel_size = tuple(
-            float(pitch) for pitch in self.camera_mapping.output_pixel_size
-        )
+        camera_pixel_size = self.camera.pixel_size
+        output_pixel_size = self.camera_mapping.output_pixel_size
+        if output_pixel_size is None:
+            raise ValueError(
+                "The camera mapping records no output plane, so the crop of the focal "
+                "spot cannot be sized. Map the camera again to record it."
+            )
         crop_side = odd_sample_count(
             self.psf_kernel_waists * float(self.camera_mapping.spot_fit.waist),
             min(camera_pixel_size[1], output_pixel_size[1]),
@@ -161,6 +164,7 @@ class PSFSpeckleCalibrator(WavefrontSpeckleCalibrator):
     def _fit_visualization_extras(self) -> dict:
         """The fitted kernel and its pitch."""
         slm_field = self.slm_camera_model.slm_field
+        assert isinstance(slm_field, PSFSLMField)
         return {
             "psf_kernel": slm_field.get_psf_kernel().detach().cpu().numpy(),
             "psf_pixel_size": slm_field.psf_pixel_size,

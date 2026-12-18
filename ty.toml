@@ -1,0 +1,9 @@
+[environment]
+python-version = "3.10"
+
+[src]
+include = ["hologradpy"]
+
+[analysis]
+# Camera drivers, imported only when such a camera is opened.
+allowed-unresolved-imports = ["harvesters.**", "pylablib.**"]

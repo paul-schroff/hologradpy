@@ -13,6 +13,7 @@ import numpy as np
 import torch
 from numpy.typing import NDArray
 from torch import Tensor
+from torch.nn import Parameter
 
 from ..abstract import CalibratorBase
 from ..camera_mapping import CameraMapping
@@ -27,8 +28,8 @@ from ...hardware.camera import CameraData
 from ...hardware.slm import SLMData
 from ...optics import SLMFourierLensModel
 from ...optics.complex_amplitude import ComplexAmplitude
+from ...optics.modules.virtual_slms import VirtualSLM
 from ...optics.modules.zeroth_order import ZEROTH_ORDER_LAYER, ZerothOrderField
-from ...phase_levels import LinearResponse
 from ...roi import ROI
 from ...utils import as_image, gpu_to_numpy, progress
 from .fitting import fit_kernel_and_wrap_weight, fit_missed_field, probe_phase
@@ -188,11 +189,26 @@ class ZerothOrderCalibrator(CalibratorBase):
         self.capture_data: ZerothOrderCaptureData | None = None
         self.calibration: ZerothOrderCalibrationData | None = None
 
+    @property
+    def _kernel(self) -> Parameter:
+        """The kernel of :attr:`zeroth_order_field`, which the calibrator fits.
+
+        Raises:
+            RuntimeError: The field holds no kernel.
+        """
+        kernel = self.zeroth_order_field.kernel
+        if kernel is None:
+            raise RuntimeError(
+                "The zeroth-order field holds no kernel, so the calibrator has nothing "
+                "to fit."
+            )
+        return kernel
+
     def _kernel_pixel_size(self) -> tuple[float, float]:
         """The ``(y, x)`` intensity Nyquist pitch of the SLM in metres, the kernel's
         pitch.
         """
-        return tuple(
+        pitch_y, pitch_x = (
             float(
                 intensity_nyquist_pixel_size(
                     self.slm.wavelength,
@@ -203,6 +219,7 @@ class ZerothOrderCalibrator(CalibratorBase):
             )
             for axis in range(2)
         )
+        return pitch_y, pitch_x
 
     def _kernel_shape(self, radius_pixels: float) -> tuple[int, int]:
         """The ``(rows, columns)`` of a kernel at the intensity Nyquist pitch that
@@ -246,10 +263,9 @@ class ZerothOrderCalibrator(CalibratorBase):
         """The phase the SLM adds to every hologram for its vendor correction, or None
         without one, as :meth:`~hologradpy.hardware.slm.SLM.set_phase` adds it.
         """
-        levels = self.slm.vendor_correction
-        if levels is None:
+        if self.slm.vendor_correction is None:
             return None
-        return LinearResponse(bitdepth=self.slm.bitdepth).to_phase(levels)
+        return self.slm.vendor_phase
 
     def _check_output_plane(self) -> None:
         """Raise unless the model outputs the whole sensor, as the frames cover it."""
@@ -303,9 +319,8 @@ class ZerothOrderCalibrator(CalibratorBase):
 
     def _grating_phase(self, grating: int) -> Tensor:
         """The phase of the blazed grating ``grating``, on the SLM's grid."""
-        return self.slm_camera_model.steering_phase(
-            tuple(float(t) for t in self.grating_tilts[grating])
-        )
+        tilt_x, tilt_y = self.grating_tilts[grating]
+        return self.slm_camera_model.steering_phase((float(tilt_x), float(tilt_y)))
 
     def _probe_phases(
         self, table: NDArray[np.int64], amplitude: float
@@ -348,7 +363,7 @@ class ZerothOrderCalibrator(CalibratorBase):
         """
         model = self.slm_camera_model
         levels = torch.as_tensor(np.asarray(levels)).reshape(-1, *self.slm.resolution)
-        model.virtual_slm.set_levels(levels, self.slm.bitdepth)
+        model.get(VirtualSLM).set_levels(levels, self.slm.bitdepth)
         self.zeroth_order_field.update_wraps(model)
         with torch.no_grad():
             return field_on_frames(model())
@@ -402,7 +417,7 @@ class ZerothOrderCalibrator(CalibratorBase):
         roi = ROI.detect(self.region, pad=0)
         with (
             self.camera.preserve_exposure_gain_and_roi(full_sensor=True),
-            self.slm_camera_model.virtual_slm.preserve_levels(),
+            self.slm_camera_model.get(VirtualSLM).preserve_levels(),
         ):
             grating = gpu_to_numpy(self._grating_phase(0))
             self.slm.set_phase(grating)
@@ -535,7 +550,7 @@ class ZerothOrderCalibrator(CalibratorBase):
         model = self.slm_camera_model
         field = self.zeroth_order_field
         with torch.no_grad():
-            field.kernel.zero_()
+            self._kernel.zero_()
             field.wrap_weight.zero_()
         field.beam_at_wraps = None
 
@@ -544,7 +559,7 @@ class ZerothOrderCalibrator(CalibratorBase):
         region_in_box = box.crop(region)
         table = np.asarray(data.probes)
 
-        with model.virtual_slm.preserve_levels():
+        with model.get(VirtualSLM).preserve_levels():
             for registration in range(_REGISTRATIONS):
                 frames, fields, valid, levels, shifts = self._registered_frames(
                     data, box, verbose
@@ -573,7 +588,7 @@ class ZerothOrderCalibrator(CalibratorBase):
                 # The levels on display play no part in the kernel's field, so one
                 # hologram without its light at the wraps keeps every pass of the fit
                 # to a single field.
-                model.virtual_slm.set_phase(torch.zeros(tuple(self.slm.resolution)))
+                model.get(VirtualSLM).set_phase(torch.zeros(tuple(self.slm.resolution)))
                 field.beam_at_wraps = None
                 forward, adjoint = self._kernel_field_on(box)
                 measured_fields = torch.stack(measured_fields)
@@ -587,18 +602,23 @@ class ZerothOrderCalibrator(CalibratorBase):
                     fitted = (
                         forward(kernel)[None] + result.wrap_weight * wrap_fields
                     )
-                    field.kernel.copy_(kernel)
+                    self._kernel.copy_(kernel)
                     field.wrap_weight.copy_(torch.tensor(result.wrap_weight))
         # The model holds no light at the wraps until the next hologram's are found.
         field.beam_at_wraps = None
 
         weights = masks.to(fitted.dtype)
+        kernel_pixel_size = field.kernel_pixel_size
+        if kernel_pixel_size is None:
+            raise RuntimeError(
+                "The zeroth-order field has not run, so its kernel has no pitch."
+            )
         self.calibration = ZerothOrderCalibrationData(
             timestamp=datetime.now(),
             name="zeroth_order",
             focal_length=self.focal_length,
             kernel=gpu_to_numpy(kernel),
-            kernel_pixel_size=tuple(field.kernel_pixel_size),
+            kernel_pixel_size=kernel_pixel_size,
             wrap_weight=complex(result.wrap_weight),
             region=np.asarray(data.region, dtype=bool),
             added_phase=self._vendor_phase(),
@@ -653,7 +673,7 @@ class ZerothOrderCalibrator(CalibratorBase):
         )
         zeroth_order = self.zeroth_order_field
         carries_zeroth_order = bool(zeroth_order.wrap_weight != 0) or bool(
-            zeroth_order.kernel.any()
+            self._kernel.any()
         )
         frames, fields, valid, levels, shifts = [], [], [], [], []
         with CaptureStore.open(self.dataset_path) as store:
@@ -718,16 +738,16 @@ class ZerothOrderCalibrator(CalibratorBase):
         duration of a ``with`` block, and restore it on exit.
         """
         field = self.zeroth_order_field
-        held_kernel = field.kernel.detach().clone()
+        held_kernel = self._kernel.detach().clone()
         held_weight = field.wrap_weight.detach().clone()
         with torch.no_grad():
-            field.kernel.zero_()
+            self._kernel.zero_()
             field.wrap_weight.zero_()
         try:
             yield
         finally:
             with torch.no_grad():
-                field.kernel.copy_(held_kernel)
+                self._kernel.copy_(held_kernel)
                 field.wrap_weight.copy_(held_weight)
 
     @staticmethod
@@ -762,7 +782,7 @@ class ZerothOrderCalibrator(CalibratorBase):
         """
         model = self.slm_camera_model
         field = self.zeroth_order_field
-        model.virtual_slm.set_levels(torch.as_tensor(levels), self.slm.bitdepth)
+        model.get(VirtualSLM).set_levels(torch.as_tensor(levels), self.slm.bitdepth)
         field.update_wraps(model)
         with self._zeroth_order_silenced():
             with torch.no_grad(), model.restrict_output_to(box):
@@ -786,7 +806,7 @@ class ZerothOrderCalibrator(CalibratorBase):
         kernel_name = f"{ZEROTH_ORDER_LAYER}.kernel"
         weight_name = f"{ZEROTH_ORDER_LAYER}.wrap_weight"
         no_weight = torch.zeros_like(field.wrap_weight)
-        shape = tuple(field.kernel.shape)
+        shape = tuple(self._kernel.shape)
         support = self.kernel_support
 
         def forward(kernel: Tensor) -> Tensor:

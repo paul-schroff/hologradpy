@@ -4,7 +4,7 @@ import torch
 from torch import Tensor
 
 from ..abstract import OpticsModule
-from ...complex_amplitude import ComplexAmplitude
+from ...complex_amplitude import ComplexAmplitude, require_field
 
 
 class PowerInstability(OpticsModule):
@@ -89,7 +89,7 @@ class PowerInstability(OpticsModule):
         # Power scales by factor, so the amplitude scales by its square root.
         scale = torch.sqrt(factor).to(complex_amplitude.dtype_r)
         scaled = complex_amplitude * scale
-        return scaled.with_geometry(
+        return require_field(scaled).with_geometry(
             wavelength=complex_amplitude.wavelength,
             pixel_size=self.pixel_size_out,
         )
@@ -105,7 +105,7 @@ class PowerInstability(OpticsModule):
             )
         scale = torch.sqrt(self._last_power_factor).to(complex_amplitude.dtype_r)
         scaled = complex_amplitude * scale
-        return scaled.with_geometry(
+        return require_field(scaled).with_geometry(
             wavelength=complex_amplitude.wavelength,
             pixel_size=self.pixel_size_in,
         )

@@ -52,8 +52,11 @@ setup(
     license=license,
     url=url,
     packages=find_packages(include=["hologradpy", "hologradpy.*"]),
-    # The beam profiler's style sheet and icons.
-    package_data={"hologradpy.beam_profiler": ["style/*"]},
+    # The type marker, and the beam profiler's style sheet and icons.
+    package_data={
+        "hologradpy": ["py.typed"],
+        "hologradpy.beam_profiler": ["style/*"],
+    },
     python_requires=">=3.10",
     install_requires=requirements,
     extras_require=extras,

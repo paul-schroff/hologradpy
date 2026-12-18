@@ -9,6 +9,7 @@ from .abstract import PhaseRetrieverBase
 from .recorder import RetrievalRun
 
 from ...fourier_optics import focal_field_adjoint
+from ...optics.modules.virtual_slms import VirtualSLM
 from ...optics.systems import SLMFourierLensModel
 
 from ...utils import ProgressBar
@@ -130,7 +131,7 @@ class LinearSuperpositionPhaseRetriever(PhaseRetrieverBase):
             self.slm_camera_model.focal_length,
         )
 
-        virtual_slm = self.slm_camera_model.virtual_slm
+        virtual_slm = self.slm_camera_model.get(VirtualSLM)
         virtual_slm.set_phase(field_superposition.angle().to(torch.float32))
         self.timer.stop()
         return virtual_slm.get_phase().detach()

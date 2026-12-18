@@ -4,19 +4,19 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Callable, Sequence, TypeVar
+from typing import Callable, Sequence, SupportsFloat
 
 import torch
 from numpy.typing import NDArray
 
 from array_api_compat import array_namespace, device
 
-ArrayLike = TypeVar("ArrayLike", torch.Tensor, NDArray)
+from ..utils import ArrayOrTensor
 
 
 def normalize(
-    image: ArrayLike, roi: ArrayLike, threshold: float = 0.5
-) -> ArrayLike:
+    image: ArrayOrTensor, roi: torch.Tensor | NDArray, threshold: float = 0.5
+) -> ArrayOrTensor:
     """Normalizes an image by the mean of its bright pixels in a region of interest.
 
     Only pixels brighter than ``threshold * max(roi * image)`` are averaged, so the
@@ -29,7 +29,7 @@ def normalize(
             region. Defaults to 0.5.
 
     Returns:
-        ArrayLike: Normalized image, the same shape as ``image``.
+        ArrayOrTensor: Normalized image, the same shape as ``image``.
     """
     xp = array_namespace(image, roi)
 
@@ -40,12 +40,12 @@ def normalize(
 
 
 def fidelity(
-    signal_region: ArrayLike,
-    target_amplitude: ArrayLike,
-    target_phase: ArrayLike,
-    measured_amplitude: ArrayLike,
-    measured_phase: ArrayLike,
-) -> ArrayLike:
+    signal_region: torch.Tensor | NDArray,
+    target_amplitude: ArrayOrTensor,
+    target_phase: ArrayOrTensor,
+    measured_amplitude: ArrayOrTensor,
+    measured_phase: ArrayOrTensor,
+) -> ArrayOrTensor:
     """Fidelity between two complex amplitudes in a region of interest.
 
     Args:
@@ -56,7 +56,7 @@ def fidelity(
         measured_phase: Measured phase pattern.
 
     Returns:
-        ArrayLike: Fidelity in ``[0, 1]``, as a scalar of the input backend.
+        ArrayOrTensor: Fidelity in ``[0, 1]``, as a scalar of the input backend.
     """
     xp = array_namespace(
         signal_region, 
@@ -84,11 +84,11 @@ def fidelity(
 
 
 def rmse(
-    signal: ArrayLike,
-    target_intensity: ArrayLike,
-    measured_intensity: ArrayLike,
+    signal: torch.Tensor | NDArray,
+    target_intensity: ArrayOrTensor,
+    measured_intensity: ArrayOrTensor,
     threshold: float = 0.5,
-) -> ArrayLike:
+) -> ArrayOrTensor:
     """Normalized root-mean-squared error between two images in a region of interest.
 
     Only pixels brighter than ``threshold * max(target_intensity * signal)`` are
@@ -104,7 +104,7 @@ def rmse(
             region. Defaults to 0.5, which is half the peak.
 
     Returns:
-        ArrayLike: Normalized RMS error, as a scalar of the input backend.
+        ArrayOrTensor: Normalized RMS error, as a scalar of the input backend.
     """
     xp = array_namespace(signal, target_intensity, measured_intensity)
 
@@ -123,7 +123,7 @@ def rmse(
     return xp.sqrt(xp.mean(relative_error**2))
 
 
-def rmse_phase(phase: ArrayLike) -> ArrayLike:
+def rmse_phase(phase: ArrayOrTensor) -> ArrayOrTensor:
     """Root-mean-squared error of a phase pattern about its own mean.
 
     Requires *unwrapped* phase. Use :func:`wavefront_rms` for a wrapped phase, or
@@ -133,7 +133,7 @@ def rmse_phase(phase: ArrayLike) -> ArrayLike:
         phase: Unwrapped phase pattern.
 
     Returns:
-        ArrayLike: RMS phase deviation, as a scalar of the input backend.
+        ArrayOrTensor: RMS phase deviation, as a scalar of the input backend.
     """
     xp = array_namespace(phase)
 
@@ -141,10 +141,10 @@ def rmse_phase(phase: ArrayLike) -> ArrayLike:
 
 
 def psnr(
-    signal_region: ArrayLike, 
-    target_intensity: ArrayLike, 
-    measured_intensity: ArrayLike
-) -> ArrayLike:
+    signal_region: torch.Tensor | NDArray, 
+    target_intensity: ArrayOrTensor, 
+    measured_intensity: ArrayOrTensor
+) -> ArrayOrTensor:
     """Peak signal-to-noise ratio between two images in a region of interest.
 
     Follows https://doi.org/10.1364/OE.24.006249. Both images are normalized to unit sum
@@ -156,7 +156,8 @@ def psnr(
         measured_intensity: Intensity pattern of the light potential.
 
     Returns:
-        ArrayLike: Peak signal-to-noise ratio in dB, as a scalar of the input backend.
+        ArrayOrTensor: Peak signal-to-noise ratio in dB, as a scalar of the input
+            backend.
     """
     xp = array_namespace(signal_region, target_intensity, measured_intensity)
 
@@ -179,7 +180,9 @@ def psnr(
     )
 
 
-def efficiency(signal_region: ArrayLike, measured_intensity: ArrayLike) -> ArrayLike:
+def efficiency(
+    signal_region: torch.Tensor | NDArray, measured_intensity: ArrayOrTensor
+) -> ArrayOrTensor:
     """Predicted efficiency of a light potential.
 
     The fraction of the total power landing inside the signal region.
@@ -189,7 +192,7 @@ def efficiency(signal_region: ArrayLike, measured_intensity: ArrayLike) -> Array
         measured_intensity: Intensity pattern of the light potential.
 
     Returns:
-        ArrayLike: Efficiency in ``[0, 1]``, as a scalar of the input backend.
+        ArrayOrTensor: Efficiency in ``[0, 1]``, as a scalar of the input backend.
     """
     xp = array_namespace(signal_region, measured_intensity)
 
@@ -208,14 +211,17 @@ class IntensityMetric:
     """
 
     name: str
-    function: Callable[[ArrayLike, ArrayLike, ArrayLike], ArrayLike]
+    function: Callable[
+        [torch.Tensor | NDArray, torch.Tensor | NDArray, torch.Tensor | NDArray],
+        SupportsFloat,
+    ]
     lower_is_better: bool = True
 
     def __call__(
         self,
-        signal_region: ArrayLike,
-        target_intensity: ArrayLike,
-        measured_intensity: ArrayLike,
+        signal_region: torch.Tensor | NDArray,
+        target_intensity: torch.Tensor | NDArray,
+        measured_intensity: torch.Tensor | NDArray,
     ) -> float:
         return float(
             self.function(signal_region, target_intensity, measured_intensity)
@@ -239,13 +245,16 @@ class WavefrontMetric:
     """
 
     name: str
-    function: Callable[[ArrayLike, ArrayLike, ArrayLike], ArrayLike]
+    function: Callable[
+        [torch.Tensor | NDArray, torch.Tensor | NDArray, torch.Tensor | NDArray],
+        SupportsFloat,
+    ]
 
     def __call__(
         self,
-        recovered_phase: ArrayLike,
-        reference_phase: ArrayLike,
-        mask: ArrayLike,
+        recovered_phase: torch.Tensor | NDArray,
+        reference_phase: torch.Tensor | NDArray,
+        mask: torch.Tensor | NDArray,
     ) -> float:
         return float(self.function(recovered_phase, reference_phase, mask))
 
@@ -266,9 +275,9 @@ DEFAULT_WAVEFRONT_METRICS: tuple[WavefrontMetric, ...] = (
 
 def evaluate_wavefront_metrics(
     metrics: Sequence[WavefrontMetric],
-    recovered_phase: ArrayLike,
-    reference_phase: ArrayLike,
-    mask: ArrayLike,
+    recovered_phase: torch.Tensor | NDArray,
+    reference_phase: torch.Tensor | NDArray,
+    mask: torch.Tensor | NDArray,
 ) -> dict[str, float]:
     return {
         metric.name: metric(recovered_phase, reference_phase, mask)
@@ -278,9 +287,9 @@ def evaluate_wavefront_metrics(
 
 def evaluate_metrics(
     metrics: Sequence[IntensityMetric],
-    signal_region: ArrayLike,
-    target_intensity: ArrayLike,
-    measured_intensity: ArrayLike,
+    signal_region: torch.Tensor | NDArray,
+    target_intensity: torch.Tensor | NDArray,
+    measured_intensity: torch.Tensor | NDArray,
     history: dict[str, list[float]] | None = None,
 ) -> dict[str, list[float]]:
     """Evaluate the metrics and append the results to ``history``.
@@ -305,8 +314,8 @@ def evaluate_metrics(
 
 
 def remove_linear_phase(
-    phasor: ArrayLike, mask: ArrayLike, iterations: int = 3
-) -> ArrayLike:
+    phasor: ArrayOrTensor, mask: torch.Tensor | NDArray, iterations: int = 3
+) -> ArrayOrTensor:
     """Divides the mean linear phase ramp out of a complex phasor.
 
     A ramp across a pupil shifts the focal spot without degrading it. The slope is
@@ -324,7 +333,7 @@ def remove_linear_phase(
         iterations: Number of refinement passes. Defaults to 3.
 
     Returns:
-        ArrayLike: The phasor with the ramp divided out.
+        ArrayOrTensor: The phasor with the ramp divided out.
     """
     xp = array_namespace(phasor, mask)
 
@@ -345,7 +354,9 @@ def remove_linear_phase(
 
 
 def strehl_amplitude(
-    phase_difference: ArrayLike, mask: ArrayLike, remove_ramp: bool = True
+    phase_difference: ArrayOrTensor,
+    mask: torch.Tensor | NDArray,
+    remove_ramp: bool = True,
 ) -> float:
     """Fraction of the field amplitude surviving a phase error.
 
@@ -377,7 +388,9 @@ def strehl_amplitude(
 
 
 def wavefront_rms(
-    phase_difference: ArrayLike, mask: ArrayLike, remove_ramp: bool = True
+    phase_difference: ArrayOrTensor,
+    mask: torch.Tensor | NDArray,
+    remove_ramp: bool = True,
 ) -> float:
     """Equivalent RMS of a phase error in radians, safe on wrapped phase.
 
@@ -395,9 +408,9 @@ def wavefront_rms(
 
 
 def wavefront_residual(
-    recovered_phase: ArrayLike,
-    target_phase: ArrayLike,
-    mask: ArrayLike,
+    recovered_phase: ArrayOrTensor,
+    target_phase: ArrayOrTensor,
+    mask: torch.Tensor | NDArray,
     allow_sign_flip: bool = True,
 ) -> float:
     """Aberration left after applying a recovered wavefront, over what was there.
@@ -422,10 +435,10 @@ def wavefront_residual(
 
 
 def captured_power(
-    measured_intensity: ArrayLike,
+    measured_intensity: ArrayOrTensor,
     pixel_area: float,
-    region: ArrayLike | None = None,
-) -> ArrayLike:
+    region: torch.Tensor | NDArray | None = None,
+) -> ArrayOrTensor:
     """Optical power in a frame, or in a region of it: ``sum(I) * pixel_area``.
 
     Args:

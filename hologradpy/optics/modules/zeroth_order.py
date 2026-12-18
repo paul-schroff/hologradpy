@@ -11,9 +11,10 @@ from torch.nn import Parameter
 
 from .abstract import OpticsModule, capture_init
 from .slm_fields.psf import image_plane_to_slm_chirp_z
-from ..complex_amplitude import ComplexAmplitude
+from ..complex_amplitude import ComplexAmplitude, require_field
 from ...fourier_optics import intensity_nyquist_pixel_size
 from ...fourier_transforms import fft_resample
+from ...utils import as_resolution
 from ...vector_fields import forward_difference
 
 if TYPE_CHECKING:
@@ -53,6 +54,11 @@ class ZerothOrderField(OpticsModule):
 
     The module takes a scalar field of one wavelength.
     """
+
+    # Registered in __init__, each None when the module holds none.
+    kernel: Parameter | None
+    added_phase: Tensor | None
+    beam_at_wraps: Tensor | None
 
     @capture_init
     def __init__(
@@ -151,7 +157,7 @@ class ZerothOrderField(OpticsModule):
         wavelength = float(complex_amplitude.wavelength.reshape(-1)[0])
         pixel_size = complex_amplitude.pixel_size.reshape(-1)
         field_pitch = (float(pixel_size[0]), float(pixel_size[1]))
-        nyquist_pitch = tuple(
+        nyquist_pitch_y, nyquist_pitch_x = (
             float(
                 intensity_nyquist_pixel_size(
                     wavelength, self.focal_length, pitch, count
@@ -159,6 +165,7 @@ class ZerothOrderField(OpticsModule):
             )
             for pitch, count in zip(field_pitch, self.resolution_in)
         )
+        nyquist_pitch = (nyquist_pitch_y, nyquist_pitch_x)
         if self.kernel_pixel_size is not None and not np.allclose(
             self.kernel_pixel_size, nyquist_pitch, rtol=1e-6, atol=0.0
         ):
@@ -175,7 +182,7 @@ class ZerothOrderField(OpticsModule):
             device=complex_amplitude.device, dtype=complex_amplitude.dtype
         )
         self._chirp_z = image_plane_to_slm_chirp_z(
-            tuple(self.kernel.shape),
+            as_resolution(self.kernel.shape),
             self.kernel_pixel_size,
             tuple(self.resolution_in),
             field_pitch,
@@ -194,23 +201,31 @@ class ZerothOrderField(OpticsModule):
         Returns:
             Tensor: The field ``(H, W)``.
         """
-        self._ensure_kernel_transform()
-        return self._chirp_z(kernel.unsqueeze(0)).reshape(self.resolution_in)
+        _, chirp_z = self._required_kernel_and_transform()
+        return chirp_z(kernel.unsqueeze(0)).reshape(self.resolution_in)
 
     def kernel_field_adjoint(self: ZerothOrderField, field: Tensor) -> Tensor:
         """The adjoint of :meth:`kernel_field`, from an SLM-plane field ``(H, W)`` on
         the grid of the field arriving to the kernel's grid.
         """
-        self._ensure_kernel_transform()
-        return self._chirp_z.adjoint(field.unsqueeze(0)).reshape(self.kernel.shape)
+        kernel, chirp_z = self._required_kernel_and_transform()
+        return chirp_z.adjoint(field.unsqueeze(0)).reshape(kernel.shape)
 
-    def _ensure_kernel_transform(self: ZerothOrderField) -> None:
-        """Raise unless the module holds a kernel and has seen its grid."""
+    def _required_kernel_and_transform(
+        self: ZerothOrderField,
+    ) -> tuple[Parameter, ChirpZPartialAffine]:
+        """The kernel and the chirp-z transform that carries it onto the grid of the
+        field arriving.
+
+        Raises:
+            RuntimeError: The module holds no kernel, or has not seen its grid.
+        """
         self._ensure_initialized()
-        if self._chirp_z is None:
+        if self.kernel is None or self._chirp_z is None:
             raise RuntimeError(
                 "This ZerothOrderField holds no kernel, so it has no transform for one."
             )
+        return self.kernel, self._chirp_z
 
     def update_wraps(self: ZerothOrderField, model: SLMFourierLensModel) -> None:
         """Find the edges at which the hologram on display wraps, and hold the beam on
@@ -276,16 +291,15 @@ class ZerothOrderField(OpticsModule):
                 "Call update_wraps(model) once the hologram is set."
             )
         if self.kernel is not None:
-            parts.append(self._kernel_field_held())
+            parts.append(self._kernel_field_held(self.kernel))
         if not parts:
             return None
         return parts[0] if len(parts) == 1 else parts[0] + parts[1]
 
-    def _kernel_field_held(self: ZerothOrderField) -> Tensor:
-        """The field of :attr:`kernel`, held while the kernel takes no gradient and has
-        not changed.
+    def _kernel_field_held(self: ZerothOrderField, kernel: Parameter) -> Tensor:
+        """The field of ``kernel``, the module's :attr:`kernel`, held while the kernel
+        takes no gradient and has not changed.
         """
-        kernel = self.kernel
         if kernel.requires_grad:
             return self.kernel_field(kernel)
         unchanged = (
@@ -309,7 +323,7 @@ class ZerothOrderField(OpticsModule):
             # A batch of holograms meets its own fields, (N, 1, 1, H, W).
             added = added[..., None, None, :, :]
         out = complex_amplitude + added
-        return out.with_geometry(
+        return require_field(out).with_geometry(
             wavelength=complex_amplitude.wavelength,
             pixel_size=self.pixel_size_out,
         )

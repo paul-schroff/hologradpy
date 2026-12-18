@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, ClassVar, Sequence
+from typing import Any, Sequence
 
 import numpy as np
 import torch
@@ -32,33 +32,35 @@ class CrosstalkSpeckleCalibrator(SpeckleCalibrator):
     partial affine keeps the values calibrated from the camera mapping.
     """
 
-    fitter_type: ClassVar[type[CrosstalkFitter]] = CrosstalkFitter
-    visualization_data_type: ClassVar[type[CrosstalkVisualizationData]] = (
-        CrosstalkVisualizationData
-    )
+    fitter_type = CrosstalkFitter
+    visualization_data_type = CrosstalkVisualizationData
 
     # Adam step size for the crosstalk parameters.
     learning_rate: float = 1e-2
 
     def _prepare_model(self) -> None:
         """Turn on the crosstalk parameters this calibrator fits."""
-        virtual_slm = self.slm_camera_model.virtual_slm
-        if virtual_slm.pixel_crosstalk is None:
+        crosstalk = self.pixel_crosstalk
+        for parameter in self.slm_camera_model.slm_field.parameters():
+            parameter.requires_grad_(False)
+        for parameter in crosstalk.parameters():
+            parameter.requires_grad_(True)
+
+    @property
+    def pixel_crosstalk(self) -> PixelCrosstalk:
+        """The crosstalk model being fitted.
+
+        Raises:
+            ValueError: The SLM stage of the model carries no crosstalk model.
+        """
+        crosstalk = self.slm_camera_model.virtual_slm.pixel_crosstalk
+        if crosstalk is None:
             raise ValueError(
                 "This calibration fits a pixel-crosstalk model and the SLM stage "
                 "carries none. Build the model with a VirtualSLM that carries the "
                 "crosstalk model to fit."
             )
-
-        for parameter in self.slm_camera_model.slm_field.parameters():
-            parameter.requires_grad_(False)
-        for parameter in virtual_slm.pixel_crosstalk.parameters():
-            parameter.requires_grad_(True)
-
-    @property
-    def pixel_crosstalk(self) -> PixelCrosstalk:
-        """The crosstalk model being fitted."""
-        return self.slm_camera_model.virtual_slm.pixel_crosstalk
+        return crosstalk
 
     def _fit(
         self,

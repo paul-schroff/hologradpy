@@ -6,9 +6,47 @@ import torch
 from torch import Tensor
 from torch.fft import fftn, ifftn, fftshift, ifftshift
 
+from scipy.fft import next_fast_len
+
 from ..utils import resolve_device
 from .abstract import FourierBase
 from .sampling import get_zoom_frequency_grid
+
+CUFFT_FAST_PRIME_FACTORS = (2, 3, 5, 7)
+
+
+def _is_product_of_powers(number: int, primes: tuple[int, ...]) -> bool:
+    """Whether ``number`` is a product of powers of ``primes``."""
+    for prime in primes:
+        while number % prime == 0:
+            number //= prime
+    return number == 1
+
+
+def next_fast_fft_length(minimum: int, device: torch.device) -> int:
+    """The shortest FFT length of at least ``minimum`` that is fast on ``device``.
+
+    On a CUDA device, the length is the smallest product of powers of 2, 3, 5 and 7, the
+    sizes the cuFFT documentation lists as highly optimized.
+
+    Args:
+        minimum: The shortest length the transform needs.
+        device: The device the transform runs on.
+
+    Returns:
+        int: The FFT length.
+
+    Raises:
+        ValueError: ``minimum`` is below 1.
+    """
+    if minimum < 1:
+        raise ValueError(f"An FFT length is at least 1, not {minimum}.")
+    if device.type != "cuda":
+        return next_fast_len(minimum)
+    length = minimum
+    while not _is_product_of_powers(length, CUFFT_FAST_PRIME_FACTORS):
+        length += 1
+    return length
 
 
 def fft_2d(

@@ -176,9 +176,9 @@ def rotated_zoom_trajectory(
 
 
 def window_offset_from_pixels(
-    shift: tuple[float, float] | Tensor,
+    shift: tuple[Tensor, Tensor] | Tensor,
     resolution: tuple[int, int],
-    magnification: tuple[float, float] | Tensor,
+    magnification: tuple[Tensor, Tensor] | Tensor,
 ) -> tuple[Tensor, Tensor]:
     """The rad/sample window offset that moves the image by ``shift`` output pixels.
     This produces the ``shift`` that :func:`get_zoom_frequency_grid` takes.

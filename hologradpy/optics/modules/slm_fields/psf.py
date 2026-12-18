@@ -18,7 +18,7 @@ from ....fourier_optics import (
 from ....grids import get_spatial_grid, odd_sample_count
 from ....optimization import solve_linear_least_squares
 from ....profiles.amplitude import gaussian_beam_intensity
-from ....utils import as_pair
+from ....utils import as_pair, as_resolution
 
 if TYPE_CHECKING:
     from ....calibration.camera_mapping.mapping import CameraMapping
@@ -203,7 +203,7 @@ class PSFSLMField(SLMField):
         wavelength = float(complex_amplitude.wavelength.reshape(-1)[0])
         pixel_size = complex_amplitude.pixel_size.reshape(-1)
         slm_pitch = (float(pixel_size[0]), float(pixel_size[1]))
-        self.psf_pixel_size = tuple(
+        psf_pitch_y, psf_pitch_x = (
             float(
                 intensity_nyquist_pixel_size(
                     wavelength, self.focal_length, pitch, count
@@ -211,9 +211,10 @@ class PSFSLMField(SLMField):
             )
             for pitch, count in zip(slm_pitch, self.resolution_in)
         )
-        self.psf_kernel_size = tuple(
-            odd_sample_count(extent, pitch)
-            for extent, pitch in zip(self.psf_extent, self.psf_pixel_size)
+        self.psf_pixel_size = (psf_pitch_y, psf_pitch_x)
+        self.psf_kernel_size = (
+            odd_sample_count(self.psf_extent[0], psf_pitch_y),
+            odd_sample_count(self.psf_extent[1], psf_pitch_x),
         )
         self._chirp_z = self._transform_to_slm_grid(
             self.psf_kernel_size, self.psf_pixel_size, wavelength, slm_pitch, device
@@ -228,8 +229,10 @@ class PSFSLMField(SLMField):
                 )
             kernel, self.wavefront_fit_residual = self._fitted_kernel(wavefront)
         elif self.init_psf_kernel is not None:
+            # The constructor takes the kernel with its pitch.
+            assert self.init_psf_kernel_pixel_size is not None
             spot = self.init_psf_kernel.to(device=device, dtype=self._complex_dtype)
-            spot_shape = tuple(spot.shape[-2:])
+            spot_shape = as_resolution(spot.shape[-2:])
             spot_to_slm = self._transform_to_slm_grid(
                 spot_shape,
                 self.init_psf_kernel_pixel_size,
@@ -287,14 +290,15 @@ class PSFSLMField(SLMField):
         (:func:`~hologradpy.optimization.solve_linear_least_squares`), and the relative
         RMS error left.
         """
+        kernel_size = self.psf_kernel_size
+        # lazy_init sizes the kernel before it fits one.
+        assert kernel_size is not None
 
         def to_field(kernel: Tensor) -> Tensor:
             return self._chirp_z(kernel.unsqueeze(0)).reshape(wavefront.shape)
 
         def to_kernel(field: Tensor) -> Tensor:
-            return self._chirp_z.adjoint(field.unsqueeze(0)).reshape(
-                self.psf_kernel_size
-            )
+            return self._chirp_z.adjoint(field.unsqueeze(0)).reshape(kernel_size)
 
         kernel, relative_error = solve_linear_least_squares(
             to_field, to_kernel, wavefront

@@ -199,17 +199,15 @@ def test_the_sensor_and_noise_settings_come_back(tmp_path) -> None:
     assert float(reloaded.power_instability.power_std) == pytest.approx(0.05)
 
 
-def test_a_sensor_the_model_carried_reopens_as_saved(tmp_path) -> None:
-    """A model can carry its sensor before the camera is built. The checkpoint records
-    the arguments of that sensor, so the camera reopens with it.
+def test_a_configured_sensor_reopens_as_saved(tmp_path) -> None:
+    """A camera can take a configured sensor. The checkpoint records the arguments of
+    that sensor, so the camera reopens with it.
     """
-    model = _czt()
-    model.add(
-        "sensor",
-        CameraSensor(read_noise=7.0, bitdepth=12, shot_noise=False, dark_current=50.0),
+    sensor = CameraSensor(
+        read_noise=7.0, bitdepth=12, shot_noise=False, dark_current=50.0
     )
 
-    _, reloaded = _saved_and_reloaded(tmp_path, model)
+    _, reloaded = _saved_and_reloaded(tmp_path, _czt(), sensor=sensor)
 
     assert reloaded.sensor.read_noise == pytest.approx(7.0)
     assert reloaded.bitdepth == 12

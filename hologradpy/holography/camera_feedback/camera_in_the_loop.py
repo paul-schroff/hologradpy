@@ -19,6 +19,7 @@ from ...analysis.error_metrics import (
     evaluate_metrics,
     normalize,
 )
+from ...optics.modules.virtual_slms import VirtualSLM
 from ...utils import ProgressBar, as_image, gpu_to_numpy
 
 # The Adam step size on the levels, in fractions of full scale (one level of an 8-bit
@@ -86,7 +87,7 @@ class CameraInTheLoopCorrector(FeedbackCorrectorBase):
         """
         window = self._prepare_run(verbose)
         model = self.slm_camera_model
-        virtual_slm = model.virtual_slm
+        virtual_slm = model.get(VirtualSLM)
         region = window.region
         target = window.target
         region_float = region.to(target.dtype)

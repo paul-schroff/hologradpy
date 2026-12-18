@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import TYPE_CHECKING, TypeAlias
 
 import numpy as np
@@ -15,7 +16,7 @@ from numpy.typing import NDArray
 from ... import phase_levels
 from ...grids import get_spatial_grid as _spatial_grid
 from ...serialization import SaveableRecord, record_type
-from ...utils import as_image
+from ...utils import SupportsAsTensor, as_image
 
 if TYPE_CHECKING:
     # Imported for type annotations only.
@@ -41,16 +42,23 @@ class SLM(ABC):
     Attributes:
         settle_time: The settling time of the SLM in seconds. ``set_levels`` waits
             this long after each write. Zero means no wait.
-        display: The displayed gray levels, or None when the device does not report
-            them.
     """
 
     settle_time: float = 0.0
-    display: NDArray | None = None
+    _display: NDArray | None = None
+
+    @property
+    def display(self) -> NDArray | None:
+        """The displayed gray levels, or None when the device does not report them.
+
+        A device that reports its levels stores them in ``_display`` when it displays a
+        pattern.
+        """
+        return self._display
 
     @property
     @abstractmethod
-    def pixel_size(self) -> NDArray[np.float64]:
+    def pixel_size(self) -> tuple[float, float]:
         """Pixel pitch ``(y, x)`` in metres."""
 
     @property
@@ -69,6 +77,8 @@ class SLM(ABC):
     _phase_correction: NDArray | None = None
     _vendor_correction: NDArray | None = None
     _phase_response: phase_levels.PhaseResponse | None = None
+    _last_phase: NDArray | None = None
+    _last_phase_timestamp: datetime | None = None
 
     def set_phase(
         self,
@@ -83,7 +93,9 @@ class SLM(ABC):
 
         Both corrections are added to the phase before the response converts it. The
         vendor correction is read on the nominal scale, where ``2**bitdepth`` levels
-        make one cycle. It therefore wraps at the SLM's own full cycle.
+        make one cycle. It therefore wraps at the SLM's own full cycle. A copy of the
+        phase as given, without the corrections, is kept in :attr:`last_phase` once the
+        SLM displays it.
 
         Args:
             phase: The desired optical phase in radians.
@@ -98,14 +110,33 @@ class SLM(ABC):
                 for but has not been loaded.
         """
         phase = self._checked_phase(phase)
+        # A copy, so a caller changing its phase leaves the record as displayed.
+        requested = np.array(phase)
         if apply_phase_correction:
             phase = phase + self._required_correction("phase")
         if apply_vendor_correction is None:
             apply_vendor_correction = self._vendor_correction is not None
         if apply_vendor_correction:
-            phase = phase + self._vendor_phase
+            phase = phase + self.vendor_phase
 
         self.set_levels(self.phase_to_levels(phase))
+        self._last_phase = requested
+        self._last_phase_timestamp = datetime.now()
+
+    @property
+    def last_phase(self) -> NDArray | None:
+        """The phase in radians that :meth:`set_phase` last displayed, as it was given
+        without the corrections, or None before the first.
+
+        Levels displayed through :meth:`set_levels` leave it as it was. The phase
+        outlives a routine that raises, so the pattern that went wrong can be inspected.
+        """
+        return self._last_phase
+
+    @property
+    def last_phase_timestamp(self) -> datetime | None:
+        """When :meth:`set_phase` last displayed a phase, or None before the first."""
+        return self._last_phase_timestamp
 
     def set_levels(self, levels: NDArray | torch.Tensor) -> None:
         """Display gray levels as given, without either correction.
@@ -204,7 +235,7 @@ class SLM(ABC):
         return self._vendor_correction
 
     @property
-    def _vendor_phase(self) -> NDArray:
+    def vendor_phase(self) -> NDArray:
         """The vendor correction as a phase in radians on the nominal scale,
         ``-2 pi V / 2**bitdepth`` for ``V`` levels.
 
@@ -319,6 +350,23 @@ class SLM(ABC):
         return int(bitdepth)
 
     @property
+    def _required_phase_response(self) -> phase_levels.PhaseResponse:
+        """The phase response, for a conversion that needs one. Every device with a
+        bit depth has one.
+
+        Raises:
+            ValueError: The device reports no bit depth, so there are no levels to
+                convert to.
+        """
+        response = self.phase_response
+        if response is None:
+            raise ValueError(
+                f"{type(self).__name__} reports no bitdepth, so its phase cannot be "
+                "expressed as display levels."
+            )
+        return response
+
+    @property
     def phase_response(self) -> phase_levels.PhaseResponse | None:
         """Gray level to phase response of the SLM.
 
@@ -403,16 +451,15 @@ class SLM(ABC):
         bitdepth = self._required_bitdepth
         if torch.is_tensor(phase):
             phase = phase.detach().cpu()
-        levels = self.phase_response.display_levels(np.asarray(phase))
+        levels = self._required_phase_response.display_levels(np.asarray(phase))
         return levels.astype(phase_levels.level_dtype(bitdepth), copy=False)
 
     @property
     def aperture_extent(self) -> tuple[float, float]:
         """The SLM's physical size as ``(height, width)`` in metres."""
-        return tuple(
-            float(count) * float(pitch)
-            for count, pitch in zip(self.resolution, self.pixel_size)
-        )
+        height, width = self.resolution
+        pitch_y, pitch_x = self.pixel_size
+        return float(height) * float(pitch_y), float(width) * float(pitch_x)
 
     def get_spatial_grid(
         self, device: torch.device | None = None
@@ -422,7 +469,11 @@ class SLM(ABC):
         Args:
             device: The torch device for the grid, or None for the CPU.
         """
-        return _spatial_grid(self.resolution, self.pixel_size, device=device)
+        return _spatial_grid(
+            self.resolution,
+            torch.tensor(self.pixel_size, dtype=torch.float64),
+            device=device,
+        )
 
 
 @record_type("slm_data")
@@ -462,7 +513,7 @@ class SLMData(SaveableRecord):
         return cls(
             name=getattr(slm, "name", ""),
             resolution=slm.resolution,
-            pixel_size=tuple(float(v) for v in slm.pixel_size),
+            pixel_size=slm.pixel_size,
             wavelength=slm.wavelength,
             settle_time=float(slm.settle_time),
             phase_response=slm.phase_response,
@@ -474,8 +525,8 @@ class SLMData(SaveableRecord):
 def _phase_of(source: WavefrontSource) -> NDArray:
     """Extracts the per-pixel phase in radians inside ``source``."""
     phase = getattr(source, "complex_amplitude", source)
-    if hasattr(phase, "as_tensor"):
-        phase = as_image(phase)
+    if isinstance(phase, SupportsAsTensor):
+        phase = as_image(phase.as_tensor())
     if torch.is_tensor(phase):
         phase = phase.detach().cpu()
         if phase.is_complex():

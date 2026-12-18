@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from typing import Literal, TypeVar
+from typing import Any, Callable, Literal
 
 import numpy as np
 from numpy.typing import NDArray
@@ -15,18 +15,22 @@ from torch import erf as erf_torch
 from array_api_compat import array_namespace
 
 from ..grids import get_spatial_grid
-from ..utils import unsqueeze_to
+from ..utils import ArrayOrTensor, unsqueeze_to
 
-ArrayLike = TypeVar("ArrayLike", torch.Tensor, NDArray)
+# The error function of each array namespace, keyed by the library it wraps.
+_ERF_BY_NAMESPACE: dict[str, Callable[[Any], Any]] = {
+    "torch": erf_torch,
+    "numpy": erf_scipy,
+}
 
 # Intensity profiles
 def gaussian_beam_intensity_1D(
-    x: ArrayLike,
+    x: ArrayOrTensor,
     beam_radius: float,
     shift: float = 0.0,
     intensity: float = 1.0,
     offset: float = 0.0,
-) -> ArrayLike:
+) -> ArrayOrTensor:
     """Gaussian beam intensity along one axis.
 
     Args:
@@ -37,15 +41,15 @@ def gaussian_beam_intensity_1D(
         offset: Offset added to the intensity. Defaults to 0.0.
 
     Returns:
-        ArrayLike: Gaussian beam intensity.
+        ArrayOrTensor: Gaussian beam intensity.
     """
     xp = array_namespace(x)
     return intensity * xp.exp(-2 * (x - shift) ** 2 / beam_radius**2) + offset
 
 
 def gaussian_beam_intensity(
-    x: ArrayLike,
-    y: ArrayLike,
+    x: ArrayOrTensor,
+    y: ArrayOrTensor,
     beam_radius_major: float,
     beam_radius_minor: float | None = None,
     shift_x: float = 0.0,
@@ -53,7 +57,7 @@ def gaussian_beam_intensity(
     intensity: float = 1.0,
     offset: float = 0.0,
     angle_degrees: float = 0.0,
-) -> ArrayLike:
+) -> ArrayOrTensor:
     """Gaussian beam intensity on a 2D grid, round or elliptical.
 
     A round beam has one 1/e^2 radius. An elliptical beam has its major radius along
@@ -76,7 +80,7 @@ def gaussian_beam_intensity(
             Defaults to 0.0.
 
     Returns:
-        ArrayLike: Gaussian beam intensity.
+        ArrayOrTensor: Gaussian beam intensity.
 
     Raises:
         ValueError: The minor radius is larger than the major radius.
@@ -111,8 +115,8 @@ def _minor_radius(major: float, minor: float | None) -> float:
     return minor
 
 def super_gaussian(
-    x: ArrayLike,
-    y: ArrayLike,
+    x: ArrayOrTensor,
+    y: ArrayOrTensor,
     shift_x: int,
     shift_y: int,
     number_of_pixels_x: int,
@@ -121,7 +125,7 @@ def super_gaussian(
     sigma_y: float,
     amplitude: float = 1.0,
     offset: float = 0.0,
-) -> ArrayLike:
+) -> ArrayOrTensor:
     """2D super-Gaussian intensity distribution.
 
     Args:
@@ -137,7 +141,7 @@ def super_gaussian(
         offset: Offset. Defaults to 0.0.
 
     Returns:
-        ArrayLike: 2D super-Gaussian.
+        ArrayOrTensor: 2D super-Gaussian.
     """
     xp = array_namespace(x, y)
     return (
@@ -148,8 +152,8 @@ def super_gaussian(
     )
 
 def gaussian_spot_array(
-    x: ArrayLike,
-    y: ArrayLike,
+    x: ArrayOrTensor,
+    y: ArrayOrTensor,
     number_of_rows: int,
     number_of_columns: int,
     shift_x: float,
@@ -158,7 +162,7 @@ def gaussian_spot_array(
     beam_radius_major: float,
     beam_radius_minor: float | None = None,
     angle_degrees: float = 0.0,
-) -> ArrayLike:
+) -> ArrayOrTensor:
     """Array of Gaussian spots with equal spacing.
 
     The grid runs along x and y. Each spot is a :func:`gaussian_beam_intensity` with
@@ -180,7 +184,7 @@ def gaussian_spot_array(
             degrees. Defaults to 0.0.
 
     Returns:
-        ArrayLike: Spot array.
+        ArrayOrTensor: Spot array.
 
     Raises:
         ValueError: The minor radius is larger than the major radius.
@@ -205,14 +209,14 @@ def gaussian_spot_array(
     return spots
 
 def gaussian_ring(
-    x: ArrayLike,
-    y: ArrayLike,
+    x: ArrayOrTensor,
+    y: ArrayOrTensor,
     shift_x: int,
     shift_y: int,
     radius: float,
     ring_sigma: float,
     amplitude: float = 1.0,
-) -> ArrayLike:
+) -> ArrayOrTensor:
     """Ring with a Gaussian radial profile.
 
     Args:
@@ -225,7 +229,7 @@ def gaussian_ring(
         amplitude: Amplitude. Defaults to 1.0.
 
     Returns:
-        ArrayLike: Ring with a Gaussian profile.
+        ArrayOrTensor: Ring with a Gaussian profile.
     """
     xp = array_namespace(x, y)
     return amplitude * xp.exp(
@@ -235,12 +239,12 @@ def gaussian_ring(
     )
 
 def top_hat_gaussian_shoulders(
-    x: ArrayLike, 
+    x: ArrayOrTensor, 
     shift: float,
     plateau_width: float, 
     shoulder_radius: float,
     amplitude: float,
-) -> ArrayLike:
+) -> ArrayOrTensor:
     """This function describes the convolution of a boxcar function with the
     intensity profile of a Gaussian beam, resulting in a top hat with soft shoulders.
     The Gaussian beam radius determines `shoulder_radius`. The width of the flat
@@ -255,19 +259,16 @@ def top_hat_gaussian_shoulders(
         amplitude: Amplitude of the top hat.
 
     Returns:
-        ArrayLike: Top hat with Gaussian shoulders.
+        ArrayOrTensor: Top hat with Gaussian shoulders.
 
     Raises:
         ValueError: when the array namespace of `x` is neither numpy nor torch.
     """
     xp = array_namespace(x)
     backend_name = xp.__name__.split(".")[1]
-    if backend_name == "torch":
-        erf = erf_torch
-    elif backend_name == "numpy":
-        erf = erf_scipy
-    else:
+    if backend_name not in _ERF_BY_NAMESPACE:
         raise ValueError(f"Unsupported array namespace: {xp}")
+    erf = _ERF_BY_NAMESPACE[backend_name]
 
     width = plateau_width + 2 * shoulder_radius
     a = math.sqrt(2) * shoulder_radius
@@ -275,8 +276,8 @@ def top_hat_gaussian_shoulders(
     return 0.5 * amplitude * (erf((width - 2 * x) / a) + erf((width + 2 * x) / a))
 
 def top_hat_2D(
-    x: ArrayLike,
-    y: ArrayLike,
+    x: ArrayOrTensor,
+    y: ArrayOrTensor,
     shift_x: float,
     shift_y: float,
     plateau_width_x: float,
@@ -284,7 +285,7 @@ def top_hat_2D(
     shoulder_radius_x: float,
     shoulder_radius_y: float,
     amplitude: float,
-) -> ArrayLike:
+) -> ArrayOrTensor:
     """2D top hat with Gaussian shoulders.
 
     Args:
@@ -301,7 +302,7 @@ def top_hat_2D(
         amplitude: Amplitude of the top hat.
 
     Returns:
-        ArrayLike: 2D top hat with Gaussian shoulders.
+        ArrayOrTensor: 2D top hat with Gaussian shoulders.
     """
     x_term = top_hat_gaussian_shoulders(
         x, shift_x, plateau_width_x, shoulder_radius_x, amplitude
@@ -313,8 +314,8 @@ def top_hat_2D(
 
 
 def top_hat_1D(
-    x: ArrayLike,
-    y: ArrayLike,
+    x: ArrayOrTensor,
+    y: ArrayOrTensor,
     plateau_width: float,
     shoulder_radius: float,
     beam_radius: float,
@@ -323,7 +324,7 @@ def top_hat_1D(
     shift_y: float = 0.0,
     intensity: float = 1.0,
     angle_degrees: float = 0.0,
-) -> ArrayLike:
+) -> ArrayOrTensor:
     """A top hat with Gaussian shoulders along one axis and a Gaussian beam profile
     across the other.
 
@@ -347,7 +348,7 @@ def top_hat_1D(
             0.0.
 
     Returns:
-        ArrayLike: The line profile, peaking at `intensity`.
+        ArrayOrTensor: The line profile, peaking at `intensity`.
 
     Raises:
         ValueError: when `axis` is neither `"x"` nor `"y"`.

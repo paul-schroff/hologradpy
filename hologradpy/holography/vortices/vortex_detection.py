@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-from typing import TypeVar
 import numpy as np
-from numpy.typing import NDArray
 import torch
 
 from scipy.ndimage import label
@@ -13,8 +11,6 @@ from ...grids import coordinates_to_indices, get_spatial_grid
 from ...profiles.phase import vortex_field
 from ...utils import as_image, gpu_to_numpy
 
-ArrayLike = TypeVar("ArrayLike", torch.Tensor, NDArray)
-
 
 # TODO: Docstrings
 class VortexDetector:
@@ -23,7 +19,7 @@ class VortexDetector:
     ) -> None:
         self.labels: torch.Tensor
         self.center_coordinates: torch.Tensor
-        self.center_indices: torch.Tensor
+        self.center_indices: list[tuple[torch.Tensor, torch.Tensor]]
         self.charges: torch.Tensor
         self.number_of_vortices: int
         self.zero_crossing_mask: torch.Tensor
@@ -85,9 +81,9 @@ def find_zero_crossings(input: torch.Tensor) -> torch.Tensor:
 
 def find_zero_crossing_intersections(
     complex_amplitude: ComplexAmplitude,
-    target_intensity: ArrayLike,
+    target_intensity: torch.Tensor,
     threshold: float = 0.2,
-) -> ArrayLike:
+) -> torch.Tensor:
     """Find the intersections of zero crossings in the real and imaginary
     parts of the ``complex_amplitude``. Only considers intersections where
     the ``target_intensity`` is above a given ``threshold``.
@@ -100,7 +96,7 @@ def find_zero_crossing_intersections(
             valid. Defaults to 0.2.
 
     Returns:
-        ArrayLike: Boolean array marking the zero crossing intersections
+        torch.Tensor: Boolean tensor marking the zero crossing intersections
             that pass the intensity threshold.
     """
     field = as_image(complex_amplitude)
@@ -162,7 +158,7 @@ def find_vortex_charge(
     complex_amplitude: ComplexAmplitude,
     x: torch.Tensor,
     y: torch.Tensor,
-    center_indices: torch.Tensor,
+    center_indices: list[tuple[torch.Tensor, torch.Tensor]],
     pad: int = 1,
 ) -> torch.Tensor:
     """Finds the charge of vortices given their centers.

@@ -6,6 +6,8 @@ also runs the Kiralux and Quantalux cameras.
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 from numpy.typing import NDArray
 
@@ -57,7 +59,7 @@ class ThorlabsCamera(Camera):
         self._device.set_trigger_mode("int")  # Software triggers.
         self._sensor_region = ROI(0, 0, *self._raw_shape)
         self._window = _window(self._device.set_roi())
-        self._raw_pixel_size = np.asarray(pixel_size, dtype=np.float64)
+        self._raw_pixel_size = (float(pixel_size[0]), float(pixel_size[1]))
         self._max_pixel_value = 2 ** int(self._device.get_sensor_info().bit_depth) - 1
         self._exposure_bounds: tuple[float, float] | None = (
             None
@@ -76,7 +78,7 @@ class ThorlabsCamera(Camera):
         self._device.start_acquisition(frames_per_trigger=1, auto_start=False)
 
     @property
-    def pixel_size(self) -> NDArray[np.float64]:
+    def pixel_size(self) -> tuple[float, float]:
         """Pixel pitch ``(y, x)`` of the displayed frame in metres."""
         return self._pixel_size
 
@@ -113,13 +115,19 @@ class ThorlabsCamera(Camera):
         A rotation or a flip takes a rectangle to a rectangle, so its two opposite
         corners are enough.
         """
+        orientation = self.orientation
+        if orientation is None:
+            raise ValueError(
+                "The frame transform is not one of the eight rotate and flip "
+                "orientations, so the region cannot be found on the raw sensor."
+            )
         corners = reorient_pixels(
             [
                 (roi.top_row, roi.left_column),
                 (roi.top_row + roi.height - 1, roi.left_column + roi.width - 1),
             ],
             self._raw_shape,
-            self.orientation,
+            orientation,
             CameraOrientation(),
         )
         rows, columns = zip(*corners)
@@ -148,12 +156,12 @@ class ThorlabsCamera(Camera):
             return
         margins = (0, 0, 0, 0)  # (top, left, bottom, right)
         asked = None
-        self._device.stop_acquisition()
+        self._open_device.stop_acquisition()
         try:
             while (ask := _widened(region, margins, self._raw_shape)) != asked:
                 asked = ask
                 window = _window(
-                    self._device.set_roi(
+                    self._open_device.set_roi(
                         ask.left_column,
                         ask.left_column + ask.width,
                         ask.top_row,
@@ -163,12 +171,13 @@ class ThorlabsCamera(Camera):
                 cut_off = _cut_off(window, region)
                 if not any(cut_off):
                     break
-                margins = tuple(
+                top, left, bottom, right = (
                     max(2 * margin, 1) if cut else margin
                     for margin, cut in zip(margins, cut_off)
                 )
+                margins = (top, left, bottom, right)
         finally:
-            self._device.start_acquisition(frames_per_trigger=1, auto_start=False)
+            self._open_device.start_acquisition(frames_per_trigger=1, auto_start=False)
         if any(cut_off):
             raise RuntimeError(
                 f"The camera reads out {window}, which does not hold the sensor region "
@@ -185,7 +194,7 @@ class ThorlabsCamera(Camera):
         """
         if orientation.swaps_axes():
             self._sensor_resolution = (raw_shape[1], raw_shape[0])
-            self._pixel_size = self._raw_pixel_size[::-1].copy()
+            self._pixel_size = (self._raw_pixel_size[1], self._raw_pixel_size[0])
         else:
             self._sensor_resolution = (raw_shape[0], raw_shape[1])
             self._pixel_size = self._raw_pixel_size
@@ -196,21 +205,21 @@ class ThorlabsCamera(Camera):
         return self._exposure_bounds
 
     def get_exposure(self) -> float:
-        return float(self._device.get_exposure())
+        return float(self._open_device.get_exposure())
 
     def _set_exposure(self, exposure: float) -> None:
         """Set the exposure time in seconds, from the next frame on. The acquisition
         keeps running.
         """
-        self._device.set_exposure(exposure)
+        self._open_device.set_exposure(exposure)
 
     def _read_gain_range(self) -> tuple[float, float] | None:
         """The ``(min, max)`` gain in dB the camera states, or None when it states no
         range or a range of a single gain.
         """
         try:
-            low, high = (float(gain) for gain in self._device.get_gain_range())
-        except self._device.Error:
+            low, high = (float(gain) for gain in self._open_device.get_gain_range())
+        except self._open_device.Error:
             return None
         return (low, high) if high > low else None
 
@@ -225,7 +234,7 @@ class ThorlabsCamera(Camera):
         """The current gain in dB, or 0 dB for a camera whose gain cannot be set."""
         if self._gain_bounds is None:
             return 0.0
-        return float(self._device.get_gain())
+        return float(self._open_device.get_gain())
 
     def _set_gain(self, gain: float) -> None:
         """Set the gain in dB, from the next frame on. The acquisition keeps running.
@@ -233,7 +242,7 @@ class ThorlabsCamera(Camera):
         The camera sets the gain in steps of its own. :meth:`get_gain` reads back the
         step it applied.
         """
-        self._device.set_gain(gain)
+        self._open_device.set_gain(gain)
 
     def _get_image(self) -> NDArray:
         """Trigger one exposure, and return its frame reoriented and cropped to the
@@ -242,14 +251,25 @@ class ThorlabsCamera(Camera):
         Frames left from earlier triggers are dropped first, so the frame returned is
         the one this trigger exposed.
         """
-        self._device.read_multiple_images()
-        self._device.send_software_trigger()
-        self._device.wait_for_frame(timeout=self.get_exposure() + FRAME_TIMEOUT)
-        frame = self._device.read_oldest_image()
+        self._open_device.read_multiple_images()
+        self._open_device.send_software_trigger()
+        self._open_device.wait_for_frame(timeout=self.get_exposure() + FRAME_TIMEOUT)
+        frame = self._open_device.read_oldest_image()
         # The window can be larger than the region, when the camera has a minimum size.
         part = self._sensor_region.relative_to(self._window).crop(frame)
         # A copy, since the driver reuses its frame buffer.
         return np.array(self.transform(part))
+
+    @property
+    def _open_device(self) -> Any:
+        """The driver's camera, while the camera is open.
+
+        Raises:
+            RuntimeError: The camera has been closed.
+        """
+        if self._device is None:
+            raise RuntimeError(f"This {type(self).__name__} has been closed.")
+        return self._device
 
     def close(self) -> None:
         """Disarm the camera and hand it back. Safe to call more than once."""

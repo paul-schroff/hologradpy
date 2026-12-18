@@ -25,7 +25,9 @@ from ...loss_functions import (
     LossFunction,
     LossIntensityMSE,
 )
+from ...optics.modules.virtual_slms import VirtualSLM
 from ...optics.systems import SLMFourierLensModel, load_optical_system
+from ...optics.systems.abstract import OpticalSystem
 from ...serialization import SaveableRecord, record_type
 from ...utils import ProgressBar, Timer, as_image, gpu_to_numpy
 from ...visualizer import VisualizationData
@@ -111,7 +113,7 @@ class PhaseRetrievalData(SaveableRecord):
         self,
         iteration: int,
         directory: str | os.PathLike | None = None,
-        model: SLMFourierLensModel | None = None,
+        model: OpticalSystem | None = None,
     ) -> tuple[NDArray, NDArray]:
         """Recreate what the model predicted at ``iteration``.
 
@@ -127,7 +129,8 @@ class PhaseRetrievalData(SaveableRecord):
             The search parameter and the intensity the model predicts from it.
 
         Raises:
-            KeyError: No step was recorded at that iteration.
+            KeyError: No step was recorded at that iteration, or the model holds no
+                :class:`~hologradpy.optics.modules.virtual_slms.VirtualSLM`.
             ValueError: No model was passed and the record names no checkpoint.
             FileNotFoundError: There is nowhere to look, or nothing there to read.
         """
@@ -146,7 +149,7 @@ class PhaseRetrievalData(SaveableRecord):
 
         # The parameter goes back exactly as it was, so a step holds it and not the
         # phase.
-        virtual_slm = model.virtual_slm
+        virtual_slm = model.get(VirtualSLM)
         with virtual_slm.preserve_levels(), torch.no_grad():
             virtual_slm.levels.data = torch.as_tensor(
                 fraction, dtype=virtual_slm.levels.dtype, device=model.device
@@ -167,9 +170,9 @@ class PhaseRetrieverBase:
     Holds the optical model, a run to record into, a timer, and :meth:`retrieve`, which
     wraps a search up as a saveable record.
     """
-    target: torch.Tensor | None = None
+    _target: torch.Tensor | None = None
     signal_region: torch.Tensor | None = None
-    loss_function: Callable | None = None
+    _loss_function: Callable | None = None
 
     def __init__(self, slm_camera_model: SLMFourierLensModel) -> None:
         self.slm_camera_model: SLMFourierLensModel = slm_camera_model
@@ -186,6 +189,19 @@ class PhaseRetrieverBase:
     def loss_history(self) -> list[float]:
         """The objective values of the most recent search."""
         return self.run.loss_history
+
+    @property
+    def target(self) -> torch.Tensor:
+        """The target intensity, on the model's output grid.
+
+        Raises:
+            RuntimeError: No target has been set.
+        """
+        if self._target is None:
+            raise RuntimeError(
+                f"The {type(self).__name__} has no target. Set one with set_target()."
+            )
+        return self._target
 
     @contextmanager
     def _show_progress(
@@ -227,16 +243,17 @@ class PhaseRetrieverBase:
         run: RetrievalRun | None = None,
         verbose: bool = True,
         progress_bar: ProgressBar | None = None,
-        **options: Any,
     ) -> torch.Tensor:
         """Work out the phase, put it on the model, and return it.
+
+        A subclass takes its own options as keyword arguments, and :meth:`run` passes
+        on the ones it is given.
 
         Args:
             number_of_iterations: What an iteration means depends on the subclass.
             run: The run to record into. A fresh one is made when none is given.
             verbose: Show a progress bar when one is not supplied.
             progress_bar: A bar to borrow, reset and handed back untouched.
-            **options: Whatever else the subclass takes.
 
         Returns:
             torch.Tensor: The phase the SLM is now showing.
@@ -304,7 +321,7 @@ class PhaseRetrieverBase:
             steps=steps,
             metrics=metrics,
             signal_region=self.signal_region,
-            target=self.target,
+            target=self._target,
         )
         try:
             phase = self.retrieve_phase(
@@ -319,12 +336,12 @@ class PhaseRetrieverBase:
             else steps.save_checkpoint(self.slm_camera_model, model_checkpoint)
         )
 
-        target = None if self.target is None else gpu_to_numpy(self.target)
+        target = None if self._target is None else gpu_to_numpy(self._target)
         signal_region = (
             None if self.signal_region is None else gpu_to_numpy(self.signal_region)
         )
         retrieved_intensity, retrieved_phase = self.predicted_field()
-        constrained_phase = getattr(self.loss_function, "target_phase", None)
+        constrained_phase = getattr(self._loss_function, "target_phase", None)
         metric_values = (
             {}
             if target is None or signal_region is None
@@ -363,7 +380,7 @@ class PhaseRetrieverBase:
         pass
 
 
-FIRST_ORDER_OPTIMIZERS: dict[str, type[torch.optim.Optimizer]] = {
+FIRST_ORDER_OPTIMIZERS: dict[str, Callable[..., torch.optim.Optimizer]] = {
     "adam": torch.optim.Adam,
     "adamw": torch.optim.AdamW,
     "rmsprop": torch.optim.RMSprop,
@@ -379,7 +396,7 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
     Holds an intensity target, the signal region, and an optimizer.
     """
 
-    optimizer: torchmin.Minimizer
+    optimizer: torch.optim.Optimizer
 
     PARAMETER_NAME: str
     METHOD: str = "cg"
@@ -393,7 +410,7 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
     ) -> None:
         super().__init__(slm_camera_model)
 
-        self.target: torch.Tensor | None = None
+        self._target: torch.Tensor | None = None
         self.signal_region: torch.Tensor | None = None
         self.loss_scale: float = loss_scale
 
@@ -415,25 +432,34 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
             signal_region: Region the cost is evaluated in. Defaults to the region set
                 before, or the whole output plane if none was.
         """
-        self.target = target.detach()
+        self._target = target.detach()
         if signal_region is not None:
             self.signal_region = signal_region.detach()
         elif self.signal_region is None:
-            self.signal_region = torch.ones_like(self.target, dtype=torch.bool)
+            self.signal_region = torch.ones_like(self._target, dtype=torch.bool)
 
-        self.loss_function = self.default_loss_function()
+        self._loss_function = self.default_loss_function()
 
     def default_loss_function(self) -> LossFunction:
         """The cost for a newly set target.
 
         Returns:
             LossFunction: The cost for the current target and signal region.
+
+        Raises:
+            RuntimeError: No target or no signal region has been set.
         """
+        signal_region = self.signal_region
+        if signal_region is None:
+            raise RuntimeError(
+                f"The {type(self).__name__} has no signal region. Set one with "
+                "set_target()."
+            )
         if self.loss_factory is not None:
-            return self.loss_factory(self.target, self.signal_region)
+            return self.loss_factory(self.target, signal_region)
         return LossIntensityMSE(
             target_intensity=self.target,
-            signal_mask=self.signal_region,
+            signal_mask=signal_region,
             scale=self.loss_scale,
         )
 
@@ -448,8 +474,8 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
                 None to go back to the default intensity cost.
         """
         self.loss_factory = loss_factory
-        if self.target is not None and self.signal_region is not None:
-            self.loss_function = self.default_loss_function()
+        if self._target is not None and self.signal_region is not None:
+            self._loss_function = self.default_loss_function()
 
     def set_loss_function(self, loss_function: LossFunction) -> None:
         """Update the cost function.
@@ -459,7 +485,23 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
                 a :class:`~hologradpy.loss_functions.LossFidelity` to constrain the
                 image-plane phase as well as the intensity.
         """
-        self.loss_function = loss_function
+        self._loss_function = loss_function
+
+    @property
+    def loss_function(self) -> Callable:
+        """The cost the search minimizes, from :meth:`set_target` or
+        :meth:`set_loss_function`.
+
+        Raises:
+            RuntimeError: Neither has been called.
+        """
+        if self._loss_function is None:
+            raise RuntimeError(
+                f"The {type(self).__name__} has no cost function. Set a target with "
+                "set_target(), or a cost with set_loss_function()."
+            )
+        return self._loss_function
+
     def _parameter_name(self) -> str:
         """What this optimization varies, or a clear error message if no subclass ever
         specified it.
@@ -632,6 +674,7 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
             if chosen in FIRST_ORDER_OPTIMIZERS:
                 self.step_first_order(number_of_iterations)
             else:
+                assert isinstance(self.optimizer, torchmin.Minimizer)
                 self.optimizer.step(self.closure)
         if not torch.isfinite(self.parameter).all():
             # torchmin's line search computes in the parameter's precision. In float32

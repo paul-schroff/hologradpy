@@ -1,11 +1,20 @@
 from __future__ import annotations
 
 import importlib.util
-import numbers
 import sys
 import time
+from datetime import datetime
 from os import PathLike
-from typing import Iterable, Sequence, TypeVar
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Iterable,
+    Protocol,
+    Sequence,
+    TypeVar,
+    overload,
+    runtime_checkable,
+)
 
 import numpy as np
 import torch
@@ -22,7 +31,63 @@ else:
     # found and then renders nothing. The text bar renders everywhere.
     from tqdm import tqdm
 
-ArrayLike = TypeVar("ArrayLike", torch.Tensor, NDArray)
+if TYPE_CHECKING:
+    from typing_extensions import Self
+
+
+@runtime_checkable
+class SupportsArrayArithmetic(Protocol):
+    """The array operations used by the functions taking a NumPy array or a tensor.
+
+    The arithmetic operators and indexing return an array of the operand's own kind.
+    """
+
+    @property
+    def shape(self) -> tuple[int, ...]: ...
+    @property
+    def ndim(self) -> int: ...
+    @property
+    def dtype(self) -> Any: ...
+    def max(self) -> Any: ...
+    def min(self) -> Any: ...
+    def __add__(self, other: Any, /) -> Self: ...
+    def __radd__(self, other: Any, /) -> Self: ...
+    def __sub__(self, other: Any, /) -> Self: ...
+    def __rsub__(self, other: Any, /) -> Self: ...
+    def __mul__(self, other: Any, /) -> Self: ...
+    def __rmul__(self, other: Any, /) -> Self: ...
+    def __truediv__(self, other: Any, /) -> Self: ...
+    def __rtruediv__(self, other: Any, /) -> Self: ...
+    def __matmul__(self, other: Any, /) -> Self: ...
+    def __pow__(self, other: Any, /) -> Self: ...
+    def __mod__(self, other: Any, /) -> Self: ...
+    def __neg__(self) -> Self: ...
+    def __abs__(self) -> Self: ...
+    def __getitem__(self, key: Any, /) -> Self: ...
+    def __gt__(self, other: Any, /) -> Any: ...
+    def __ge__(self, other: Any, /) -> Any: ...
+    def __lt__(self, other: Any, /) -> Any: ...
+    def __le__(self, other: Any, /) -> Any: ...
+
+
+@runtime_checkable
+class SupportsAsTensor(Protocol):
+    """An object with an ``as_tensor`` method that returns its values as a plain tensor,
+    such as a :class:`~hologradpy.optics.complex_amplitude.ComplexAmplitude`.
+    """
+
+    def as_tensor(self) -> torch.Tensor: ...
+
+
+# A NumPy array or a tensor. A call passes one kind, and the result is of that kind.
+ArrayOrTensor = TypeVar("ArrayOrTensor", bound=SupportsArrayArithmetic)
+
+# A float in host code and a tensor in the optical model. A call passes one kind, and
+# the result is of that kind.
+FloatOrTensor = TypeVar("FloatOrTensor", float, torch.Tensor)
+
+# A tensor, or a subclass such as ComplexAmplitude, returned as the same class.
+TensorOrSubclass = TypeVar("TensorOrSubclass", bound=torch.Tensor)
 
 
 def _bar_would_be_seen() -> bool:
@@ -36,7 +101,15 @@ def _bar_would_be_seen() -> bool:
         return False
 
 
-def to_canvas(field: ArrayLike, resolution: tuple[int, int]) -> ArrayLike:
+@overload
+def to_canvas(
+    field: TensorOrSubclass, resolution: tuple[int, int]
+) -> TensorOrSubclass: ...
+@overload
+def to_canvas(field: NDArray, resolution: tuple[int, int]) -> NDArray: ...
+def to_canvas(
+    field: torch.Tensor | NDArray, resolution: tuple[int, int]
+) -> torch.Tensor | NDArray:
     """Center ``field``'s last two axes on a canvas of ``resolution``, zero-padding or
     cropping each axis as needed.
 
@@ -95,8 +168,9 @@ def resolve_padded_resolution(
             or odd.
     """
     if padded_resolution is None:
-        return tuple(2 * int(length) for length in resolution)
-    padded_resolution = tuple(int(length) for length in padded_resolution)
+        height, width = resolution
+        return 2 * int(height), 2 * int(width)
+    padded_resolution = as_resolution(padded_resolution)
     if any(padded < length for padded, length in zip(padded_resolution, resolution)):
         raise ValueError(
             f"The padded resolution {padded_resolution} has to be at least the input "
@@ -109,7 +183,7 @@ def resolve_padded_resolution(
     return padded_resolution
 
 
-def as_pair(value: float | Sequence[float]) -> tuple[float, float]:
+def as_pair(value: float | tuple[float, float]) -> tuple[float, float]:
     """``value`` as a pair of floats.
 
     Args:
@@ -118,10 +192,28 @@ def as_pair(value: float | Sequence[float]) -> tuple[float, float]:
     Returns:
         tuple[float, float]: The pair, in the order given.
     """
-    if isinstance(value, numbers.Real):
-        return float(value), float(value)
-    first, second = value
-    return float(first), float(second)
+    if isinstance(value, Iterable):
+        first, second = value
+        return float(first), float(second)
+    return float(value), float(value)
+
+
+def as_resolution(shape: Sequence[int]) -> tuple[int, int]:
+    """``shape`` as a ``(height, width)`` resolution.
+
+    Args:
+        shape: The two lengths, for example the last two axes of an image's shape.
+
+    Returns:
+        tuple[int, int]: The lengths as ints, in the order given.
+
+    Raises:
+        ValueError: ``shape`` holds fewer or more than two lengths.
+    """
+    if len(shape) != 2:
+        raise ValueError(f"A resolution holds two lengths, got {tuple(shape)}.")
+    height, width = shape
+    return int(height), int(width)
 
 
 def get_device(verbose: bool = False) -> torch.device:
@@ -152,13 +244,17 @@ def resolve_device(device: torch.device | None) -> torch.device:
     return torch.device("cpu") if device is None else torch.device(device)
 
 
-def gpu_to_numpy(array: ArrayLike) -> NDArray:
+def gpu_to_numpy(array: torch.Tensor | NDArray) -> NDArray:
     """A numpy copy of a tensor, off the device and off the graph."""
     if not is_torch_array(array):
         return np.asarray(array)
     return array.clone().cpu().detach().numpy()
 
 
+@overload
+def as_image(array: Shaped[torch.Tensor, "... H W"]) -> Shaped[torch.Tensor, "H W"]: ...
+@overload
+def as_image(array: Shaped[np.ndarray, "... H W"]) -> Shaped[np.ndarray, "H W"]: ...
 def as_image(
     array: Shaped[torch.Tensor, "... H W"] | Shaped[np.ndarray, "... H W"],
 ) -> Shaped[torch.Tensor, "H W"] | Shaped[np.ndarray, "H W"]:
@@ -179,7 +275,7 @@ def as_image(
         ValueError: If a leading axis is longer than one, since dropping it discards a
             batch element, a wavelength or a field component.
     """
-    if hasattr(array, "as_tensor"):
+    if isinstance(array, SupportsAsTensor):
         array = array.as_tensor()
     if array.ndim < 2:
         raise ValueError(
@@ -365,7 +461,7 @@ class ProgressBar:
     def __exit__(self, *exception) -> None:
         self.close()
 
-    def update(self, steps: int = 1, **postfix) -> None:
+    def update(self, steps: int = 1, /, **postfix) -> None:
         """Advance by ``steps``, showing ``postfix`` after the bar. Postfix values are
         formatted to four significant figures when they are numbers.
         """
@@ -392,6 +488,18 @@ class ProgressBar:
         if self._bar is not None:
             self._bar.close()
             self._bar = None
+
+
+def format_time_of_day(timestamp: datetime) -> str:
+    """The time of day of a timestamp to the millisecond, such as ``"14:03:27.512"``.
+
+    Args:
+        timestamp: The date and time to format.
+
+    Returns:
+        str: The hours, minutes, seconds and milliseconds of ``timestamp``.
+    """
+    return timestamp.strftime("%H:%M:%S.%f")[:-3]
 
 
 class Timer:
@@ -422,14 +530,15 @@ class Timer:
         self.elapsed_time: float | None = None
         self.start_time: float | None = None
         self.stop_time: float | None = None
-        self.start_event = None
-        self.stop_event = None
+        # The start and stop events of a CUDA timing, made by start().
+        self._cuda_events: tuple[torch.cuda.Event, torch.cuda.Event] | None = None
 
     def start(self) -> Timer:
         if self.use_cuda:
-            self.start_event = torch.cuda.Event(enable_timing=True)
-            self.stop_event = torch.cuda.Event(enable_timing=True)
-            self.start_event.record()
+            start_event = torch.cuda.Event(enable_timing=True)
+            stop_event = torch.cuda.Event(enable_timing=True)
+            start_event.record()
+            self._cuda_events = (start_event, stop_event)
 
         self.elapsed_time = None
         self.start_time = time.time()
@@ -445,10 +554,11 @@ class Timer:
 
         self.stop_time = time.time()
 
-        if self.use_cuda:
-            self.stop_event.record()
+        if self._cuda_events is not None:
+            start_event, stop_event = self._cuda_events
+            stop_event.record()
             torch.cuda.synchronize()
-            self.elapsed_time = self.start_event.elapsed_time(self.stop_event) / 1e3
+            self.elapsed_time = start_event.elapsed_time(stop_event) / 1e3
         else:
             self.elapsed_time = self.stop_time - self.start_time
 

@@ -14,6 +14,7 @@ from ...phase_levels import (
     level_dtype,
 )
 
+from ...utils import as_resolution
 from .abstract import SLM
 
 
@@ -47,24 +48,16 @@ class SimulatedSLMTorch(SLM):
 
         self.input_geometry = input_geometry
         self.name = str(name)
-        self._resolution: tuple[int, int] = tuple(
-            int(size) for size in input_geometry.resolution
-        )
-        self._pixel_size = (
-            torch.as_tensor(input_geometry.pixel_size)
-            .reshape(2)
-            .detach()
-            .cpu()
-            .numpy()
-            .astype(np.float64)
-        )
+        self._resolution: tuple[int, int] = as_resolution(input_geometry.resolution)
+        pitch = input_geometry.pixel_size.reshape(2)
+        self._pixel_size = (float(pitch[0]), float(pitch[1]))
         self._wavelength = float(input_geometry.wavelength)
         self.settle_time = float(settle_time)
 
         self._bitdepth = int(bitdepth)
         self._response: PhaseResponse = LinearResponse(bitdepth=self._bitdepth)
 
-        self.display: NDArray = np.zeros(
+        self._display = np.zeros(
             self._resolution, dtype=level_dtype(self._bitdepth)
         )
 
@@ -73,7 +66,7 @@ class SimulatedSLMTorch(SLM):
         )
 
     @property
-    def pixel_size(self) -> NDArray[np.float64]:
+    def pixel_size(self) -> tuple[float, float]:
         """Pixel pitch ``(y, x)`` in metres."""
         return self._pixel_size
 
@@ -129,7 +122,7 @@ class SimulatedSLMTorch(SLM):
             self._check_phase_response(response)
 
         self.virtual_slm.phase_response = PhaseResponseModule(response)
-        if self.virtual_slm.initialized:
+        if self.virtual_slm.initialized and self.display is not None:
             self.virtual_slm.set_levels(self.display, response.bitdepth)
 
     def set_levels(self, levels: NDArray | torch.Tensor) -> None:
@@ -150,8 +143,8 @@ class SimulatedSLMTorch(SLM):
         # image has been captured yet.
         if not self.virtual_slm.initialized:
             self.virtual_slm.initialize_for_slm_plane(self.input_geometry)
-        self.display = checked
-        self.virtual_slm.set_levels(self.display, self.bitdepth)
+        self._display = checked
+        self.virtual_slm.set_levels(checked, self.bitdepth)
 
     def close(self) -> None:
         pass

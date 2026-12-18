@@ -33,6 +33,7 @@ from ...datasets import HologramFrames
 from ...fourier_transforms import translate_real
 from ...grids import get_frequency_grid
 from ...optics.modules.slm_fields import PixelwiseSLMField
+from ...optics.modules.virtual_slms import VirtualSLM
 from ...profiles.phase import defocus_phase, random_diversity_phase, tilt_to_angle
 from ...utils import as_image, gpu_to_numpy
 
@@ -585,7 +586,7 @@ class ModelLearningFeedbackCorrector(FeedbackCorrectorBase):
         """The model's intensity of the hologram ``levels``, on the target's device and
         in its dtype. The retriever's hologram is put back afterwards.
         """
-        virtual_slm = self.slm_camera_model.virtual_slm
+        virtual_slm = self.slm_camera_model.get(VirtualSLM)
         with virtual_slm.preserve_levels():
             virtual_slm.set_levels(levels, self.slm.bitdepth)
             with torch.no_grad():
@@ -643,7 +644,7 @@ class ModelLearningFeedbackCorrector(FeedbackCorrectorBase):
             ValueError: Nothing matches, or the names select a pixelwise SLM field.
         """
         model = self.slm_camera_model
-        excluded = {id(model.virtual_slm.levels)}
+        excluded = {id(model.get(VirtualSLM).levels)}
         partial_affine = model.focal_plane_partial_affine
         if partial_affine is not None:
             excluded.update(id(parameter) for parameter in partial_affine.parameters())
@@ -689,7 +690,7 @@ class ModelLearningFeedbackCorrector(FeedbackCorrectorBase):
             for value in np.linalg.solve(self._mapping.sensor_pixels_per_metre, shift)
         )
         tilt = self.slm_camera_model.steering_phase((shift_x, shift_y))
-        self.slm_camera_model.virtual_slm.set_phase(
+        self.slm_camera_model.get(VirtualSLM).set_phase(
             np.asarray(phase) + gpu_to_numpy(tilt)
         )
 

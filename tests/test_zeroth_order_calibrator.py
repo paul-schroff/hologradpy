@@ -196,14 +196,11 @@ def _bench(
 def _field_ahead_of_the_sensor(
     truth: SLMCZT, incident: ComplexAmplitude | None = None
 ) -> torch.Tensor:
-    """The camera's model run without the sensor the camera appended to it, from the
+    """The field on the camera's sensor, the output of the camera's model from the
     centred pointing, ``(N, H, W)``.
     """
     truth.focal_plane_partial_affine.reset()
-    field = truth.init_field if incident is None else incident
-    for name in list(truth.layers())[:-1]:
-        field = truth[name](field)
-    return field_on_frames(field)
+    return field_on_frames(truth(incident))
 
 
 def _scale_reflection(

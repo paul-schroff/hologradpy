@@ -7,6 +7,7 @@ from .abstract import GradientPhaseRetriever
 from ...loss_functions import INTENSITY_MSE_SCALE
 
 
+from ...optics.modules.virtual_slms import VirtualSLM
 from ...optics.systems import SLMFourierLensModel
 
 
@@ -42,6 +43,6 @@ class PixelwisePhaseRetriever(GradientPhaseRetriever):
         super().__init__(slm_camera_model, target, signal_region, loss_scale)
 
         if init_slm_phase is not None:
-            self.slm_camera_model.virtual_slm.set_phase(init_slm_phase.detach())
+            self.slm_camera_model.get(VirtualSLM).set_phase(init_slm_phase.detach())
 
     PARAMETER_NAME = "virtual_slm.levels"
