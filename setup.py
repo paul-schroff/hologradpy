@@ -36,6 +36,11 @@ extras = {
         "finufft==2.5.1",
         "cufinufft==2.5.1",
     ],
+    # The live beam profiler
+    "gui": [
+        "pyqtgraph",
+        "PyQt5",
+    ],
 }
 
 setup(
@@ -46,7 +51,11 @@ setup(
     license=license,
     url=url,
     packages=find_packages(include=["hologradpy", "hologradpy.*"]),
-    package_data={"hologradpy": ["py.typed"]},
+    # The type marker, and the beam profiler's style sheet and icons.
+    package_data={
+        "hologradpy": ["py.typed"],
+        "hologradpy.beam_profiler": ["style/*"],
+    },
     python_requires=">=3.10",
     install_requires=requirements,
     extras_require=extras,

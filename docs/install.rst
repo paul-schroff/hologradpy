@@ -16,6 +16,14 @@ The ``nufft`` extra installs it ::
 
 The ``nufft-cuda`` extra also adds the GPU transform.
 
+The live beam profiler, ``hologradpy.beam_profiler``, needs pyqtgraph and a Qt binding.
+Reading its capture and timed series files needs them too. The ``gui`` extra installs
+pyqtgraph and PyQt5 ::
+
+   pip install -e .[gui]
+
+pylablib, which drives Thorlabs cameras, installs both already.
+
 To run PyTorch on a GPU, you'll need to install CUDA first and the appropriate PyTorch
 distribution.
 The `PyTorch install selector <https://pytorch.org/get-started/locally/>`_ gives the

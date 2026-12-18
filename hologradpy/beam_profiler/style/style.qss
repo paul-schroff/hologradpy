@@ -1,0 +1,238 @@
+/* The beam profiler's look. It draws over Qt's Fusion style and the dark palette.
+   Graphite, #6e6e73, marks what is pressed, ticked or chosen.
+   The icons come from the search prefix "profiler:", which _dark_look() sets. */
+
+QToolTip {
+    color: #e6e6e6;
+    background-color: #2c2c2e;
+    border: 1px solid #3a3a3c;
+    border-radius: 6px;
+    padding: 4px 6px;
+}
+
+/* The tabs are segmented controls, centred on a dark track. */
+
+QTabWidget::pane {
+    border: none;
+}
+
+QTabWidget::tab-bar {
+    alignment: center;
+}
+
+QTabBar {
+    background: #2c2c2e;
+    border-radius: 7px;
+}
+
+QTabBar::tab {
+    background: transparent;
+    color: #d0d0d0;
+    border: none;
+    border-radius: 5px;
+    padding: 3px 14px;
+    margin: 2px;
+}
+
+QTabBar::tab:selected {
+    background: #636366;
+    color: #ffffff;
+}
+
+/* The panel's tabs sit on the top edge of a rounded card. */
+
+QTabWidget#panel_tabs::pane {
+    background: #262628;
+    border: 1px solid #323234;
+    border-radius: 10px;
+    top: -13px;
+}
+
+QPushButton {
+    color: #ececec;
+    background: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
+                                stop: 0 #4a4a4c, stop: 1 #404042);
+    border: 1px solid #2a2a2c;
+    border-top-color: #5c5c5e;
+    border-radius: 6px;
+    padding: 4px 12px;
+}
+
+QPushButton:pressed,
+QPushButton:checked {
+    background: #6e6e73;
+    border-color: #6e6e73;
+    color: #ffffff;
+}
+
+QPushButton:disabled {
+    color: #6e6e70;
+    background: #2c2c2e;
+    border-color: #2c2c2e;
+}
+
+/* Fusion draws an open list like a menu, with the combo box's own colours. So the
+   chosen item's colour is set here, not on the list. */
+
+QComboBox {
+    color: #ececec;
+    background: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
+                                stop: 0 #4a4a4c, stop: 1 #404042);
+    border: 1px solid #2a2a2c;
+    border-top-color: #5c5c5e;
+    border-radius: 6px;
+    padding: 3px 26px 3px 8px;
+    selection-background-color: #6e6e73;
+}
+
+QComboBox:disabled {
+    color: #6e6e70;
+    background: #2c2c2e;
+    border-color: #2c2c2e;
+}
+
+QComboBox::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: center right;
+    right: 3px;
+    width: 16px;
+    height: 16px;
+    background: #6e6e73;
+    border: none;
+    border-radius: 4px;
+}
+
+QComboBox::down-arrow {
+    image: url(profiler:chevrons.svg);
+    width: 10px;
+    height: 12px;
+}
+
+QComboBox QAbstractItemView {
+    background-color: #2c2c2e;
+    border: 1px solid #3a3a3c;
+    outline: none;
+    padding: 4px;
+}
+
+QAbstractSpinBox,
+QLineEdit {
+    background-color: #1c1c1e;
+    border: 1px solid #3a3a3c;
+    border-radius: 6px;
+    padding: 3px 6px;
+    selection-background-color: #6e6e73;
+}
+
+QAbstractSpinBox:focus,
+QLineEdit:focus {
+    border-color: #6e6e73;
+}
+
+QAbstractSpinBox:disabled,
+QLineEdit:disabled {
+    color: #6e6e70;
+    background-color: #232325;
+    border-color: #2c2c2e;
+}
+
+QAbstractSpinBox::up-button,
+QAbstractSpinBox::down-button {
+    border: none;
+    width: 16px;
+}
+
+QAbstractSpinBox::up-arrow {
+    image: url(profiler:up.svg);
+    width: 8px;
+    height: 8px;
+}
+
+QAbstractSpinBox::down-arrow {
+    image: url(profiler:down.svg);
+    width: 8px;
+    height: 8px;
+}
+
+QCheckBox {
+    spacing: 6px;
+}
+
+QCheckBox::indicator,
+QTableView::indicator {
+    width: 14px;
+    height: 14px;
+    border: 1px solid #5c5c5e;
+    border-radius: 4px;
+    background: #3a3a3c;
+}
+
+QCheckBox::indicator:checked,
+QTableView::indicator:checked {
+    background: #6e6e73;
+    border-color: #6e6e73;
+    image: url(profiler:check.svg);
+}
+
+QCheckBox::indicator:disabled {
+    background: #2c2c2e;
+    border-color: #3a3a3c;
+}
+
+QTableView {
+    background-color: #1e1e1e;
+    alternate-background-color: #262628;
+    border: none;
+    border-radius: 6px;
+    gridline-color: transparent;
+    selection-background-color: #6e6e73;
+}
+
+QHeaderView::section {
+    background-color: #262628;
+    color: #a0a0a0;
+    border: none;
+    border-bottom: 1px solid #3a3a3c;
+    padding: 4px;
+}
+
+QTableCornerButton::section {
+    background-color: #262628;
+    border: none;
+}
+
+/* A vertical scroll bar is a thin rounded handle, without arrows. */
+
+QScrollBar:vertical {
+    background: transparent;
+    width: 10px;
+    margin: 0;
+}
+
+QScrollBar::handle:vertical {
+    background: rgba(160, 160, 160, 90);
+    border-radius: 5px;
+    min-height: 24px;
+}
+
+QScrollBar::add-line,
+QScrollBar::sub-line {
+    height: 0;
+    width: 0;
+}
+
+QMenu {
+    background-color: #2c2c2e;
+    border: 1px solid #3a3a3c;
+    border-radius: 8px;
+    padding: 4px;
+}
+
+QMenu::item {
+    padding: 4px 20px;
+    border-radius: 5px;
+}
+
+QMenu::item:selected {
+    background-color: #6e6e73;
+}

@@ -1,9 +1,9 @@
 """One set, one file: what the two stores write, read and survive.
 
-A capture is camera frames and the levels that produced them, from a bench. A
-retrieval's steps are the optimizer's own parameter, from a search. They are separate
-classes because they are separate things, and the combinations that would mean nothing
-are not writable rather than rejected at runtime.
+A capture is camera frames, with the levels that produced them when an SLM did, from a
+bench. A retrieval's steps are the optimizer's own parameter, from a search. They are
+separate classes because they are separate things, and the combinations that would mean
+nothing are not writable rather than rejected at runtime.
 """
 
 from __future__ import annotations
@@ -147,6 +147,36 @@ def test_write_takes_a_finished_capture(tmp_path) -> None:
         assert store.record().note == "a run"
         assert np.allclose(store.read(2)["camera_image"], frames[2], atol=1e-3)
         assert np.array_equal(store.read(2)["slm_levels"], levels[2])
+
+
+def test_a_capture_without_an_slm_holds_frames_and_record_only(tmp_path) -> None:
+    """Such as a beam profiler's timed series, which no SLM produced."""
+    path = tmp_path / "series.asdf"
+    frames = _frames(3)
+    with CaptureStore.capture(path, _Capture(), frame_shape=frames[0].shape) as store:
+        for frame in frames:
+            store.append(frame)
+
+    with CaptureStore.open(path) as store:
+        assert len(store) == 3
+        assert store.record().note == "a capture"
+        assert store.phase_bitdepth is None
+        for index, frame in enumerate(frames):
+            sample = store.read(index)
+            assert sorted(sample) == ["camera_image"]
+            assert np.allclose(sample["camera_image"], frame, atol=1e-3)
+
+
+def test_write_takes_frames_without_levels(tmp_path) -> None:
+    path = tmp_path / "frames.asdf"
+    frames = _frames(2)
+    CaptureStore.write(path, _Capture(note="frames only"), camera_images=frames)
+
+    with CaptureStore.open(path) as store:
+        assert len(store) == 2
+        assert store.record().note == "frames only"
+        assert sorted(store.read(1)) == ["camera_image"]
+        assert np.allclose(store.read(1)["camera_image"], frames[1], atol=1e-3)
 
 
 # --- A retrieval's steps -----------------------------------------------------------
