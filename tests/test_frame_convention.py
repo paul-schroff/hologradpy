@@ -61,6 +61,7 @@ from hologradpy.profiles.gaussian import GaussianBeam
 from hologradpy.profiles.gaussian_zernike import GaussianZernikeBeam
 from hologradpy.profiles.phase import linear_phase, vortex_field, vortex_phase
 from hologradpy.serialization import registered_as
+from hologradpy.spot_array import SpotArray
 from hologradpy.utils import as_image
 
 from .registry import requires_nufft
@@ -175,13 +176,13 @@ def _linear_phase(model: SLMFFT) -> None:
 
 
 def _linear_superposition(model: SLMFFT) -> None:
-    LinearSuperpositionPhaseRetriever(model, np.array([POSITION])).retrieve_phase()
+    LinearSuperpositionPhaseRetriever(model, SpotArray([POSITION])).retrieve_phase()
 
 
 def _weighted_gerchberg_saxton(model: SLMFFT) -> None:
-    WeightedGerchbergSaxtonPhaseRetriever(
-        model, np.array([POSITION]), np.array([1.0])
-    ).retrieve_phase(10, verbose=False)
+    WeightedGerchbergSaxtonPhaseRetriever(model, SpotArray([POSITION])).retrieve_phase(
+        10, verbose=False
+    )
 
 
 @pytest.mark.parametrize(
@@ -231,7 +232,7 @@ def _flat_beam_model() -> SLMFFT:
 def test_the_linear_superposition_is_the_sum_of_its_gratings():
     model = _flat_beam_model()
     retriever = LinearSuperpositionPhaseRetriever(
-        model, GRATING_POSITIONS, GRATING_INTENSITIES, GRATING_PHASES
+        model, SpotArray(GRATING_POSITIONS, GRATING_INTENSITIES), GRATING_PHASES
     )
 
     phase = retriever.retrieve_phase().double().cpu()

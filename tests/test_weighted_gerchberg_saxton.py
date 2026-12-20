@@ -18,6 +18,7 @@ from hologradpy.optics.modules.slm_fields import PixelwiseSLMField
 from hologradpy.optics.modules.virtual_slms import VirtualSLM
 from hologradpy.optics.systems import SLMFFT
 from hologradpy.profiles.amplitude import gaussian_beam_intensity
+from hologradpy.spot_array import SpotArray
 from hologradpy.utils import as_image, gpu_to_numpy
 
 SLM_RESOLUTION = (64, 80)
@@ -74,9 +75,9 @@ def _site_intensities(
 def test_spots_land_on_their_pixels_in_the_ratios_asked_for(aberrated) -> None:
     """With an aberrated beam too, whose phase the retriever corrects on the SLM."""
     model = _model(aberrated)
-    WeightedGerchbergSaxtonPhaseRetriever(model, POSITIONS, WEIGHTS).retrieve_phase(
-        50, verbose=False
-    )
+    WeightedGerchbergSaxtonPhaseRetriever(
+        model, SpotArray(POSITIONS, WEIGHTS)
+    ).retrieve_phase(50, verbose=False)
 
     intensities, peaked = _site_intensities(model)
     assert peaked
@@ -90,9 +91,9 @@ def test_spots_between_the_pixels_of_an_fft_grid_land_where_asked() -> None:
     offsets = FOCAL_PITCH * np.array([[0.5, 0.0], [0.0, 0.5], [0.5, 0.5]])
     positions = POSITIONS + offsets
     model = _model(padded_resolution=(1024, 1024))
-    WeightedGerchbergSaxtonPhaseRetriever(model, positions, WEIGHTS).retrieve_phase(
-        50, verbose=False
-    )
+    WeightedGerchbergSaxtonPhaseRetriever(
+        model, SpotArray(positions, WEIGHTS)
+    ).retrieve_phase(50, verbose=False)
 
     intensities, peaked = _site_intensities(model, positions)
     assert peaked
@@ -107,13 +108,12 @@ def test_a_hologram_is_corrected_from_where_it_was() -> None:
     """
     model = _model()
     phase = WeightedGerchbergSaxtonPhaseRetriever(
-        model, POSITIONS, WEIGHTS
+        model, SpotArray(POSITIONS, WEIGHTS)
     ).retrieve_phase(50, verbose=False)
     corrected = np.array([1.0, 1.0, 2.0])
     WeightedGerchbergSaxtonPhaseRetriever(
         model,
-        POSITIONS,
-        corrected,
+        SpotArray(POSITIONS, corrected),
         init_slm_phase=phase,
         focal_phase_iterations=1,
     ).retrieve_phase(20, verbose=False)
@@ -127,7 +127,7 @@ def test_a_hologram_is_corrected_from_where_it_was() -> None:
 def test_the_random_start_is_seeded() -> None:
     def retrieve(seed):
         return WeightedGerchbergSaxtonPhaseRetriever(
-            _model(), POSITIONS, WEIGHTS, seed=seed
+            _model(), SpotArray(POSITIONS, WEIGHTS), seed=seed
         ).retrieve_phase(3, verbose=False)
 
     assert torch.equal(retrieve(0), retrieve(0))
@@ -136,7 +136,7 @@ def test_the_random_start_is_seeded() -> None:
 
 def test_the_record_holds_a_falling_loss() -> None:
     record = WeightedGerchbergSaxtonPhaseRetriever(
-        _model(), POSITIONS, WEIGHTS
+        _model(), SpotArray(POSITIONS, WEIGHTS)
     ).retrieve(30, verbose=False)
 
     assert record.phase.shape == SLM_RESOLUTION
@@ -149,9 +149,9 @@ def test_the_recorded_steps_follow_the_iterations(tmp_path) -> None:
     ends on.
     """
     model = _model()
-    record = WeightedGerchbergSaxtonPhaseRetriever(model, POSITIONS, WEIGHTS).retrieve(
-        4, verbose=False, step_stride=2, step_directory=tmp_path
-    )
+    record = WeightedGerchbergSaxtonPhaseRetriever(
+        model, SpotArray(POSITIONS, WEIGHTS)
+    ).retrieve(4, verbose=False, step_stride=2, step_directory=tmp_path)
 
     assert record.step_iterations == [2, 4]
     first, last = (record.load_step(i, tmp_path) for i in record.step_iterations)
@@ -160,28 +160,26 @@ def test_the_recorded_steps_follow_the_iterations(tmp_path) -> None:
 
 
 def test_positions_beyond_the_addressable_field_are_refused() -> None:
+    beyond = SpotArray([[200 * FOCAL_PITCH, 0.0]])
     with pytest.raises(ValueError, match="beyond the field the SLM addresses"):
-        WeightedGerchbergSaxtonPhaseRetriever(_model(), [[200 * FOCAL_PITCH, 0.0]])
+        WeightedGerchbergSaxtonPhaseRetriever(_model(), beyond)
+
+    retriever = WeightedGerchbergSaxtonPhaseRetriever(
+        _model(), SpotArray(POSITIONS, WEIGHTS)
+    )
+    with pytest.raises(ValueError, match="beyond the field the SLM addresses"):
+        retriever.spot_array = beyond
 
 
-def test_repeated_positions_are_refused() -> None:
-    positions = [[0.0, 0.0], [FOCAL_PITCH, 0.0], [0.0, 0.0]]
-    with pytest.raises(ValueError, match=r"Positions \[0, 2\] each repeat"):
-        WeightedGerchbergSaxtonPhaseRetriever(_model(), positions)
-
-
-@pytest.mark.parametrize(
-    "intensity", [0.0, -1.0, np.inf, np.nan], ids=["zero", "negative", "inf", "nan"]
-)
-def test_intensities_that_are_not_positive_and_finite_are_refused(intensity) -> None:
-    with pytest.raises(ValueError, match=r"Intensities \[1\]"):
+def test_a_zero_intensity_is_refused() -> None:
+    with pytest.raises(ValueError, match=r"Intensities \[1\] are zero"):
         WeightedGerchbergSaxtonPhaseRetriever(
-            _model(), POSITIONS, [1.0, intensity, 1.0]
+            _model(), SpotArray(POSITIONS, [1.0, 0.0, 1.0])
         )
 
 
 def test_focal_phase_iterations_below_one_are_refused() -> None:
     with pytest.raises(ValueError, match="at least 1"):
         WeightedGerchbergSaxtonPhaseRetriever(
-            _model(), POSITIONS, focal_phase_iterations=0
+            _model(), SpotArray(POSITIONS), focal_phase_iterations=0
         )

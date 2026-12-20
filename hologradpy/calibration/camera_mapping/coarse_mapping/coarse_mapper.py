@@ -25,6 +25,7 @@ from ....profiles.gaussian import Gaussian
 from ....utils import as_image, gpu_to_numpy
 from ....roi import ROI
 from ....profiles.masks import disc_mask
+from ....spot_array import SpotArray
 
 from ...spot_detection import (
     DETECTION_HALF_WIDTH_RADII,
@@ -623,7 +624,9 @@ class CoarseMapper(CameraMapper):
             * np.pi
         )
         phase = LinearSuperpositionPhaseRetriever(
-            self.slm_camera_model, targets, target_phases=target_phases
+            self.slm_camera_model,
+            SpotArray(gpu_to_numpy(targets)),
+            target_phases=target_phases,
         ).retrieve_phase()
         self.slm.set_phase(gpu_to_numpy(phase))
         try:

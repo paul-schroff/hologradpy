@@ -21,6 +21,7 @@ from ....utils import as_image, gpu_to_numpy
 from ....roi import ROI
 from ....holography.phase_retrieval import LinearSuperpositionPhaseRetriever
 from ....profiles.masks import disc_mask
+from ....spot_array import SpotArray
 
 from ...spot_detection import background_noise, zeroth_order_mask_radius
 from ..coarse_mapping.coarse_mapper import CoarseMapper
@@ -430,7 +431,9 @@ class SpotArrayMapper(CameraMapper):
             rendered in.
         """
         slm_phase = LinearSuperpositionPhaseRetriever(
-            self.slm_camera_model, target_positions, target_phases=target_phases
+            self.slm_camera_model,
+            SpotArray(gpu_to_numpy(target_positions)),
+            target_phases=target_phases,
         ).retrieve_phase()
 
         with self._model_window_centered_on(window_center) as window_offset:

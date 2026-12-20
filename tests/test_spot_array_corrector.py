@@ -28,7 +28,9 @@ from hologradpy.holography.camera_feedback import (
 )
 from hologradpy.holography.phase_retrieval import (
     LinearSuperpositionPhaseRetriever,
+    OptimalTransportPhaseRetriever,
     PixelwisePhaseRetriever,
+    SpotArrayPhaseRetriever,
     WeightedGerchbergSaxtonPhaseRetriever,
 )
 from hologradpy.loss_functions import LossAbsoluteIntensityMSE
@@ -38,6 +40,7 @@ from hologradpy.optics.modules.slm_fields import PixelwiseSLMField
 from hologradpy.optics.modules.virtual_slms import VirtualSLM
 from hologradpy.optics.systems import SLMCZT
 from hologradpy.profiles.amplitude import gaussian_beam_intensity
+from hologradpy.spot_array import SpotArray
 from hologradpy.utils import as_image, gpu_to_numpy
 
 from tests.native_camera_fakes import CroppingCamera
@@ -308,12 +311,25 @@ def _positions() -> NDArray:
 
 
 def _wgs_corrector(
-    target_intensities: NDArray | None = None, distorted: bool = False
+    intensities: NDArray | None = None, distorted: bool = False
 ) -> SpotArrayCorrector:
-    """A corrector driving weighted Gerchberg-Saxton, which holds the positions."""
+    """A corrector driving weighted Gerchberg-Saxton, which holds the spot array."""
     slm, camera, model = _bench(distorted)
     retriever = WeightedGerchbergSaxtonPhaseRetriever(
-        model, _positions(), target_intensities
+        model, SpotArray(_positions(), intensities)
+    )
+    return SpotArrayCorrector(slm, camera, retriever, _bench_mapping(distorted))
+
+
+def _cg_corrector(
+    intensities: NDArray | None = None, distorted: bool = False
+) -> SpotArrayCorrector:
+    """A corrector driving the pixelwise search towards Gaussian spots of the
+    bench's focal-spot radius, which holds the spot array.
+    """
+    slm, camera, model = _bench(distorted)
+    retriever = SpotArrayPhaseRetriever(
+        model, SpotArray(_positions(), intensities), FOCAL_SPOT_RADIUS
     )
     return SpotArrayCorrector(slm, camera, retriever, _bench_mapping(distorted))
 
@@ -335,7 +351,7 @@ def _pixelwise_retriever(model: SLMCZT, positions: NDArray) -> PixelwisePhaseRet
     linear superposition with random phases.
     """
     start = LinearSuperpositionPhaseRetriever(
-        model, positions, target_phases="random"
+        model, SpotArray(positions), target_phases="random"
     ).retrieve_phase(verbose=False)
     retriever = PixelwisePhaseRetriever(
         model, _spot_target(model, positions), init_slm_phase=start
@@ -371,8 +387,10 @@ def test_wgs_feedback_evens_out_the_spots(wgs_run):
     assert non_uniformity[-1] < non_uniformity[0] / 3
 
 
-def test_pixelwise_feedback_evens_out_the_spots():
-    data = _pixelwise_corrector().run(retriever_iterations=(40,) * 5, verbose=False)
+@pytest.mark.parametrize("corrector", [_pixelwise_corrector, _cg_corrector])
+def test_cg_feedback_evens_out_the_spots(corrector):
+    """On an image target and on the target of a spot array."""
+    data = corrector().run(retriever_iterations=(40,) * 5, verbose=False)
 
     assert data.non_uniformity[0] > 0.02
     assert data.non_uniformity[-1] < data.non_uniformity[0] / 3
@@ -388,11 +406,13 @@ def test_the_pixelwise_target_keeps_its_power_as_its_spots_move():
 
     final_total = float(corrector.phase_retriever.target.sum())
     assert final_total == pytest.approx(total, rel=1e-4)
-    before, after = data.adjusted_weights
+    before, after = (adjusted.intensities for adjusted in data.adjusted)
     measured = data.measured_intensities[0]
-    requested = data.requested_weights
+    requested = data.requested.intensities
     expected = before * requested / (measured / measured.mean())
-    np.testing.assert_allclose(after, expected / expected.mean(), rtol=1e-3)
+    np.testing.assert_allclose(
+        after / after.mean(), expected / expected.mean(), rtol=1e-3
+    )
 
 
 def test_the_target_is_read_between_pixels():
@@ -470,9 +490,10 @@ def test_moving_the_spots_resamples_the_target():
     assert float(difference) < 1e-2 * float(expected.max())
 
 
-def test_feedback_reaches_unequal_intensities():
+@pytest.mark.parametrize("corrector", [_wgs_corrector, _cg_corrector])
+def test_feedback_reaches_unequal_intensities(corrector):
     """Spots alternate between 1 and 2, and the measured ones follow."""
-    data = _wgs_corrector(np.tile([1.0, 2.0], 6)).run(
+    data = corrector(np.tile([1.0, 2.0], 6)).run(
         retriever_iterations=(40,) * 3, verbose=False
     )
 
@@ -481,7 +502,9 @@ def test_feedback_reaches_unequal_intensities():
     assert measured[1::2].mean() / measured[::2].mean() == pytest.approx(2.0, rel=0.02)
 
 
-@pytest.mark.parametrize("corrector", [_wgs_corrector, _pixelwise_corrector])
+@pytest.mark.parametrize(
+    "corrector", [_wgs_corrector, _pixelwise_corrector, _cg_corrector]
+)
 def test_feedback_moves_the_spots_onto_their_positions(corrector):
     """The distorted camera shows the spots about half a pixel off where the mapping
     places them. Moving the targets brings the spots within a tenth of a pixel, and
@@ -503,8 +526,8 @@ def test_feedback_can_leave_the_positions_alone():
         retriever_iterations=(40,) * 2, verbose=False, correct_positions=False
     )
 
-    for adjusted in data.adjusted_positions:
-        np.testing.assert_array_equal(adjusted, data.positions)
+    for adjusted in data.adjusted:
+        np.testing.assert_array_equal(adjusted.positions, data.requested.positions)
     assert data.position_error[-1] > 0.3 * CAMERA_PITCH
 
 
@@ -513,19 +536,16 @@ def test_the_weights_move_by_the_requested_over_the_measured(wgs_run):
     requested over the measured intensities.
     """
     for before, measured, after in zip(
-        wgs_run.adjusted_weights,
-        wgs_run.measured_intensities,
-        wgs_run.adjusted_weights[1:],
+        wgs_run.adjusted, wgs_run.measured_intensities, wgs_run.adjusted[1:]
     ):
-        expected = before / (measured / measured.mean())
-        np.testing.assert_allclose(after, expected / expected.mean())
+        expected = before.intensities / (measured / measured.mean())
+        np.testing.assert_allclose(after.intensities, expected)
 
 
 def test_the_record_holds_one_entry_per_iteration(wgs_run):
     assert wgs_run.number_of_iterations == 3
     for series in (
-        wgs_run.adjusted_weights,
-        wgs_run.adjusted_positions,
+        wgs_run.adjusted,
         wgs_run.measured_intensities,
         wgs_run.measured_positions,
         wgs_run.predicted_intensities,
@@ -539,13 +559,35 @@ def test_the_record_holds_one_entry_per_iteration(wgs_run):
     assert wgs_run.measured_positions[-1].shape == (12, 2)
 
 
+def test_the_best_iteration_has_the_lowest_non_uniformity():
+    """The second of three measurements matches the requested 1:2 best."""
+    data = SpotArrayCorrectionData(
+        timestamp=datetime(2026, 1, 1),
+        name="",
+        retriever="",
+        requested=SpotArray([[0.0, 0.0], [1e-4, 0.0]], [1.0, 2.0]),
+        measured_intensities=[
+            np.array([1.0, 1.0]),
+            np.array([1.0, 1.9]),
+            np.array([1.0, 2.3]),
+        ],
+    )
+
+    assert data.best_iteration == 1
+
+
 def test_the_record_survives_a_round_trip(wgs_run, tmp_path):
     path = tmp_path / "spot_array_correction.asdf"
     wgs_run.save(path)
     loaded = SpotArrayCorrectionData.load(path)
 
     assert loaded.retriever == "WeightedGerchbergSaxtonPhaseRetriever"
-    np.testing.assert_allclose(loaded.positions, wgs_run.positions)
+    np.testing.assert_allclose(
+        loaded.requested.positions, wgs_run.requested.positions
+    )
+    np.testing.assert_allclose(
+        loaded.requested.intensities, wgs_run.requested.intensities
+    )
     np.testing.assert_allclose(
         loaded.measured_intensities[-1], wgs_run.measured_intensities[-1]
     )
@@ -553,18 +595,58 @@ def test_the_record_survives_a_round_trip(wgs_run, tmp_path):
         loaded.measured_positions[-1], wgs_run.measured_positions[-1]
     )
     np.testing.assert_allclose(
-        loaded.adjusted_positions[-1], wgs_run.adjusted_positions[-1]
+        loaded.adjusted[-1].positions, wgs_run.adjusted[-1].positions
+    )
+    np.testing.assert_allclose(
+        loaded.adjusted[-1].intensities, wgs_run.adjusted[-1].intensities
     )
     assert loaded.non_uniformity == pytest.approx(wgs_run.non_uniformity)
+    assert loaded.best_iteration == wgs_run.best_iteration
     np.testing.assert_allclose(loaded.retrievals[-1].phase, wgs_run.retrievals[-1].phase)
 
 
-def test_the_corrector_refuses_a_retriever_it_cannot_reweight():
-    """A linear superposition does not iterate, so the corrector cannot drive it."""
-    slm, camera, model = _bench()
-    retriever = LinearSuperpositionPhaseRetriever(model, _positions())
+def test_the_corrector_scales_and_moves_a_linear_superposition():
+    """The next superposition is computed for the spot array scaled by the
+    requested over the measured intensities, and moved by minus the position
+    errors. Its phases stay.
+    """
+    slm, camera, model = _bench(distorted=True)
+    retriever = LinearSuperpositionPhaseRetriever(
+        model, SpotArray(_positions()), target_phases="random"
+    )
+    phases = retriever.target_phases.clone()
+    corrector = SpotArrayCorrector(
+        slm, camera, retriever, _bench_mapping(distorted=True)
+    )
 
-    with pytest.raises(TypeError, match="LinearSuperpositionPhaseRetriever"):
+    data = corrector.run(retriever_iterations=(0, 0), verbose=False)
+
+    measured = data.measured_intensities[0]
+    errors = data.measured_positions[0] - data.requested.positions
+    first, second = data.adjusted
+    np.testing.assert_allclose(
+        second.intensities, first.intensities / (measured / measured.mean())
+    )
+    np.testing.assert_allclose(second.positions, first.positions - errors)
+    assert torch.equal(retriever.target_phases, phases)
+
+
+def test_the_corrector_refuses_a_retriever_it_cannot_reweight():
+    """Optimal transport holds neither a spot array nor a target that a cost
+    reads, so the corrector cannot drive it.
+    """
+    slm, camera, model = _bench()
+    retriever = OptimalTransportPhaseRetriever(model)
+
+    with pytest.raises(TypeError, match="OptimalTransportPhaseRetriever"):
+        SpotArrayCorrector(slm, camera, retriever, _bench_mapping(), _positions())
+
+
+def test_a_retriever_that_holds_a_spot_array_is_passed_no_positions():
+    slm, camera, model = _bench()
+    retriever = WeightedGerchbergSaxtonPhaseRetriever(model, SpotArray(_positions()))
+
+    with pytest.raises(ValueError, match="holds the positions of its spots"):
         SpotArrayCorrector(slm, camera, retriever, _bench_mapping(), _positions())
 
 
@@ -595,7 +677,7 @@ def test_a_spot_the_target_leaves_dark_is_refused():
 
 def test_the_corrector_refuses_positions_that_are_not_pairs():
     slm, camera, model = _bench()
-    retriever = WeightedGerchbergSaxtonPhaseRetriever(model, _positions())
+    retriever = _pixelwise_retriever(model, _positions())
 
     with pytest.raises(ValueError, match=r"\(N, 2\) array"):
         SpotArrayCorrector(slm, camera, retriever, _bench_mapping(), np.zeros((4, 3)))
@@ -603,7 +685,7 @@ def test_the_corrector_refuses_positions_that_are_not_pairs():
 
 def test_the_corrector_refuses_a_mapping_of_another_camera():
     slm, camera, model = _bench()
-    retriever = WeightedGerchbergSaxtonPhaseRetriever(model, _positions())
+    retriever = WeightedGerchbergSaxtonPhaseRetriever(model, SpotArray(_positions()))
     other = SpotCamera(np.zeros((0, 2)), np.zeros(0), waist=1.0)
     mapping = replace(_bench_mapping(), camera_data=CameraData.from_camera(other))
 

@@ -47,11 +47,21 @@ _QUADRATIC_PROBE_FRACTION = 0.1
 _REFERENCE_STEP_GROWTH = 2.0
 
 
-def _dot(first: Sequence[Tensor], second: Sequence[Tensor]) -> Tensor:
-    """The sum of the products of two lists of tensors, element by element, summed in
-    float64.
+def _float64_vectors(tensors: Sequence[Tensor]) -> list[Tensor]:
+    """The tensors of a list as flat float64 vectors, so several products share one
+    cast.
     """
-    products = [(a * b).sum(dtype=torch.float64) for a, b in zip(first, second)]
+    return [tensor.reshape(-1).double() for tensor in tensors]
+
+
+def _dot(first: Sequence[Tensor], second: Sequence[Tensor]) -> Tensor:
+    """The sum of the products of two lists of tensors, element by element, by one
+    fused product per tensor of their float64 casts.
+    """
+    products = [
+        torch.dot(a, b)
+        for a, b in zip(_float64_vectors(first), _float64_vectors(second))
+    ]
     return products[0] if len(products) == 1 else torch.stack(products).sum()
 
 
@@ -453,14 +463,17 @@ class NonlinearConjugateGradient(LineSearchOptimizer):
     def _update_directions(self, gradients: list[Tensor], accepted: _TrialStep) -> None:
         previous, directions = self._previous_gradients, self._directions
         changes = [gradient - before for gradient, before in zip(gradients, previous)]
-        direction_change = _dot(directions, changes)
+        # d_k, y_k, g_{k+1} and g_k in float64, each cast once for the five products.
+        d, y, g, g_k = (
+            _float64_vectors(tensors)
+            for tensors in (directions, changes, gradients, previous)
+        )
+        direction_change = _dot(d, y)
         beta = (
-            _dot(changes, gradients)
-            - 2.0 * _dot(changes, changes) * accepted.slope / direction_change
+            _dot(y, g) - 2.0 * _dot(y, y) * accepted.slope / direction_change
         ) / direction_change
         lower_bound = -1.0 / (
-            _dot(directions, directions).sqrt()
-            * _dot(previous, previous).sqrt().clamp(max=_GRADIENT_NORM_CAP)
+            _dot(d, d).sqrt() * _dot(g_k, g_k).sqrt().clamp(max=_GRADIENT_NORM_CAP)
         )
         beta = torch.maximum(beta, lower_bound)
         for direction, gradient in zip(directions, gradients):
@@ -540,7 +553,9 @@ class LimitedMemoryBFGS(LineSearchOptimizer):
             gradient - before
             for gradient, before in zip(gradients, self._previous_gradients)
         ]
-        curvature = _dot(changes, steps)
+        # y_k in float64, cast once for the two products.
+        y = _float64_vectors(changes)
+        curvature = _dot(y, steps)
         self._pairs.append((steps, changes, 1.0 / curvature))
 
         directions = [gradient.clone() for gradient in gradients]
@@ -550,7 +565,7 @@ class LimitedMemoryBFGS(LineSearchOptimizer):
             for direction, change in zip(directions, pair_changes):
                 direction.addcmul_(change, coefficient, value=-1.0)
             coefficients.append(coefficient)
-        scale = curvature / _dot(changes, changes)
+        scale = curvature / _dot(y, y)
         for direction in directions:
             direction.mul_(scale)
         for (pair_steps, pair_changes, inverse_curvature), coefficient in zip(

@@ -11,6 +11,7 @@ from .pixelwise import PixelwisePhaseRetriever
 from .zernike import ZernikePhaseRetriever
 from .linear_superposition import LinearSuperpositionPhaseRetriever
 from .optimal_transport import OptimalTransportPhaseRetriever
+from .spot_array import SpotArrayPhaseRetriever
 from .weighted_gerchberg_saxton import WeightedGerchbergSaxtonPhaseRetriever
 
 __all__ = [
@@ -27,5 +28,6 @@ __all__ = [
     "ZernikePhaseRetriever",
     "LinearSuperpositionPhaseRetriever",
     "OptimalTransportPhaseRetriever",
+    "SpotArrayPhaseRetriever",
     "WeightedGerchbergSaxtonPhaseRetriever",
 ]

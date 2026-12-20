@@ -65,6 +65,7 @@ from hologradpy.optics.systems import SLMCZT
 from hologradpy.profiles.amplitude import gaussian_beam_intensity, top_hat_2D
 from hologradpy.profiles.phase import linear_phase
 from hologradpy.roi import ROI
+from hologradpy.spot_array import SpotArray
 from hologradpy.utils import gpu_to_numpy
 
 
@@ -1031,9 +1032,9 @@ def test_linear_superposition_refuses_to_be_retargeted() -> None:
 
     retriever = LinearSuperpositionPhaseRetriever(
         slm_camera_model=model,
-        target_positions=torch.tensor([[0.0, 0.0], [100e-6, 0.0]]),
+        spot_array=SpotArray([[0.0, 0.0], [100e-6, 0.0]]),
     )
-    with pytest.raises(NotImplementedError, match="target_positions"):
+    with pytest.raises(NotImplementedError, match="spot_array"):
         retriever.set_target(target)
 
 

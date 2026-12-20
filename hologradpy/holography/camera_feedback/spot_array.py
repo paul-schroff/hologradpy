@@ -16,8 +16,10 @@ from .abstract import FeedbackCorrectorBase
 
 from ..phase_retrieval import (
     GradientPhaseRetriever,
+    LinearSuperpositionPhaseRetriever,
     PhaseRetrievalData,
     PhaseRetrieverBase,
+    SpotArrayPhaseRetriever,
     WeightedGerchbergSaxtonPhaseRetriever,
 )
 
@@ -28,13 +30,21 @@ from ...optics.systems import SLMFourierLensModel
 from ...profiles.masks import disc_mask
 from ...roi import ROI
 from ...serialization import SaveableRecord, record_type
+from ...spot_array import SpotArray
 from ...utils import as_image, as_resolution, gpu_to_numpy
 
 # Upper bound of the spot window's width in waists.
 WINDOW_WAISTS = 3.0
 
-# A spot below this fraction of the mean target weight is dark.
+# A spot below this fraction of the mean requested intensity is dark.
 _DARK_SPOT_FRACTION = 1e-2
+
+# The retrievers that hold a spot array, which the feedback scales and moves.
+_SPOT_ARRAY_RETRIEVERS = (
+    WeightedGerchbergSaxtonPhaseRetriever,
+    LinearSuperpositionPhaseRetriever,
+    SpotArrayPhaseRetriever,
+)
 
 
 @dataclass(frozen=True)
@@ -100,12 +110,14 @@ def measure_spot_intensities(
         SpotIntensities: The intensities, the frame and the maxima.
 
     Raises:
-        ValueError: A window runs off the sensor. A spot finds no maximum of its own
-            inside its window, or holds no light above the background.
+        ValueError: The positions do not make a
+            :class:`~hologradpy.spot_array.SpotArray`. A window runs off the sensor. A
+            spot finds no maximum of its own inside its window, or holds no light above
+            the background.
     """
     camera = as_camera(camera)
     camera_mapping.check_camera(camera)
-    positions = _checked_positions(positions)
+    positions = SpotArray(positions).positions
     sites = np.asarray(
         camera_mapping.image_plane_to_sensor(positions), dtype=np.float64
     )
@@ -179,16 +191,11 @@ class SpotArrayCorrectionData(SaveableRecord):
     name: str
     #: The class name of the phase retriever.
     retriever: str
-    #: The ``(N, 2)`` focal-plane positions of the spots, ``(x, y)`` in metres from the
-    #: zeroth order.
-    positions: NDArray
-    #: The ``(N,)`` requested relative intensities, with a mean of 1.
-    requested_weights: NDArray
-    #: The weights of the spots in the retriever's target, with a mean of 1, when it
-    #: computed each hologram.
-    adjusted_weights: list[NDArray] = field(default_factory=list)
-    #: The ``(N, 2)`` focal-plane positions the retriever aimed the spots at, in metres.
-    adjusted_positions: list[NDArray] = field(default_factory=list)
+    #: The requested positions and relative intensities of the spots.
+    requested: SpotArray
+    #: The spot array the retriever aimed at when it computed each hologram, with the
+    #: positions moved and the intensities scaled by the feedback.
+    adjusted: list[SpotArray] = field(default_factory=list)
     #: The intensities measured on the camera (:attr:`SpotIntensities.intensities`).
     measured_intensities: list[NDArray] = field(default_factory=list)
     #: The ``(N, 2)`` focal-plane positions of the spots' maxima on the camera, in
@@ -215,8 +222,7 @@ class SpotArrayCorrectionData(SaveableRecord):
         """The rms deviation of measured over requested intensities from 1, per
         iteration, with both relative to their mean.
         """
-        requested = np.asarray(self.requested_weights, dtype=np.float64)
-        requested = requested / requested.mean()
+        requested = self.requested.intensities / self.requested.intensities.mean()
         deviations = []
         for measured in self.measured_intensities:
             measured = np.asarray(measured, dtype=np.float64)
@@ -226,13 +232,19 @@ class SpotArrayCorrectionData(SaveableRecord):
 
     @property
     def position_error(self) -> list[float]:
-        """The rms distance of the measured positions from :attr:`positions`, in metres,
-        per iteration.
+        """The rms distance of the measured positions from the requested ones, in
+        metres, per iteration.
         """
+        requested = self.requested.positions
         return [
-            float(np.sqrt(np.mean(np.sum((measured - self.positions) ** 2, axis=1))))
+            float(np.sqrt(np.mean(np.sum((measured - requested) ** 2, axis=1))))
             for measured in map(np.asarray, self.measured_positions)
         ]
+
+    @property
+    def best_iteration(self) -> int:
+        """The iteration with the lowest :attr:`non_uniformity`, counted from zero."""
+        return int(np.argmin(self.non_uniformity))
 
 
 class SpotArrayCorrector:
@@ -240,23 +252,29 @@ class SpotArrayCorrector:
     spots on a camera.
 
     Each iteration runs the phase retriever, displays the hologram and measures the
-    spots (:func:`measure_spot_intensities`). Between holograms, each spot's weight is
-    multiplied by its requested over its measured intensity, both relative to their
+    spots (:func:`measure_spot_intensities`). Between holograms, each spot's intensity
+    is multiplied by its requested over its measured intensity, both relative to their
     mean. Each spot's target also moves by minus its position error: where its maximum
-    lies, less its position. The shapes of the spots are not fed back. Each hologram
-    starts from the last.
+    lies, less its position. The shapes of the spots are not fed back.
 
-    - A weighted Gerchberg-Saxton retriever
-      (:class:`~hologradpy.holography.phase_retrieval.weighted_gerchberg_saxton.WeightedGerchbergSaxtonPhaseRetriever`)
-      holds the positions and the requested intensities. Its ``target_intensities``
-      become the adjusted weights and its ``target_positions`` the adjusted positions.
-      It holds its spots' focal-plane phases (``focal_phase_iterations`` of 1).
-    - A gradient retriever
+    - A retriever that holds a :class:`~hologradpy.spot_array.SpotArray` gets the
+      spot array scaled and moved. These are weighted Gerchberg-Saxton
+      (:class:`~hologradpy.holography.phase_retrieval.weighted_gerchberg_saxton.WeightedGerchbergSaxtonPhaseRetriever`),
+      the pixelwise search towards Gaussian spots
+      (:class:`~hologradpy.holography.phase_retrieval.spot_array.SpotArrayPhaseRetriever`)
+      and the linear superposition
+      (:class:`~hologradpy.holography.phase_retrieval.linear_superposition.LinearSuperpositionPhaseRetriever`).
+      Weighted Gerchberg-Saxton starts each hologram from the last and holds its
+      spots' focal-plane phases (``focal_phase_iterations`` of 1). The pixelwise search
+      starts from the last hologram, which the model holds. The linear superposition
+      keeps its phases.
+    - A gradient retriever with an image target
       (:class:`~hologradpy.holography.phase_retrieval.abstract.GradientPhaseRetriever`),
-      such as the pixelwise one, takes the positions as an argument. The requested
-      intensities are its target's values at the positions. Its target is multiplied
-      by a map that equals each spot's factor at its position, and resampled so that
-      each spot moves. The target keeps its total power.
+      such as the pixelwise one, takes the positions as an argument and starts from
+      the last hologram. The requested intensities are its target's values at the
+      positions. Its target is multiplied by a map that equals each spot's factor at
+      its position, and resampled so that each spot moves. The target keeps its total
+      power.
     """
 
     def __init__(
@@ -273,43 +291,47 @@ class SpotArrayCorrector:
                 :func:`~hologradpy.hardware.as_native.as_slm` wraps.
             camera: The camera, or a driver that
                 :func:`~hologradpy.hardware.as_native.as_camera` wraps.
-            phase_retriever: The retriever that computes the holograms, with its target
-                set.
+            phase_retriever: The retriever that computes the holograms, with its spot
+                array or its target set.
             camera_mapping: The mapping of the camera, which places the spots on the
                 sensor.
             positions: ``(N, 2)`` focal-plane positions of the spots, ``(x, y)`` in
-                metres from the zeroth order. Defaults to the ``target_positions`` of a
-                weighted Gerchberg-Saxton retriever.
+                metres from the zeroth order, for a retriever with an image target. A
+                retriever that holds a spot array takes its positions from it.
 
         Raises:
-            TypeError: The retriever is neither weighted Gerchberg-Saxton nor a
-                gradient retriever.
-            ValueError: A gradient retriever has no positions or no target. The target
-                is dark at a spot. The positions are not ``(N, 2)``. The mapping was
-                measured with another camera.
+            TypeError: The retriever holds neither a spot array nor an image target.
+            ValueError: A retriever that holds a spot array is passed positions, or a
+                gradient retriever none. A gradient retriever has no target. The
+                target is dark at a spot. The positions do not make a
+                :class:`~hologradpy.spot_array.SpotArray`. The mapping was measured with
+                another camera.
         """
-        if isinstance(phase_retriever, WeightedGerchbergSaxtonPhaseRetriever):
-            if positions is None:
-                positions = phase_retriever.target_positions
+        if isinstance(phase_retriever, _SPOT_ARRAY_RETRIEVERS):
+            if positions is not None:
+                raise ValueError(
+                    f"The {type(phase_retriever).__name__} holds the positions of its "
+                    "spots in its spot_array, so none are passed."
+                )
+            spot_array = phase_retriever.spot_array
         elif isinstance(phase_retriever, GradientPhaseRetriever):
             if positions is None:
                 raise ValueError(
                     "The target of a gradient retriever is an image, so the positions "
                     "of its spots have to be passed."
                 )
+            spot_array = SpotArray(positions)
         else:
             raise TypeError(
-                "A SpotArrayCorrector drives a weighted Gerchberg-Saxton or a gradient "
-                f"retriever, got a {type(phase_retriever).__name__}."
+                "A SpotArrayCorrector drives a retriever that holds a spot array, or a "
+                "gradient retriever with an image target, got a "
+                f"{type(phase_retriever).__name__}."
             )
         self.slm = as_slm(slm)
         self.camera = as_camera(camera)
         camera_mapping.check_camera(self.camera)
         self.camera_mapping = camera_mapping
         self.phase_retriever = phase_retriever
-        self.positions = _checked_positions(positions)
-        # Where the retriever aims the spots, which moves by the position corrections.
-        self._targets = self.positions.copy()
         model = self.slm_camera_model
         model.build()
         # The output pixels' focal-plane positions, on which an image target is
@@ -324,14 +346,25 @@ class SpotArrayCorrector:
                 [float(y[0, 1] - y[0, 0]), float(y[1, 0] - y[0, 0])],
             ]
         )
-        requested = self._target_weights()
-        dark = requested < _DARK_SPOT_FRACTION
+        # Where the retriever aims the spots of an image target, which moves by the
+        # position corrections.
+        self._targets = spot_array.positions
+        intensities = (
+            spot_array.intensities
+            if isinstance(phase_retriever, _SPOT_ARRAY_RETRIEVERS)
+            else self._target_at_positions()
+        )
+        mean = intensities.mean()
+        relative = intensities / mean if mean > 0 else np.zeros_like(intensities)
+        dark = relative < _DARK_SPOT_FRACTION
         if dark.any():
             raise ValueError(
                 f"The target is dark at spots {np.flatnonzero(dark).tolist()}."
             )
-        #: The ``(N,)`` requested relative intensities, with a mean of 1.
-        self.requested_weights = requested
+        #: The requested positions and relative intensities of the spots. For a
+        #: retriever with an image target, the intensities are the target's values at
+        #: the positions.
+        self.requested: SpotArray = SpotArray(self._targets, intensities)
 
     @property
     def slm_camera_model(self) -> SLMFourierLensModel:
@@ -364,14 +397,15 @@ class SpotArrayCorrector:
                 Switch it off if the camera's own optics distort the image.
 
         Returns:
-            SpotArrayCorrectionData: The holograms, the weights, the positions and the
+            SpotArrayCorrectionData: The holograms, the spot arrays and the
             measurements.
         """
         steps = FeedbackCorrectorBase._retriever_steps(retriever_iterations)
         options = dict(retrieve_options or {})
+        positions = self.requested.positions
+        requested = self.requested.intensities / self.requested.intensities.mean()
         history: dict[str, list] = {
-            "adjusted_weights": [],
-            "adjusted_positions": [],
+            "adjusted": [],
             "measured_intensities": [],
             "measured_positions": [],
             "predicted_intensities": [],
@@ -380,8 +414,8 @@ class SpotArrayCorrector:
             "overexposed": [],
         }
         for iteration, iterations in enumerate(steps):
-            history["adjusted_weights"].append(self._target_weights())
-            history["adjusted_positions"].append(self._targets.copy())
+            adjusted = self._adjusted()
+            history["adjusted"].append(adjusted)
             retrieval = self.phase_retriever.retrieve(
                 iterations,
                 name=f"spot array feedback {iteration + 1}",
@@ -393,24 +427,22 @@ class SpotArrayCorrector:
             measured = measure_spot_intensities(
                 self.camera,
                 self.camera_mapping,
-                self.positions,
+                positions,
                 averages=averages,
                 exposure=exposure,
             )
             found = self.camera_mapping.sensor_to_image_plane(measured.sensor_positions)
             history["measured_intensities"].append(measured.intensities)
             history["measured_positions"].append(found)
-            history["predicted_intensities"].append(self._predicted_intensities())
+            history["predicted_intensities"].append(
+                self._predicted_intensities(adjusted.positions)
+            )
             history["retrievals"].append(retrieval.lean())
             history["exposures"].append(measured.exposure)
             history["overexposed"].append(measured.overexposed)
             if verbose:
-                ratio = (
-                    measured.intensities
-                    / measured.intensities.mean()
-                    / self.requested_weights
-                )
-                offset = np.sqrt(np.mean(np.sum((found - self.positions) ** 2, axis=1)))
+                ratio = measured.intensities / measured.intensities.mean() / requested
+                offset = np.sqrt(np.mean(np.sum((found - positions) ** 2, axis=1)))
                 print(
                     f"Feedback iteration {iteration + 1}: the spots are "
                     f"{100 * np.sqrt(np.mean((ratio - 1) ** 2)):.2f} % rms off the "
@@ -419,32 +451,32 @@ class SpotArrayCorrector:
                 )
             # The next hologram corrects what this one measured.
             if iteration < len(steps) - 1:
-                self._scale_weights(
-                    _correction_factors(self.requested_weights, measured.intensities)
-                )
+                factors = _correction_factors(requested, measured.intensities)
+                self._scale_weights(factors)
                 if correct_positions:
-                    self._move_spots(found - self.positions)
+                    self._move_spots(found - positions)
 
         return SpotArrayCorrectionData(
             timestamp=datetime.now(),
             name=name,
             retriever=type(self.phase_retriever).__name__,
-            positions=self.positions,
-            requested_weights=self.requested_weights,
+            requested=self.requested,
             final_camera_image=measured.frame,
             camera_mapping=self.camera_mapping.lean(),
             **history,
         )
 
-    def _target_weights(self) -> NDArray:
-        """The weights of the spots in the retriever's target, with a mean of 1."""
+    def _adjusted(self) -> SpotArray:
+        """The spot array the retriever aims at.
+
+        - A retriever that holds a spot array aims at it.
+        - A retriever with an image target aims at :attr:`_targets`, with the target's
+          values there as the intensities.
+        """
         retriever = self.phase_retriever
-        if isinstance(retriever, WeightedGerchbergSaxtonPhaseRetriever):
-            weights = np.asarray(retriever.target_intensities, dtype=np.float64)
-        else:
-            weights = self._target_at_positions()
-        mean = weights.mean()
-        return weights / mean if mean > 0 else np.zeros_like(weights)
+        if isinstance(retriever, _SPOT_ARRAY_RETRIEVERS):
+            return retriever.spot_array
+        return SpotArray(self._targets, self._target_at_positions())
 
     def _target_at_positions(self) -> NDArray:
         """The target's value where it aims each spot, from a cubic spline between the
@@ -457,15 +489,15 @@ class SpotArrayCorrector:
         return map_coordinates(image, [rows, columns])
 
     def _scale_weights(self, factors: NDArray) -> None:
-        """Multiply the weight of each spot in the retriever's target by its factor.
+        """Multiply the intensity of each spot by its factor.
 
-        A gradient retriever's target is multiplied by
-        :meth:`_interpolate_between_spots` and keeps its total power.
+        - A retriever that holds a spot array gets it scaled.
+        - An image target is multiplied by :meth:`_interpolate_between_spots` and keeps
+          its total power.
         """
         retriever = self.phase_retriever
-        if isinstance(retriever, WeightedGerchbergSaxtonPhaseRetriever):
-            weights = np.asarray(retriever.target_intensities) * factors
-            retriever.target_intensities = weights / weights.mean()
+        if isinstance(retriever, _SPOT_ARRAY_RETRIEVERS):
+            retriever.spot_array = retriever.spot_array.scaled(factors)
             return
         target = retriever.target
         factor_map = self._interpolate_between_spots(factors).to(target)
@@ -473,30 +505,29 @@ class SpotArrayCorrector:
         retriever.set_target(scaled * (target.sum() / scaled.sum()))
 
     def _move_spots(self, errors: NDArray) -> None:
-        """Move each spot's target by minus its position error, ``(N, 2)`` in metres.
+        """Move each spot by minus its position error, ``(N, 2)`` in metres.
 
-        - If the retriever is weighted Gerchberg-Saxton, shift its target positions.
-        - Otherwise, resample the target with a cubic spline, along the errors
+        - A retriever that holds a spot array gets it moved.
+        - An image target is resampled with a cubic spline, along the errors
           interpolated between the spots. The target keeps its total power.
         """
         retriever = self.phase_retriever
-        if not isinstance(retriever, WeightedGerchbergSaxtonPhaseRetriever):
-            target = retriever.target
-            image = gpu_to_numpy(as_image(target)).astype(np.float64)
-            fields = [
-                gpu_to_numpy(self._interpolate_between_spots(error))
-                for error in errors.T
-            ]
-            # Sampling the target at p + E(p) moves each spot by minus its error.
-            columns, rows = np.tensordot(np.linalg.inv(self._grid_steps), fields, 1)
-            pixels = np.indices(image.shape, dtype=np.float64)
-            moved = map_coordinates(image, pixels + [rows, columns], mode="constant")
-            moved = moved * (image.sum() / moved.sum())
-            moved = torch.as_tensor(moved, dtype=target.dtype, device=target.device)
-            retriever.set_target(moved.reshape(target.shape))
+        if isinstance(retriever, _SPOT_ARRAY_RETRIEVERS):
+            retriever.spot_array = retriever.spot_array.moved(-errors)
+            return
+        target = retriever.target
+        image = gpu_to_numpy(as_image(target)).astype(np.float64)
+        fields = [
+            gpu_to_numpy(self._interpolate_between_spots(error)) for error in errors.T
+        ]
+        # Sampling the target at p + E(p) moves each spot by minus its error.
+        columns, rows = np.tensordot(np.linalg.inv(self._grid_steps), fields, 1)
+        pixels = np.indices(image.shape, dtype=np.float64)
+        moved = map_coordinates(image, pixels + [rows, columns], mode="constant")
+        moved = moved * (image.sum() / moved.sum())
+        moved = torch.as_tensor(moved, dtype=target.dtype, device=target.device)
+        retriever.set_target(moved.reshape(target.shape))
         self._targets = self._targets - errors
-        if isinstance(retriever, WeightedGerchbergSaxtonPhaseRetriever):
-            retriever.target_positions = self._targets
 
     def _interpolate_between_spots(self, values: NDArray) -> torch.Tensor:
         """A map that equals each spot's value where the target aims it and changes
@@ -525,10 +556,10 @@ class SpotArrayCorrector:
     def _start_next_from(self, phase: ArrayLike) -> None:
         """Start the next hologram from ``phase``.
 
-        - If the retriever is weighted Gerchberg-Saxton, it starts from ``phase`` and
-          holds the focal-plane phases of its spots.
-        - Otherwise, the model already holds ``phase``, and the retriever starts from
-          it.
+        - Weighted Gerchberg-Saxton starts from ``phase`` and holds the focal-plane
+          phases of its spots.
+        - A gradient retriever starts from the model, which holds ``phase`` already.
+        - A linear superposition takes no start.
         """
         retriever = self.phase_retriever
         if isinstance(retriever, WeightedGerchbergSaxtonPhaseRetriever):
@@ -537,34 +568,20 @@ class SpotArrayCorrector:
             )
             retriever.focal_phase_iterations = 1
 
-    def _predicted_intensities(self) -> NDArray:
-        """The model's intensity where the retriever aims each spot, relative to their
-        mean.
+    def _predicted_intensities(self, positions: NDArray) -> NDArray:
+        """The model's intensity at ``positions``, relative to their mean.
+
+        Args:
+            positions: ``(N, 2)`` focal-plane positions, ``(x, y)`` in metres.
         """
         intensities = gpu_to_numpy(
-            self.slm_camera_model.focal_field(self._targets).abs() ** 2
+            self.slm_camera_model.focal_field(positions).abs() ** 2
         )
         return intensities / intensities.mean()
 
 
-def _checked_positions(positions: ArrayLike) -> NDArray:
-    """``positions`` as an ``(N, 2)`` float array.
-
-    Raises:
-        ValueError: The positions are not ``(N, 2)`` with N at least 1, or not finite.
-    """
-    positions = np.asarray(positions, dtype=np.float64)
-    if positions.ndim != 2 or positions.shape[1] != 2 or len(positions) == 0:
-        raise ValueError(
-            f"The positions are an (N, 2) array of (x, y), got shape {positions.shape}."
-        )
-    if not np.isfinite(positions).all():
-        raise ValueError("The positions are not all finite.")
-    return positions
-
-
 def _correction_factors(requested: NDArray, measured: NDArray) -> NDArray:
-    """The factor of each spot's weight: its requested over its measured intensity,
+    """The factor of each spot's intensity: its requested over its measured intensity,
     each relative to their mean.
     """
     return (requested / requested.mean()) / (measured / measured.mean())

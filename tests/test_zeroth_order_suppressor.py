@@ -26,6 +26,7 @@ from hologradpy.optics.complex_amplitude import ComplexAmplitude
 from hologradpy.optics.modules import VirtualSLM, ZerothOrderField
 from hologradpy.optics.modules.zeroth_order import ZEROTH_ORDER_LAYER
 from hologradpy.profiles.amplitude import gaussian_beam_intensity
+from hologradpy.spot_array import SpotArray
 
 from .test_zeroth_order_calibrator import (
     CAMERA_PITCH,
@@ -105,11 +106,7 @@ def _retriever(model) -> PixelwisePhaseRetriever:
         model.incident_power() / model.output_pixel_area() / target.sum()
     )
     start = LinearSuperpositionPhaseRetriever(
-        model,
-        SPOT_POSITIONS,
-        target_intensities=[1.0] * len(SPOT_POSITIONS),
-        target_phases="random",
-        seed=0,
+        model, SpotArray(SPOT_POSITIONS), target_phases="random", seed=0
     ).retrieve_phase(verbose=False)
     retriever = PixelwisePhaseRetriever(model, target, init_slm_phase=start)
     retriever.set_loss_factory(LossAbsoluteIntensityMSE)

@@ -11,6 +11,7 @@ from .recorder import RetrievalRun
 from ...fourier_optics import focal_field_adjoint
 from ...optics.modules.virtual_slms import VirtualSLM
 from ...optics.systems import SLMFourierLensModel
+from ...spot_array import SpotArray
 
 from ...utils import ProgressBar
 
@@ -28,63 +29,74 @@ class LinearSuperpositionPhaseRetriever(PhaseRetrieverBase):
     def __init__(
         self,
         slm_camera_model: SLMFourierLensModel,
-        target_positions: ArrayLike,
-        target_intensities: ArrayLike | None = None,
+        spot_array: SpotArray,
         target_phases: ArrayLike | Literal["random"] | None = None,
         seed: int = 0,
     ) -> None:
         """
         Args:
             slm_camera_model: The model whose virtual SLM is set.
-            target_positions: ``(N, 2)`` focal-plane positions, ``(x, y)`` in metres.
-            target_intensities: ``(N,)`` relative intensities. Defaults to equal ones.
+            spot_array: The positions and the relative intensities of the spots.
             target_phases: ``(N,)`` phases in radians, or ``"random"`` for uniformly
                 random ones drawn with ``seed``. Defaults to zero.
             seed: Seeds the random phases, so the same call gives the same hologram.
+
+        Raises:
+            ValueError: ``target_phases`` is a string other than ``"random"``, or
+                holds a number of phases other than one per spot.
         """
         super().__init__(slm_camera_model)
 
-        self.target_positions: torch.Tensor = torch.as_tensor(
-            target_positions, dtype=torch.float64, device=self.device
-        )
-        self.number_of_positions: int = self.target_positions.shape[0]
-
-        if target_intensities is None:
-            target_intensities = torch.ones(self.number_of_positions)
-        self.target_intensities: torch.Tensor = torch.as_tensor(
-            target_intensities, dtype=torch.float64, device=self.device
-        )
-
+        number_of_spots = spot_array.number_of_spots
         if target_phases is None:
-            target_phases = torch.zeros(self.number_of_positions)
+            target_phases = torch.zeros(number_of_spots)
         elif isinstance(target_phases, str):
             if target_phases != "random":
                 raise ValueError(
                     f'target_phases is phases or "random", got "{target_phases}".'
                 )
             target_phases = 2 * torch.pi * torch.rand(
-                self.number_of_positions,
+                number_of_spots,
                 dtype=torch.float64,
                 generator=torch.Generator().manual_seed(seed),
             )
         self.target_phases: torch.Tensor = torch.as_tensor(
             target_phases, dtype=torch.float64, device=self.device
         )
+        self.spot_array = spot_array
+
+    @property
+    def spot_array(self) -> SpotArray:
+        """The positions and the relative intensities of the spots.
+
+        Raises:
+            ValueError: On setting, the spot array holds a number of spots other than
+                one per phase of ``target_phases``.
+        """
+        return self._spot_array
+
+    @spot_array.setter
+    def spot_array(self, spot_array: SpotArray) -> None:
+        if spot_array.number_of_spots != len(self.target_phases):
+            raise ValueError(
+                f"There are {len(self.target_phases)} target phases, got "
+                f"{spot_array.number_of_spots} spots."
+            )
+        self._spot_array = spot_array
 
     def set_target(
         self,
         target: torch.Tensor,
         signal_region: torch.Tensor | None = None,
     ) -> None:
-        """Not available: this retriever has no intensity target to replace.
+        """Not available, since this retriever has no intensity target to replace.
 
-        It superposes blazed gratings at ``target_positions``, so there is nothing for
-        an intensity pattern to set.
+        It superposes blazed gratings to the spots of :attr:`spot_array`.
         """
         raise NotImplementedError(
-            "LinearSuperpositionPhaseRetriever optimizes target_positions, "
-            "target_intensities and target_phases rather than an intensity pattern, so "
-            "it cannot be retargeted with one. Set those attributes instead."
+            "LinearSuperpositionPhaseRetriever superposes gratings to the spots of its "
+            "spot_array, with its target_phases, so it takes no intensity pattern. Set "
+            "those attributes to change the hologram."
         )
 
     # TODO: Liskov is sad.
@@ -119,12 +131,16 @@ class LinearSuperpositionPhaseRetriever(PhaseRetrieverBase):
             if geometry.wavelength.dtype == torch.float64
             else torch.complex64
         )
-        spot_field = self.target_intensities.sqrt() * torch.exp(
-            1j * self.target_phases
+        positions = torch.as_tensor(
+            self.spot_array.positions, dtype=torch.float64, device=self.device
         )
+        intensities = torch.as_tensor(
+            self.spot_array.intensities, dtype=torch.float64, device=self.device
+        )
+        spot_field = intensities.sqrt() * torch.exp(1j * self.target_phases)
         field_superposition = focal_field_adjoint(
             spot_field.to(complex_dtype),
-            self.target_positions,
+            positions,
             tuple(geometry.resolution),
             tuple(geometry.pixel_size.reshape(-1, 2)[0].tolist()),
             float(geometry.wavelength.reshape(-1)[0]),

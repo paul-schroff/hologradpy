@@ -22,6 +22,7 @@ from hologradpy.optics.complex_amplitude import ComplexAmplitude, FieldGeometry
 from hologradpy.optics.modules.slm_fields import PixelwiseSLMField
 from hologradpy.optics.systems import SLMCZT, SLMFFT
 from hologradpy.profiles.phase import linear_phase
+from hologradpy.spot_array import SpotArray
 from hologradpy.utils import as_image, gpu_to_numpy
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
@@ -104,7 +105,7 @@ def test_hardware_set_phase_places_spot_at_target(setup):
 def test_retrieved_phase_is_valid_on_both_paths(setup):
     slm, fft_model, czt_model, _ = setup
     phase = LinearSuperpositionPhaseRetriever(
-        fft_model, target_positions=torch.tensor([[TARGET[0], TARGET[1]]])
+        fft_model, SpotArray([TARGET])
     ).retrieve_phase()
 
     slm.virtual_slm.set_phase(phase)

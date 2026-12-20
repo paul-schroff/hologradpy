@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import numpy as np
 import torch
-from numpy.typing import ArrayLike
 
 from ...fourier_optics import focal_field, focal_field_adjoint
 from ...optics.modules.virtual_slms import VirtualSLM
 from ...optics.systems import SLMFourierLensModel
+from ...spot_array import SpotArray
 from ...utils import ProgressBar
 from .abstract import PhaseRetrieverBase
 from .recorder import RetrievalRun
@@ -28,8 +28,7 @@ class WeightedGerchbergSaxtonPhaseRetriever(PhaseRetrieverBase):
     def __init__(
         self,
         slm_camera_model: SLMFourierLensModel,
-        target_positions: ArrayLike,
-        target_intensities: ArrayLike | None = None,
+        spot_array: SpotArray,
         init_slm_phase: torch.Tensor | None = None,
         focal_phase_iterations: int = 20,
         seed: int = 0,
@@ -38,9 +37,8 @@ class WeightedGerchbergSaxtonPhaseRetriever(PhaseRetrieverBase):
         Args:
             slm_camera_model: The model of the optical system. Its SLM field, virtual
                 SLM and focal length are used.
-            target_positions: ``(N, 2)`` focal-plane positions, ``(x, y)`` in metres
-                from the zeroth order, within the field the SLM addresses.
-            target_intensities: ``(N,)`` relative intensities. Defaults to equal ones.
+            spot_array: The positions and the relative intensities of the spots, within
+                the field the SLM addresses. Every intensity is above zero.
             init_slm_phase: The SLM phase to start from, such as the hologram being
                 corrected. Defaults to a random phase drawn with ``seed``.
             focal_phase_iterations: For how many iterations the focal-plane phase
@@ -50,51 +48,12 @@ class WeightedGerchbergSaxtonPhaseRetriever(PhaseRetrieverBase):
             seed: Seeds the random starting phase.
 
         Raises:
-            ValueError: The intensities are not one per position, or one is zero,
-                negative or not finite. A position repeats another or lies beyond the
-                field the SLM addresses. ``focal_phase_iterations`` is below 1.
+            ValueError: A spot has zero intensity or lies beyond the field the SLM
+                addresses. ``focal_phase_iterations`` is below 1.
         """
         super().__init__(slm_camera_model)
 
-        self.target_positions: np.ndarray = np.asarray(target_positions, dtype=float)
-        number_of_positions = len(self.target_positions)
-        if target_intensities is None:
-            target_intensities = np.ones(number_of_positions)
-        self.target_intensities: np.ndarray = np.asarray(
-            target_intensities, dtype=float
-        )
-        if self.target_intensities.shape != (number_of_positions,):
-            raise ValueError(
-                f"There are {number_of_positions} positions, got intensities of shape "
-                f"{self.target_intensities.shape}."
-            )
-        positive_and_finite = np.isfinite(self.target_intensities) & (
-            self.target_intensities > 0
-        )
-        if not positive_and_finite.all():
-            raise ValueError(
-                f"Intensities {np.flatnonzero(~positive_and_finite).tolist()} are "
-                "zero, negative or not finite."
-            )
-        half_x, half_y = slm_camera_model.addressable_half_extent()
-        beyond = (np.abs(self.target_positions[:, 0]) > half_x) | (
-            np.abs(self.target_positions[:, 1]) > half_y
-        )
-        if beyond.any():
-            raise ValueError(
-                f"Positions {np.flatnonzero(beyond).tolist()} lie beyond the field the "
-                f"SLM addresses, {half_x:.3g} m and {half_y:.3g} m from the zeroth "
-                "order along x and y."
-            )
-        _, group_of_position, positions_in_group = np.unique(
-            self.target_positions, axis=0, return_inverse=True, return_counts=True
-        )
-        repeated = positions_in_group[group_of_position.reshape(-1)] > 1
-        if repeated.any():
-            raise ValueError(
-                f"Positions {np.flatnonzero(repeated).tolist()} each repeat another "
-                "position."
-            )
+        self.spot_array = spot_array
         if focal_phase_iterations < 1:
             raise ValueError(
                 "focal_phase_iterations must be at least 1, got "
@@ -103,6 +62,27 @@ class WeightedGerchbergSaxtonPhaseRetriever(PhaseRetrieverBase):
         self.init_slm_phase: torch.Tensor | None = init_slm_phase
         self.focal_phase_iterations: int = focal_phase_iterations
         self.seed: int = seed
+
+    @property
+    def spot_array(self) -> SpotArray:
+        """The positions and the relative intensities of the spots.
+
+        Raises:
+            ValueError: On setting, a spot has zero intensity or lies beyond the field
+                the SLM addresses.
+        """
+        return self._spot_array
+
+    @spot_array.setter
+    def spot_array(self, spot_array: SpotArray) -> None:
+        dark = spot_array.intensities == 0
+        if dark.any():
+            raise ValueError(
+                f"Intensities {np.flatnonzero(dark).tolist()} are zero. Weighted "
+                "Gerchberg-Saxton divides by the intensity of each spot."
+            )
+        spot_array.check_addressable(self.slm_camera_model.addressable_half_extent())
+        self._spot_array = spot_array
 
     def retrieve_phase(
         self,
@@ -148,11 +128,12 @@ class WeightedGerchbergSaxtonPhaseRetriever(PhaseRetrieverBase):
         geometry = model.input_geometry
         pixel_size = tuple(geometry.pixel_size.reshape(-1, 2)[0].tolist())
         wavelength = float(geometry.wavelength.reshape(-1)[0])
+        positions = self.spot_array.positions
 
         def propagate_to_spots(field: torch.Tensor) -> torch.Tensor:
             """The ``(N,)`` field at the spots."""
             return focal_field(
-                field, self.target_positions, pixel_size, wavelength, model.focal_length
+                field, positions, pixel_size, wavelength, model.focal_length
             )
 
         def propagate_from_spots(spot_field: torch.Tensor) -> torch.Tensor:
@@ -161,7 +142,7 @@ class WeightedGerchbergSaxtonPhaseRetriever(PhaseRetrieverBase):
             """
             return focal_field_adjoint(
                 spot_field,
-                self.target_positions,
+                positions,
                 (height, width),
                 pixel_size,
                 wavelength,
@@ -176,7 +157,7 @@ class WeightedGerchbergSaxtonPhaseRetriever(PhaseRetrieverBase):
             model.get(VirtualSLM).set_phase(phase.to(torch.float32))
 
         weights = torch.as_tensor(
-            self.target_intensities, dtype=amplitude.dtype, device=self.device
+            self.spot_array.intensities, dtype=amplitude.dtype, device=self.device
         )
         weights = weights / weights.sum()
         target_amplitude = weights.sqrt()
