@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 
 import numpy as np
 import pyqtgraph as pg
@@ -10,7 +12,10 @@ from numpy.typing import NDArray
 from pyqtgraph.Qt import QtCore, QtGui
 
 from ..grids import metres_to_pixel, pixel_to_metres
+from ..hardware.camera import CameraData
 from ..profiles.gaussian import GaussianBeam
+from ..roi import ROI
+from ..visualizer import INTENSITY_CMAP
 from .fitting import (
     _Analysis,
     _ellipse,
@@ -20,6 +25,7 @@ from .fitting import (
     _residual,
     _TopHat,
 )
+from .markers import _Marker
 from .panel_text import _counts_power, _power_of_ten
 from .timed_series import _match_window
 
@@ -32,6 +38,8 @@ _GREY = (150, 150, 150)
 _PROFILE_SIZE = 180
 # How long the fit's box shows after a change of the Gaussian box, in seconds.
 _BOX_SECONDS = 2
+# Most pixels along each side of the downsampled inset.
+_INSET_PIXELS = 240
 
 
 class _SharedSizeAxis(pg.AxisItem):
@@ -121,15 +129,20 @@ def _profile_plot(axis: int, image: pg.ViewBox, counts: pg.AxisItem):
     The plot's A button shows the whole sensor in the image, as the image's own A
     button does, and fits the counts to the part of the profile in view.
     """
+    view_box = _profile_view_box(axis, image)
+
     class ProfilePlot(pg.PlotItem):
         def autoBtnClicked(self):
             # pyqtgraph's own fits the positions to the profile, and the image follows.
             image.enableAutoRange()
-            self.vb.enableAutoRange(axis=1 - axis)
-            self.autoBtn.hide()
+            view_box.enableAutoRange(axis=1 - axis)
+            button = self.autoBtn
+            # The A button exists until the plot is closed.
+            assert button is not None
+            button.hide()
 
     side = "left" if axis == 0 else "bottom"
-    return ProfilePlot(viewBox=_profile_view_box(axis, image), axisItems={side: counts})
+    return ProfilePlot(viewBox=view_box, axisItems={side: counts})
 
 
 def _profile_view_box(axis: int, image: pg.ViewBox):
@@ -160,13 +173,14 @@ def _profile_view_box(axis: int, image: pg.ViewBox):
             )
             self.rbScaleBox.show()
 
-        def showAxRect(self, ax):
+        def showAxRect(self, ax, **kwargs):
             # pyqtgraph's own sets both axes, whatever setMouseEnabled allows.
             ax = ax.normalized()
+            kwargs.setdefault("padding", 0)
             if axis == 0:
-                self.setXRange(ax.left(), ax.right(), padding=0)
+                self.setRange(xRange=(ax.left(), ax.right()), **kwargs)
             else:
-                self.setYRange(ax.top(), ax.bottom(), padding=0)
+                self.setRange(yRange=(ax.top(), ax.bottom()), **kwargs)
             self.sigRangeChangedManually.emit(self.state["mouseEnabled"])
 
     view_box = ProfileViewBox()
@@ -176,30 +190,103 @@ def _profile_view_box(axis: int, image: pg.ViewBox):
     return view_box
 
 
-class _ImageViewMixin:
-    """The image of the profiler's window, with its profiles, inset and colorbar.
+@dataclass(frozen=True)
+class _ImageOptions:
+    """The boxes of the window's controls that set how the image and the inset show a
+    frame.
 
-    Its methods read these attributes from the window's other parts:
-
-    - The open camera: ``_camera``, ``_camera_data``, ``_sensor``, ``_sensor_x``,
-      ``_sensor_y`` and ``_stride``.
-    - The last update: ``_frame``, ``_analysis`` and ``_beam``.
-    - The chosen fit: ``_fit`` and ``_functions``.
-    - The window's ``_widget``, and the widgets of the controls and the Markers
-      tab.
+    Attributes:
+        fitting: Whether Fit beam is ticked. Without it, the image and the inset draw
+            no box.
+        auto_levels: Whether Auto is ticked, which spans the colours to the frame's
+            brightest pixel.
+        log_levels: Whether Log is ticked, which shows the counts on a log scale.
+        residual: Whether Residual is ticked, which shows the frame less the fit on the
+            image.
     """
 
-    def _build_graphics(self):
-        """Return the image, its profiles, the colorbar and the inset, in one pyqtgraph
-        layout, in the window's colours.
+    fitting: bool
+    auto_levels: bool
+    log_levels: bool
+    residual: bool
+
+
+class _ImagePlots:
+    """The image of the profiler's window, with its profiles, inset and colorbar. It
+    keeps the camera's geometry, the sensor's positions, where the profile lines cross,
+    and the frame that it shows.
+
+    Attributes:
+        graphics: The layout that holds the image, the profiles, the colorbar and the
+            inset.
+        plot: The image's plot.
+        image: The frame on the image, or its residual.
+        saturation: The overexposed pixels, painted red over the frame.
+        outline: The fit's box on the image.
+        ellipse: The fitted 1/e^2 ellipse.
+        plateau: The outline of a top hat's or a line's plateau.
+        line_x: The profile line along x, at the row where the lines cross.
+        line_y: The profile line along y, at the column where the lines cross.
+        marker_crosses: The markers' crosses on the image.
+        marker_labels: The markers' descriptions on the image.
+        profile_plot_x: The plot of the x profile, below the image.
+        profile_plot_y: The plot of the y profile, beside the image.
+        profile_x: The measured x profile.
+        profile_y: The measured y profile.
+        fitted_x: The fitted x profile.
+        fitted_y: The fitted y profile.
+        edges_x: The plateau's extent along x, on the x profile.
+        edges_y: The plateau's extent along y, on the y profile.
+        colorbar: The colorbar, which sets the levels and the colormap of the image.
+        inset: The inset's view box, which shows the whole sensor.
+        inset_image: The frame in the inset, downsampled.
+        inset_view: The outline of the image's view in the inset.
+        inset_box: The fit's box in the inset.
+        inset_centre: The fit's centre in the inset.
+        inset_markers: The markers' crosses in the inset.
+        inset_labels: The markers' descriptions in the inset.
+        box_timer: The timer that hides the fit's box after a change of the Gaussian
+            box.
+        lines_shown: Whether the profile lines show.
+        frame: The frame that the image shows, or None.
+        analysis: The analysis of :attr:`frame`, or None.
+        sensor: The sensor's rectangle in micrometres, or None before
+            :meth:`set_geometry`.
+        geometry: The camera's geometry, from :meth:`set_geometry` on.
+        full_scale: The camera's largest count, from :meth:`set_geometry` on.
+        saturation_level: The count from which a pixel is overexposed, from
+            :meth:`set_geometry` on.
+        sensor_x: The x of each of the sensor's columns in micrometres, from
+            :meth:`set_geometry` on.
+        sensor_y: The y of each of the sensor's rows in micrometres, from
+            :meth:`set_geometry` on.
+        stride: The side of the square of the sensor's pixels that each pixel of the
+            inset shows, from :meth:`set_geometry` on.
+        cross: The pixel ``(column, row)`` where the profile lines cross, from
+            :meth:`set_geometry` on.
+    """
+
+    def __init__(
+        self, guarded: Callable[[Callable[..., None]], Callable[..., None]]
+    ) -> None:
+        """Build the image, its profiles, the colorbar and the inset, in one pyqtgraph
+        layout, in the window's colours and HoloGradPy's intensity colormap.
+
+        Args:
+            guarded: The window's wrapper of a slot, which closes the window on an
+                exception. It wraps the slots of the image's own signals.
         """
-        graphics = pg.GraphicsLayoutWidget()
+        self.lines_shown = False
+        self.frame: NDArray[np.float64] | None = None
+        self.analysis: _Analysis | None = None
+        self.sensor: QtCore.QRectF | None = None
+        self.graphics = pg.GraphicsLayoutWidget()
         # The image's y axis and the x profile's counts axis share one width, and the
         # image's x axis and the y profile's counts axis one height. So each profile
         # spans the image's positions exactly.
         widths: list[_SharedSizeAxis] = []
         heights: list[_SharedSizeAxis] = []
-        self._plot = graphics.addPlot(
+        self.plot = self.graphics.addPlot(
             row=0,
             col=0,
             axisItems={
@@ -207,44 +294,43 @@ class _ImageViewMixin:
                 "bottom": _SharedSizeAxis("bottom", heights),
             },
         )
-        self._plot.setAspectLocked(True)
-        self._plot.setLabel("bottom", "x (\N{MICRO SIGN}m)")
-        self._plot.setLabel("left", "y (\N{MICRO SIGN}m)")
+        self.plot.setAspectLocked(True)
+        self.plot.setLabel("bottom", "x (\N{MICRO SIGN}m)")
+        self.plot.setLabel("left", "y (\N{MICRO SIGN}m)")
         # A drag draws a rectangle, and the view zooms onto it.
-        self._plot.vb.setMouseMode(pg.ViewBox.RectMode)
+        self.plot.vb.setMouseMode(pg.ViewBox.RectMode)
         # The view fits the sensor exactly, with no margin. With a margin, a fitted
         # view overshoots the view's limits, and pyqtgraph cuts off the sensor along
         # the other axis.
-        self._plot.vb.setDefaultPadding(0.0)
-        self._image = pg.ImageItem(axisOrder="row-major")
-        self._image.setAutoDownsample(True)
-        self._saturation = pg.ImageItem(axisOrder="row-major")
-        for item in (self._image, self._saturation):
-            self._plot.addItem(item)
+        self.plot.vb.setDefaultPadding(0.0)
+        self.image = pg.ImageItem(axisOrder="row-major")
+        self.image.setAutoDownsample(True)
+        self.saturation = pg.ImageItem(axisOrder="row-major")
+        for item in (self.image, self.saturation):
+            self.plot.addItem(item)
         dashed = pg.mkPen("w", style=QtCore.Qt.PenStyle.DashLine)
-        self._outline = pg.PlotCurveItem(pen=dashed)
-        self._ellipse = pg.PlotCurveItem(pen=pg.mkPen("w", width=1))
+        self.outline = pg.PlotCurveItem(pen=dashed)
+        self.ellipse = pg.PlotCurveItem(pen=pg.mkPen("w", width=1))
         plateau = pg.mkPen((255, 0, 255), width=2, style=QtCore.Qt.PenStyle.DotLine)
-        self._plateau = pg.PlotCurveItem(pen=plateau)
+        self.plateau = pg.PlotCurveItem(pen=plateau)
         # The profile lines, which a click moves while Profile lines is pressed.
-        self._line_x = pg.InfiniteLine(angle=0, pen=pg.mkPen(_RED))
-        self._line_y = pg.InfiniteLine(angle=90, pen=pg.mkPen(_RED))
-        self._marker_crosses = pg.ScatterPlotItem(
+        self.line_x = pg.InfiniteLine(angle=0, pen=pg.mkPen(_RED))
+        self.line_y = pg.InfiniteLine(angle=90, pen=pg.mkPen(_RED))
+        self.marker_crosses = pg.ScatterPlotItem(
             symbol="+", size=14, pen=None, brush=pg.mkBrush(_CYAN)
         )
         for item in (
-            self._outline,
-            self._ellipse,
-            self._plateau,
-            self._line_x,
-            self._line_y,
-            self._marker_crosses,
+            self.outline,
+            self.ellipse,
+            self.plateau,
+            self.line_x,
+            self.line_y,
+            self.marker_crosses,
         ):
-            self._plot.addItem(item)
-        self._line_x.setVisible(False)
-        self._line_y.setVisible(False)
-        self._marker_labels: list[pg.TextItem] = []
-        graphics.scene().sigMouseClicked.connect(self._guarded(self._clicked))
+            self.plot.addItem(item)
+        self.line_x.setVisible(False)
+        self.line_y.setVisible(False)
+        self.marker_labels: list[pg.TextItem] = []
 
         # The y profile stands beside the image, and the x profile lies below it.
         # Their counts axes write large counts with a power of ten, so the ticks stay
@@ -252,51 +338,51 @@ class _ImageViewMixin:
         # positions, so the profiles show none.
         measured = pg.mkPen("w", width=2)
         fitted = pg.mkPen(_GREY, width=2, style=QtCore.Qt.PenStyle.DashLine)
-        image = self._plot.vb
-        self._profile_plot_y = _profile_plot(
+        image = self.plot.vb
+        self.profile_plot_y = _profile_plot(
             1, image, _counts_axis("bottom", heights, narrow=True)
         )
-        graphics.addItem(self._profile_plot_y, row=0, col=1)
-        self._profile_plot_y.setMaximumWidth(_PROFILE_SIZE)
-        self._profile_plot_y.hideAxis("left")
-        self._profile_plot_x = _profile_plot(0, image, _counts_axis("left", widths))
-        graphics.addItem(self._profile_plot_x, row=1, col=0)
-        self._profile_plot_x.setMaximumHeight(_PROFILE_SIZE)
-        self._profile_plot_x.hideAxis("bottom")
+        self.graphics.ci.addItem(self.profile_plot_y, row=0, col=1)
+        self.profile_plot_y.setMaximumWidth(_PROFILE_SIZE)
+        self.profile_plot_y.hideAxis("left")
+        self.profile_plot_x = _profile_plot(0, image, _counts_axis("left", widths))
+        self.graphics.ci.addItem(self.profile_plot_x, row=1, col=0)
+        self.profile_plot_x.setMaximumHeight(_PROFILE_SIZE)
+        self.profile_plot_x.hideAxis("bottom")
         # The profiles share the image's positions for good. A profile that ranged
         # itself along them before the link set the image's view to its data.
-        self._profile_plot_x.disableAutoRange(axis="x")
-        self._profile_plot_y.disableAutoRange(axis="y")
-        self._profile_plot_x.setXLink(self._plot)
-        self._profile_plot_y.setYLink(self._plot)
+        self.profile_plot_x.disableAutoRange(axis="x")
+        self.profile_plot_y.disableAutoRange(axis="y")
+        self.profile_plot_x.setXLink(self.plot)
+        self.profile_plot_y.setYLink(self.plot)
         # Each profile's counts span the part of the profile in view.
-        self._profile_plot_x.setAutoVisible(y=True)
-        self._profile_plot_y.setAutoVisible(x=True)
+        self.profile_plot_x.setAutoVisible(y=True)
+        self.profile_plot_y.setAutoVisible(x=True)
         self._label_profiles(lines=False)
-        self._profile_x = self._profile_plot_x.plot(pen=measured)
-        self._fitted_x = self._profile_plot_x.plot(pen=fitted)
-        self._profile_y = self._profile_plot_y.plot(pen=measured)
-        self._fitted_y = self._profile_plot_y.plot(pen=fitted)
+        self.profile_x = self.profile_plot_x.plot(pen=measured)
+        self.fitted_x = self.profile_plot_x.plot(pen=fitted)
+        self.profile_y = self.profile_plot_y.plot(pen=measured)
+        self.fitted_y = self.profile_plot_y.plot(pen=fitted)
         # The plateau's extent along x and along y, on the profiles.
-        self._edges_x = [pg.InfiniteLine(angle=90, pen=plateau) for _ in range(2)]
-        self._edges_y = [pg.InfiniteLine(angle=0, pen=plateau) for _ in range(2)]
-        for edge_x, edge_y in zip(self._edges_x, self._edges_y):
-            self._profile_plot_x.addItem(edge_x)
-            self._profile_plot_y.addItem(edge_y)
+        self.edges_x = [pg.InfiniteLine(angle=90, pen=plateau) for _ in range(2)]
+        self.edges_y = [pg.InfiniteLine(angle=0, pen=plateau) for _ in range(2)]
+        for edge_x, edge_y in zip(self.edges_x, self.edges_y):
+            self.profile_plot_x.addItem(edge_x)
+            self.profile_plot_y.addItem(edge_y)
 
         # The colorbar sets the levels and the colormap of the image. Its own colormap
         # menu is off, so the Colormap box stays the one choice. The inset shows the
         # frame while the image shows the residual, so it gets its levels and its
-        # colormap from _show_levels and _set_colormap.
-        self._colorbar = pg.ColorBarItem(interactive=False, colorMapMenu=False)
-        graphics.addItem(self._colorbar, row=0, col=2)
+        # colormap from show_levels and set_colormap.
+        self.colorbar = pg.ColorBarItem(interactive=False, colorMapMenu=False)
+        self.graphics.ci.addItem(self.colorbar, row=0, col=2)
         # The y profile's axis label is wider than its plot. A 30 px gap after the y
         # profile keeps the label clear of the colorbar.
-        graphics.ci.layout.setColumnSpacing(1, 30)
+        self.graphics.ci.layout.setColumnSpacing(1, 30)
 
         # The inset shows the whole sensor, below the y profile and the colorbar. Each
         # of its pixels shows the brightest of a square of the sensor's pixels.
-        self._inset = graphics.addViewBox(
+        self.inset = self.graphics.addViewBox(
             row=1,
             col=1,
             colspan=2,
@@ -305,53 +391,96 @@ class _ImageViewMixin:
             enableMenu=False,
         )
         # As high as the x profile, so the image keeps the rest of the height.
-        self._inset.setMaximumHeight(_PROFILE_SIZE)
-        self._inset_image = pg.ImageItem(axisOrder="row-major")
+        self.inset.setMaximumHeight(_PROFILE_SIZE)
+        self.inset_image = pg.ImageItem(axisOrder="row-major")
         # Grey shows both over the image and over the dark background around it.
-        self._inset_view = pg.PlotCurveItem(pen=pg.mkPen(_GREY))
-        self._inset_box = pg.PlotCurveItem(pen=dashed)
-        self._inset_centre = pg.ScatterPlotItem(
+        self.inset_view = pg.PlotCurveItem(pen=pg.mkPen(_GREY))
+        self.inset_box = pg.PlotCurveItem(pen=dashed)
+        self.inset_centre = pg.ScatterPlotItem(
             symbol="+", size=12, pen=None, brush=pg.mkBrush("w")
         )
-        self._inset_markers = pg.ScatterPlotItem(
+        self.inset_markers = pg.ScatterPlotItem(
             symbol="+", size=10, pen=None, brush=pg.mkBrush(_CYAN)
         )
         for item in (
-            self._inset_image,
-            self._inset_view,
-            self._inset_box,
-            self._inset_centre,
-            self._inset_markers,
+            self.inset_image,
+            self.inset_view,
+            self.inset_box,
+            self.inset_centre,
+            self.inset_markers,
         ):
-            self._inset.addItem(item)
-        self._inset_labels: list[pg.TextItem] = []
+            self.inset.addItem(item)
+        self.inset_labels: list[pg.TextItem] = []
         # The fit's box shows on the image and in the inset only for a while after a
         # change of the Gaussian box. Each update still sets its corners.
-        self._hide_box()
-        self._box_timer = QtCore.QTimer(self._widget)
-        self._box_timer.setSingleShot(True)
-        self._box_timer.setInterval(round(1000 * _BOX_SECONDS))
-        self._box_timer.timeout.connect(self._guarded(self._hide_box))
-        self._colorbar.setImageItem(self._image)
-        self._plot.vb.sigRangeChanged.connect(self._guarded(self._show_view_in_inset))
-        self._plot.vb.sigRangeChanged.connect(self._guarded(self._announce_view_range))
-        self._plot.vb.sigRangeChanged.connect(self._guarded(self._show_profiles))
+        self.hide_box()
+        self.box_timer = QtCore.QTimer(self.graphics)
+        self.box_timer.setSingleShot(True)
+        self.box_timer.setInterval(round(1000 * _BOX_SECONDS))
+        self.box_timer.timeout.connect(guarded(self.hide_box))
+        self.colorbar.setImageItem(self.image)
+        self.plot.vb.sigRangeChanged.connect(guarded(self._show_view_in_inset))
+        self.plot.vb.sigRangeChanged.connect(guarded(self._announce_view_range))
+        self.plot.vb.sigRangeChanged.connect(guarded(self.show_profiles))
         # Qt reports the image's new size before pyqtgraph fits the view to it. So the
         # fit stays within the limits for the new size.
-        for signal in (self._plot.vb.widthChanged, self._plot.vb.heightChanged):
-            signal.connect(self._guarded(self._limit_view))
-        _match_window(graphics)
-        return graphics
+        for signal in (self.plot.vb.widthChanged, self.plot.vb.heightChanged):
+            signal.connect(guarded(self._limit_view))
+        _match_window(self.graphics)
+        self.set_colormap(INTENSITY_CMAP)
+
+    def set_geometry(
+        self, geometry: CameraData, full_scale: float, saturation_level: float
+    ) -> None:
+        """Fit the plots to a camera, forget the frame they show, and show the whole
+        sensor.
+
+        Args:
+            geometry: The camera's geometry.
+            full_scale: The camera's largest count.
+            saturation_level: The count from which a pixel is overexposed.
+        """
+        height, width = geometry.resolution
+        # The last frame has the old camera's geometry. A change of the view redraws
+        # the profiles from the last frame, so the frame goes first.
+        self.frame = self.analysis = None
+        self.geometry = geometry
+        self.full_scale = full_scale
+        self.saturation_level = saturation_level
+        # The x of each column and the y of each row, in micrometres.
+        sensor_x, sensor_y = pixel_to_metres(
+            (np.arange(width), np.arange(height)),
+            geometry.pixel_size,
+            geometry.resolution,
+        )
+        self.sensor_x = sensor_x / 1e-6
+        self.sensor_y = sensor_y / 1e-6
+        self.cross = (width // 2, height // 2)
+        self.stride = math.ceil(max(height, width) / _INSET_PIXELS)
+        for item in (self.image, self.saturation):
+            item.setTransform(self._pixel_transform(1))
+        self.inset_image.setTransform(self._pixel_transform(self.stride))
+        outline_x, outline_y = (
+            value / 1e-6
+            for value in _outline(
+                ROI(0, 0, height, width), geometry.pixel_size, geometry.resolution
+            )
+        )
+        left, right = outline_x.min(), outline_x.max()
+        bottom, top = outline_y.min(), outline_y.max()
+        self.sensor = QtCore.QRectF(left, bottom, right - left, top - bottom)
+        self.inset.setRange(xRange=(left, right), yRange=(bottom, top), padding=0.02)
+        self._limit_view()
+        self.plot.vb.enableAutoRange()
 
     def _pixel_transform(self, stride: int):
         """Return the transform that puts an image's pixels where the sensor grid puts
         them, in micrometres.
         """
-        camera = self._camera
-        pitch_y, pitch_x = (float(pitch) / 1e-6 for pitch in camera.pixel_size)
+        pixel_size, resolution = self.geometry.pixel_size, self.geometry.resolution
+        pitch_y, pitch_x = (float(pitch) / 1e-6 for pitch in pixel_size)
         x, y = (
-            value / 1e-6
-            for value in pixel_to_metres((0, 0), camera.pixel_size, camera.resolution)
+            value / 1e-6 for value in pixel_to_metres((0, 0), pixel_size, resolution)
         )
         return QtGui.QTransform(
             stride * pitch_x,
@@ -362,113 +491,109 @@ class _ImageViewMixin:
             y + pitch_y / 2,
         )
 
-    def _show_frame(
+    def show_frame(
         self,
         frame: NDArray[np.float64],
         analysis: _Analysis,
+        options: _ImageOptions,
         rms_width: float | None,
+        ellipse_drawn: bool,
     ) -> None:
-        """Draw the Beam profiler page: the frame, its saturated pixels, the fit, the
-        profiles, the inset and the status.
-        """
-        self._show_image(frame, analysis)
-        if self._auto_levels.isChecked() or self._residual_shown.isChecked():
-            self._show_levels()
-        self._show_saturation(frame >= self._camera.saturation_level)
-        self._show_analysis(analysis, rms_width)
-        self._show_inset(frame, analysis)
-        self._status.setText(self._status_text(frame))
+        """Keep ``frame`` and its ``analysis``, and draw them: the frame, its saturated
+        pixels, the box, the profiles, the fit with its plateau, and the inset.
 
-    def _show_image(self, frame: NDArray[np.float64], analysis: _Analysis) -> None:
+        Args:
+            frame: The frame.
+            analysis: The frame's analysis.
+            options: The boxes that set how the image and the inset show the frame.
+            rms_width: The width of the plateau that the RMS error covers, in metres,
+                or None for the fitted plateau.
+            ellipse_drawn: Whether the analysis' Gaussian beam gets its ellipse.
+        """
+        self.frame, self.analysis = frame, analysis
+        self._show_image(frame, analysis, options)
+        if options.auto_levels or options.residual:
+            self.show_levels(options)
+        self._show_saturation(frame >= self.saturation_level)
+        self.outline.setData(*self._box_outline(analysis, options))
+        self.show_profiles()
+        beam = analysis.beam
+        self._show_plateau(beam, rms_width)
+        if isinstance(beam, GaussianBeam) and ellipse_drawn:
+            ellipse_x, ellipse_y = _ellipse(beam)
+            self.ellipse.setData(ellipse_x / 1e-6, ellipse_y / 1e-6)
+        else:
+            self.ellipse.setData([], [])
+        self._show_inset(frame, analysis, options)
+
+    def _show_image(
+        self, frame: NDArray[np.float64], analysis: _Analysis, options: _ImageOptions
+    ) -> None:
         """Draw ``frame`` on the image: its residual while Residual is ticked, and
         otherwise its counts, on a log scale while Log is ticked.
         """
-        if self._residual_shown.isChecked():
+        if options.residual:
             shown = _residual(frame, analysis)
         else:
-            shown = self._shown(frame)
-        self._image.setImage(shown, autoLevels=False)
+            shown = self._shown(frame, options)
+        self.image.setImage(shown, autoLevels=False)
 
     def _show_saturation(self, saturated: NDArray[np.bool_]) -> None:
         """Paint the ``saturated`` pixels red over the frame."""
         if not saturated.any():
-            self._saturation.setVisible(False)
+            self.saturation.setVisible(False)
             return
         overlay = np.zeros(saturated.shape + (4,), dtype=np.uint8)
         overlay[saturated] = (255, 0, 0, 255)
-        self._saturation.setImage(overlay, levels=(0, 255))
-        self._saturation.setVisible(True)
+        self.saturation.setImage(overlay, levels=(0, 255))
+        self.saturation.setVisible(True)
 
-    def _show_analysis(self, analysis: _Analysis, rms_width: float | None) -> None:
-        """Draw the box, the profiles, and the fit with its plateau and its numbers.
-        While Follow beam is ticked, centre the view on the fit.
+    def show_profiles(self, *_) -> None:
+        """Draw the profiles of the frame that the image shows. At each column of the
+        sensor, the x profile sums the rows with their centres in the image's view, less
+        the background. At each row, the y profile sums the columns in view.
 
-        - If Fit beam is unticked, draw no box.
-        """
-        self._outline.setData(*self._box_outline(analysis))
-        self._show_profiles()
-        beam = analysis.beam
-        self._show_plateau(beam, rms_width)
-        self._show_parameter_values()
-        # A function of the user's keeps the Gaussian beam that tracks it, undrawn, as
-        # does a failed fit.
-        drawn = analysis.fitted is not None and self._fit not in self._functions
-        if isinstance(beam, GaussianBeam) and drawn:
-            ellipse_x, ellipse_y = _ellipse(beam)
-            self._ellipse.setData(ellipse_x / 1e-6, ellipse_y / 1e-6)
-        else:
-            self._ellipse.setData([], [])
-        self._mark_beam.setEnabled(beam is not None)
-        self._numbers.setText(self._numbers_text(analysis))
-        if beam is not None and self._follow.isChecked():
-            self._centre_view(beam)
-
-    def _show_profiles(self, *_) -> None:
-        """Draw the profiles of the last frame. At each column of the sensor, the x
-        profile sums the rows with their centres in the image's view, less the
-        background. At each row, the y profile sums the columns in view.
-
-        - If Profile lines is pressed, draw the frame's row and column under the lines.
+        - If the profile lines show, draw the frame's row and column under the lines.
         - Otherwise, also draw the fit, summed over the fit's box.
         """
-        frame, analysis = self._frame, self._analysis
-        if frame is None:
+        frame, analysis = self.frame, self.analysis
+        if frame is None or analysis is None:
             return
         fitted_x = fitted_y = None
-        if self._lines_button.isChecked():
-            column, row = self._cross
-            self._profile_x.setData(self._sensor_x, frame[row])
-            self._profile_y.setData(frame[:, column], self._sensor_y)
+        if self.lines_shown:
+            column, row = self.cross
+            self.profile_x.setData(self.sensor_x, frame[row])
+            self.profile_y.setData(frame[:, column], self.sensor_y)
         else:
-            (left, right), (bottom, top) = self._plot.vb.viewRange()
-            rows = _in_view(self._sensor_y, bottom, top)
-            columns = _in_view(self._sensor_x, left, right)
+            (left, right), (bottom, top) = self.plot.vb.viewRange()
+            rows = _in_view(self.sensor_y, bottom, top)
+            columns = _in_view(self.sensor_x, left, right)
             background = analysis.background
             # A slice of the frame sums in a tenth of the time a mask takes, since a
             # mask copies the frame.
             in_rows, in_columns = frame[rows], frame[:, columns]
             summed_x = in_rows.sum(axis=0) - in_rows.shape[0] * background
             summed_y = in_columns.sum(axis=1) - in_columns.shape[1] * background
-            self._profile_x.setData(self._sensor_x, summed_x)
-            self._profile_y.setData(summed_y, self._sensor_y)
+            self.profile_x.setData(self.sensor_x, summed_x)
+            self.profile_y.setData(summed_y, self.sensor_y)
             fitted_x, fitted_y = analysis.fitted_x, analysis.fitted_y
         if fitted_x is None:
-            self._fitted_x.setData([], [])
-            self._fitted_y.setData([], [])
+            self.fitted_x.setData([], [])
+            self.fitted_y.setData([], [])
         else:
-            self._fitted_x.setData(analysis.x / 1e-6, fitted_x)
-            self._fitted_y.setData(fitted_y, analysis.y / 1e-6)
+            self.fitted_x.setData(analysis.x / 1e-6, fitted_x)
+            self.fitted_y.setData(fitted_y, analysis.y / 1e-6)
 
     def _label_profiles(self, lines: bool) -> None:
         """Name the profiles' counts: the box's sums, or with the profile ``lines``,
         the frame's row and column.
         """
         if lines:
-            self._profile_plot_x.setLabel("left", "Row", units="counts")
-            self._profile_plot_y.setLabel("bottom", "Column", units="counts")
+            self.profile_plot_x.setLabel("left", "Row", units="counts")
+            self.profile_plot_y.setLabel("bottom", "Column", units="counts")
         else:
-            self._profile_plot_x.setLabel("left", "Sum over y", units="counts")
-            self._profile_plot_y.setLabel("bottom", "Sum over x", units="counts")
+            self.profile_plot_x.setLabel("left", "Sum over y", units="counts")
+            self.profile_plot_y.setLabel("bottom", "Sum over x", units="counts")
 
     def _show_plateau(
         self, beam: GaussianBeam | _TopHat | _Line | None, rms_width: float | None
@@ -477,19 +602,21 @@ class _ImageViewMixin:
         along x and y on the profiles.
         """
         shown = isinstance(beam, (_TopHat, _Line))
-        for item in (self._plateau, *self._edges_x, *self._edges_y):
+        for item in (self.plateau, *self.edges_x, *self.edges_y):
             item.setVisible(shown)
         if not shown:
             return
         x, y = (value / 1e-6 for value in _plateau_outline(beam, rms_width))
-        self._plateau.setData(x, y)
-        for edge_x, edge_y, side in zip(self._edges_x, self._edges_y, (min, max)):
+        self.plateau.setData(x, y)
+        for edge_x, edge_y, side in zip(self.edges_x, self.edges_y, (min, max)):
             edge_x.setPos(side(x))
             edge_y.setPos(side(y))
 
-    def _show_inset(self, frame: NDArray[np.float64], analysis: _Analysis) -> None:
+    def _show_inset(
+        self, frame: NDArray[np.float64], analysis: _Analysis, options: _ImageOptions
+    ) -> None:
         """Draw the frame, the fit's box and the fit's centre in the inset."""
-        stride = self._stride
+        stride = self.stride
         rows, columns = frame.shape[0] // stride, frame.shape[1] // stride
         # The maximum over each square's rows, then over its columns, takes 6 ms on a
         # Zelux frame. Over both at once, it takes 14 ms.
@@ -500,40 +627,36 @@ class _ImageViewMixin:
             .reshape(rows, columns, stride)
             .max(axis=2)
         )
-        self._inset_image.setImage(self._shown(blocks), autoLevels=False)
-        self._inset_box.setData(*self._box_outline(analysis))
+        self.inset_image.setImage(self._shown(blocks, options), autoLevels=False)
+        self.inset_box.setData(*self._box_outline(analysis, options))
         beam = analysis.beam
         if beam is None:
-            self._inset_centre.setData([], [])
+            self.inset_centre.setData([], [])
         else:
-            self._inset_centre.setData(
-                [beam.shift_x / 1e-6], [beam.shift_y / 1e-6]
-            )
+            self.inset_centre.setData([beam.shift_x / 1e-6], [beam.shift_y / 1e-6])
 
     def _box_outline(
-        self, analysis: _Analysis
+        self, analysis: _Analysis, options: _ImageOptions
     ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         """Return the ``(x, y)`` corners of the analysis' box in micrometres, closed.
 
         - If Fit beam is unticked, return no corner.
         """
-        if not self._fit_beam.isChecked():
+        if not options.fitting:
             return np.zeros(0), np.zeros(0)
-        camera_data = self._camera_data
-        box_x, box_y = _outline(
-            analysis.box, camera_data.pixel_size, camera_data.resolution
-        )
+        geometry = self.geometry
+        box_x, box_y = _outline(analysis.box, geometry.pixel_size, geometry.resolution)
         return box_x / 1e-6, box_y / 1e-6
 
-    def _show_box(self, *_) -> None:
+    def show_box(self, *_) -> None:
         """Show the fit's box, on the image and in the inset, for ``_BOX_SECONDS``."""
-        for item in (self._outline, self._inset_box):
+        for item in (self.outline, self.inset_box):
             item.setVisible(True)
-        self._box_timer.start()
+        self.box_timer.start()
 
-    def _hide_box(self) -> None:
+    def hide_box(self) -> None:
         """Hide the fit's box, on the image and in the inset."""
-        for item in (self._outline, self._inset_box):
+        for item in (self.outline, self.inset_box):
             item.setVisible(False)
 
     def _show_view_in_inset(self, *_) -> None:
@@ -541,21 +664,21 @@ class _ImageViewMixin:
 
         - If the image shows none of the sensor, draw no outline.
         """
-        if self._sensor is None:
+        if self.sensor is None:
             return
-        part = self._plot.vb.viewRect().intersected(self._sensor)
+        part = self.plot.vb.viewRect().intersected(self.sensor)
         if part.isEmpty():
-            self._inset_view.setData([], [])
+            self.inset_view.setData([], [])
             return
         left, right, bottom, top = part.left(), part.right(), part.top(), part.bottom()
-        self._inset_view.setData(
+        self.inset_view.setData(
             [left, right, right, left, left], [bottom, bottom, top, top, bottom]
         )
 
     def _limit_view(self, *_) -> None:
         """Let the image zoom out and move no further than the whole sensor, centred."""
-        view = self._plot.vb
-        sensor = self._sensor
+        view = self.plot.vb
+        sensor = self.sensor
         if sensor is None or view.width() <= 0 or view.height() <= 0:
             return
         whole = QtCore.QRectF(sensor)
@@ -573,8 +696,8 @@ class _ImageViewMixin:
         # cut range to the image. So the image ignores the profiles here.
         view.blockLink(True)
         try:
-            self._profile_plot_x.vb.setLimits(xMin=left, xMax=right)
-            self._profile_plot_y.vb.setLimits(yMin=bottom, yMax=top)
+            self.profile_plot_x.vb.setLimits(xMin=left, xMax=right)
+            self.profile_plot_y.vb.setLimits(yMin=bottom, yMax=top)
         finally:
             view.blockLink(False)
 
@@ -583,62 +706,82 @@ class _ImageViewMixin:
 
         - If an axis already shows the view's range, announce nothing for it.
         """
-        view = self._plot.vb
+        view = self.plot.vb
         x_range, y_range = view.viewRange()
         for name, signal, shown in (
             ("bottom", view.sigXRangeChanged, x_range),
             ("left", view.sigYRangeChanged, y_range),
         ):
-            if sorted(self._plot.getAxis(name).range) != sorted(shown):
+            if sorted(self.plot.getAxis(name).range) != sorted(shown):
                 signal.emit(view, tuple(shown))
 
-    def _centre_view(self, beam: GaussianBeam | _TopHat | _Line) -> None:
+    def centre_on(self, beam: GaussianBeam | _TopHat | _Line) -> None:
         """Centre the view on ``beam``, and keep the view's size."""
-        view = self._plot.vb
+        view = self.plot.vb
         target = view.targetRect()
-        target.moveCenter(
-            QtCore.QPointF(beam.shift_x / 1e-6, beam.shift_y / 1e-6)
-        )
+        target.moveCenter(QtCore.QPointF(beam.shift_x / 1e-6, beam.shift_y / 1e-6))
         view.setRange(rect=target, padding=0)
 
-    def _show_lines(self, lines: bool) -> None:
+    def show_lines(self, lines: bool, centre: tuple[float, float]) -> None:
         """Show the profile ``lines``, or hide them, and draw the profiles.
 
-        - If ``lines`` is True, cross the lines at the beam's centre, or at the sensor's
-          centre without a beam.
+        - If ``lines`` is True, cross the lines at the pixel nearest ``centre``, in
+          metres.
         """
+        self.lines_shown = lines
         if lines:
-            beam = self._beam
-            centre = (0.0, 0.0) if beam is None else (beam.shift_x, beam.shift_y)
-            camera_data = self._camera_data
-            self._place_cross(
-                *metres_to_pixel(centre, camera_data.pixel_size, camera_data.resolution)
+            geometry = self.geometry
+            self.place_cross(
+                *metres_to_pixel(centre, geometry.pixel_size, geometry.resolution)
             )
-        self._line_x.setVisible(lines)
-        self._line_y.setVisible(lines)
+        self.line_x.setVisible(lines)
+        self.line_y.setVisible(lines)
         self._label_profiles(lines)
-        self._show_profiles()
+        self.show_profiles()
 
-    def _place_cross(self, column: float, row: float) -> None:
+    def place_cross(self, column: float, row: float) -> None:
         """Cross the profile lines at the pixel nearest ``(column, row)`` on the
         sensor.
         """
-        height, width = self._camera_data.resolution
+        height, width = self.geometry.resolution
         column = min(max(math.floor(column + 0.5), 0), width - 1)
         row = min(max(math.floor(row + 0.5), 0), height - 1)
-        self._cross = (column, row)
-        self._line_y.setPos(self._sensor_x[column])
-        self._line_x.setPos(self._sensor_y[row])
+        self.cross = (column, row)
+        self.line_y.setPos(self.sensor_x[column])
+        self.line_x.setPos(self.sensor_y[row])
 
-    def _set_colormap(self, name: str) -> None:
+    def show_markers(self, markers: Sequence[_Marker]) -> None:
+        """Draw ``markers`` as cyan crosses with their descriptions, on the image and
+        in the inset.
+        """
+        x = [marker.x / 1e-6 for marker in markers]
+        y = [marker.y / 1e-6 for marker in markers]
+        self.marker_crosses.setData(x, y)
+        self.inset_markers.setData(x, y)
+        for view, labels in (
+            (self.plot, self.marker_labels),
+            (self.inset, self.inset_labels),
+        ):
+            for label in labels:
+                view.removeItem(label)
+            labels.clear()
+            for marker, marker_x, marker_y in zip(markers, x, y):
+                label = pg.TextItem(marker.description, color=_CYAN, anchor=(0, 1))
+                label.setPos(marker_x, marker_y)
+                view.addItem(label)
+                labels.append(label)
+
+    def set_colormap(self, name: str) -> None:
         """Draw the frame, the inset and the colorbar with the matplotlib colormap
         ``name``.
         """
         colormap = pg.colormap.get(name, source="matplotlib")
-        self._colorbar.setColorMap(colormap)
-        self._inset_image.setColorMap(colormap)
+        self.colorbar.setColorMap(colormap)
+        self.inset_image.setColorMap(colormap)
 
-    def _shown(self, counts: NDArray[np.float64]) -> NDArray[np.float64]:
+    def _shown(
+        self, counts: NDArray[np.float64], options: _ImageOptions
+    ) -> NDArray[np.float64]:
         """Return ``counts`` as the inset shows them, and the image unless Residual is
         ticked.
 
@@ -646,45 +789,94 @@ class _ImageViewMixin:
           as 1.
         - Otherwise, return the counts.
         """
-        if self._log_levels.isChecked():
+        if options.log_levels:
             return np.log10(np.maximum(counts, 1.0))
         return counts
 
-    def _redraw_frame(self, *_) -> None:
-        """Redraw the last frame in the image and the inset, and span their colours."""
-        if self._frame is not None:
-            self._show_image(self._frame, self._analysis)
-            self._show_inset(self._frame, self._analysis)
-        self._show_levels()
+    def redraw(self, options: _ImageOptions) -> None:
+        """Redraw the frame that the image shows, in the image and the inset, and span
+        their colours.
+        """
+        frame, analysis = self.frame, self.analysis
+        if frame is not None and analysis is not None:
+            self._show_image(frame, analysis, options)
+            self._show_inset(frame, analysis, options)
+        self.show_levels(options)
 
-    def _show_levels(self, *_) -> None:
+    def show_levels(self, options: _ImageOptions) -> None:
         """Span the colours of the image and of the inset.
 
-        - If Auto is ticked, span them from 0 to the last frame's brightest pixel, and
+        - If Auto is ticked, span them from 0 to the shown frame's brightest pixel, and
           at least 1 count.
-        - Otherwise, or before the first frame, span them from 0 to the camera's full
-          scale.
+        - Otherwise, or without a frame, span them from 0 to the camera's full scale.
         - If Log is ticked, span them from 1 count, and to at least 10 counts.
         - If Residual is ticked, span the image's colours from -m to m, with m the
           largest residual in the box, and at least 1 count.
         """
-        top = self._camera.max_pixel_value
-        if self._auto_levels.isChecked() and self._frame is not None:
-            top = max(float(self._frame.max()), 1.0)
-        log = self._log_levels.isChecked()
+        top = self.full_scale
+        if options.auto_levels and self.frame is not None:
+            top = max(float(self.frame.max()), 1.0)
+        log = options.log_levels
         # With Log, the image and the inset hold log10 of the counts.
         levels = (0, math.log10(max(top, 10.0))) if log else (0, top)
-        self._inset_image.setLevels(levels)
-        if self._residual_shown.isChecked() and self._analysis is not None:
+        self.inset_image.setLevels(levels)
+        if options.residual and self.analysis is not None:
             # The image holds the residual. 0 sits in the middle of the colours.
-            box = self._analysis.box.crop(self._image.image)
+            residual = self.image.image
+            # show_frame keeps the analysis and draws the image together, so the image
+            # holds an array whenever the view holds an analysis.
+            assert residual is not None
+            box = self.analysis.box.crop(residual)
             largest = max(float(np.abs(box).max()), 1.0)
             levels, log = (-largest, largest), False
-        self._colorbar.setLevels(levels)
-        axis = self._colorbar.axis
+        self.colorbar.setLevels(levels)
+        axis = self.colorbar.axis
         axis.setLogMode(log)
         # On a log axis taller than about 540 px, pyqtgraph labels the ticks between
         # the powers of ten and leaves out the 1. So with Log, only the powers of ten
         # get labels. Without Log, the axis gets pyqtgraph's default ticks back.
         axis.setTickSpacing(levels=[(1.0, 0.0)] if log else None)
         axis.setStyle(maxTextLevel=0 if log else 2)
+
+    def view_region(self) -> ROI:
+        """Return the pixels of the shown frame with centres in the view's rectangle,
+        within the sensor.
+        """
+        view = self.plot.vb.viewRect()
+        geometry = self.geometry
+        corners = (
+            metres_to_pixel(
+                (x * 1e-6, y * 1e-6), geometry.pixel_size, geometry.resolution
+            )
+            for x, y in ((view.left(), view.top()), (view.right(), view.bottom()))
+        )
+        (first_column, first_row), (last_column, last_row) = corners
+        height, width = geometry.resolution
+        left, right = sorted((first_column, last_column))
+        top, bottom = sorted((first_row, last_row))
+        left = min(max(math.ceil(left), 0), width - 1)
+        top = min(max(math.ceil(top), 0), height - 1)
+        right = min(max(math.floor(right), left), width - 1)
+        bottom = min(max(math.floor(bottom), top), height - 1)
+        return ROI.from_bounds(top, bottom + 1, left, right + 1)
+
+    def sensor_point(self, event) -> tuple[float, float] | None:
+        """Return the point under a click ``event`` on the image, in metres.
+
+        - If the click isn't a left click, or lands outside the sensor's pixels,
+          return None.
+        """
+        view = self.plot.vb
+        position = event.scenePos()
+        if event.button() != QtCore.Qt.MouseButton.LeftButton:
+            return None
+        if not view.sceneBoundingRect().contains(position):
+            return None
+        point = view.mapSceneToView(position)
+        x, y = point.x() * 1e-6, point.y() * 1e-6
+        geometry = self.geometry
+        column, row = metres_to_pixel((x, y), geometry.pixel_size, geometry.resolution)
+        height, width = geometry.resolution
+        if not (-0.5 <= column < width - 0.5 and -0.5 <= row < height - 0.5):
+            return None
+        return x, y

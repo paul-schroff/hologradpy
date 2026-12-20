@@ -108,7 +108,7 @@ def test_an_exposure_inside_the_bounds_reads_back(camera: Camera) -> None:
     low, high = camera.exposure_search_bounds
     exposures = np.geomspace(max(low, 1e-5), min(high, 0.1), 5)
 
-    with camera.preserve_exposure_gain_and_roi():
+    with camera.preserve_settings():
         for exposure in exposures:
             camera.set_exposure(float(exposure))
             assert camera.get_exposure() == pytest.approx(
@@ -128,7 +128,7 @@ def test_a_gain_inside_the_bounds_reads_back(camera: Camera) -> None:
     low, high = bounds
 
     applied = []
-    with camera.preserve_exposure_gain_and_roi():
+    with camera.preserve_settings():
         for gain in np.linspace(low, high, 5):
             camera.set_gain(float(gain))
             applied.append(camera.get_gain())

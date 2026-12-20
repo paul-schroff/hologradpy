@@ -592,7 +592,7 @@ class FeedbackCorrectorBase(ABC):
             leave=False,
         )
         with (
-            self.camera.preserve_exposure_gain_and_roi(full_sensor=True),
+            self.camera.preserve_settings(full_sensor=True),
             ProgressBar(
                 total=iterations,
                 description="Camera feedback",

@@ -8,7 +8,7 @@ import inspect
 import math
 import warnings
 from collections.abc import Callable, Collection, Mapping
-from dataclasses import astuple, dataclass, fields, replace
+from dataclasses import astuple, dataclass, field, fields, replace
 from numbers import Real
 
 import numpy as np
@@ -439,7 +439,7 @@ class _Analysis:
         fitted_x: The fit summed as ``profile_x`` is, or None without a fit.
         fitted_y: The fit summed as ``profile_y`` is, or None without a fit.
         plateau_rms: The plateau's RMS error, or None without a top hat or a line.
-        numbers: The fit's numbers with their errors, by their keys, or None without a
+        numbers: The fit's numbers with their errors, by their keys, empty without a
             beam.
         parameters: The fitted value of each parameter in the Parameters table, by its
             key, or None without a fit of the chosen fit.
@@ -456,7 +456,7 @@ class _Analysis:
     fitted_x: NDArray[np.float64] | None = None
     fitted_y: NDArray[np.float64] | None = None
     plateau_rms: float | None = None
-    numbers: dict[str, tuple[float, float]] | None = None
+    numbers: dict[str, tuple[float, float]] = field(default_factory=dict)
     parameters: dict[str, float] | None = None
 
 
@@ -476,17 +476,27 @@ def _analyse(
 ) -> _Analysis:
     """Search ``frame`` for the beam in a box, and fit ``fit`` to it. A top hat, a line
     and a user's function start from a Gaussian fit.
+
+    Raises:
+        ValueError: ``held`` names parameters of the window's own fit, and ``values``
+            is None.
     """
     background = _background(frame)
     least_peak = peak_fraction * full_scale
     own = fit if isinstance(fit, _FitFunction) else None
     kind = None if own is not None else _SHAPES.get(fit)
-    fixed = {} if own is not None else {key: values[key] for key in held}
+    fixed: dict[str, float] = {}
+    if own is None and held:
+        if values is None:
+            raise ValueError(
+                f"Parameters held without values: {', '.join(sorted(held))}."
+            )
+        fixed = {key: values[key] for key in held}
     if kind is not None and isinstance(previous, kind):
         shape = _fit_shape(
             frame, pixel_size, least_peak, background, previous, rms_width, fixed
         )
-        if shape.beam is not None:
+        if shape is not None and shape.beam is not None:
             return shape
     gaussian = previous if isinstance(previous, GaussianBeam) else None
     analysis = _track_gaussian(
@@ -499,10 +509,12 @@ def _analyse(
         box_radii,
         fixed if fit == "Gaussian" else {},
     )
-    if analysis.beam is None:
+    beam = analysis.beam
+    # _track_gaussian finds a Gaussian beam or none.
+    if not isinstance(beam, GaussianBeam):
         return analysis
     if own is not None:
-        return _fit_own(frame, analysis, own, values or own.starts, held)
+        return _fit_own(frame, analysis, beam, own, values or own.starts, held)
     if kind is None:
         return analysis
     pitch = (float(pixel_size[0]) + float(pixel_size[1])) / 2
@@ -511,11 +523,13 @@ def _analyse(
         pixel_size,
         least_peak,
         background,
-        _shape_from(kind, analysis.beam, pitch, background),
+        _shape_from(kind, beam, pitch, background),
         rms_width,
         fixed,
     )
-    return _without_fit(analysis) if shape.beam is None else shape
+    if shape is None or shape.beam is None:
+        return _without_fit(analysis)
+    return shape
 
 
 def _background(frame: NDArray[np.float64]) -> float:
@@ -539,8 +553,9 @@ def _summed(
 ) -> _Analysis:
     """Return the analysis of ``box`` without a beam."""
     top, bottom, left, right = box.to_bounds()
-    x, _ = pixel_to_metres((np.arange(left, right), top), pixel_size, frame.shape)
-    _, y = pixel_to_metres((left, np.arange(top, bottom)), pixel_size, frame.shape)
+    x, y = pixel_to_metres(
+        (np.arange(left, right), np.arange(top, bottom)), pixel_size, frame.shape
+    )
     signal = box.crop(frame) - background
     return _Analysis(box, x, y, signal.sum(axis=0), signal.sum(axis=1), background)
 
@@ -656,19 +671,20 @@ def _track_gaussian(
     )
     if not held:
         return analysis
-    return _refit_gaussian(analysis, blocks, side, pixel_size, frame.shape, held)
+    return _refit_gaussian(analysis, beam, blocks, side, pixel_size, frame.shape, held)
 
 
 def _refit_gaussian(
     analysis: _Analysis,
+    tracked: GaussianBeam,
     blocks: NDArray[np.float64],
     side: int,
     pixel_size: tuple[float, float],
     resolution: tuple[int, int],
     held: Mapping[str, float],
 ) -> _Analysis:
-    """Fit the Gaussian beam of ``analysis`` again, with the parameters ``held`` at
-    their values.
+    """Fit the ``tracked`` Gaussian beam of ``analysis`` again, with the parameters
+    ``held`` at their values.
     """
     top, left = analysis.box.top_row, analysis.box.left_column
     rows, columns = np.indices(blocks.shape)
@@ -679,7 +695,7 @@ def _refit_gaussian(
         resolution,
     )
     attributes = {_ATTRIBUTES.get(key, key): value for key, value in held.items()}
-    start = replace(_GaussianFields.from_beam(analysis.beam), **attributes)
+    start = replace(_GaussianFields.from_beam(tracked), **attributes)
 
     def model(
         points: NDArray[np.float64], values: NDArray[np.float64]
@@ -798,13 +814,17 @@ def _fit_shape(
     start: _TopHat | _Line,
     rms_width: float | None,
     held: Mapping[str, float],
-) -> _Analysis:
+) -> _Analysis | None:
     """Fit a top hat or a line to ``frame`` in a box around ``start``, starting at
     ``start``, with the parameters ``held`` at their values.
+
+    - If the box lies off the sensor, as a held centre can put it, return None.
     """
     attributes = {_ATTRIBUTES.get(key, key): value for key, value in held.items()}
     start = replace(start, **attributes)
     box = _shape_box(start, pixel_size, frame.shape, rms_width)
+    if box is None:
+        return None
     searched, crop = _searched(frame, box, pixel_size, least_peak, background)
     if crop is None:
         return searched
@@ -909,20 +929,20 @@ def _fit_parameters(
 def _fit_own(
     frame: NDArray[np.float64],
     analysis: _Analysis,
+    tracked: GaussianBeam,
     function: _FitFunction,
     values: Mapping[str, float],
     held: Collection[str],
 ) -> _Analysis:
-    """Fit the user's ``function`` to the box of ``analysis``, which holds a Gaussian
-    beam.
+    """Fit the user's ``function`` to the box of ``analysis``, which holds the
+    ``tracked`` Gaussian beam.
 
     - If the fit fails, or the function isn't finite at the fitted values, return the
       beam's centre and the box's power, without a fit.
     """
-    beam = analysis.beam
     grid_x, grid_y = np.meshgrid(
-        (analysis.x - beam.shift_x) / 1e-6,
-        (analysis.y - beam.shift_y) / 1e-6,
+        (analysis.x - tracked.shift_x) / 1e-6,
+        (analysis.y - tracked.shift_y) / 1e-6,
     )
     signal = analysis.box.crop(frame) - analysis.background
     names = function.parameters
@@ -940,28 +960,35 @@ def _fit_own(
         signal.ravel(),
     )
     numbers = {key: analysis.numbers[key] for key in _OWN_KEYS}
-    fitted = None if fit is None else function.evaluate(grid_x, grid_y, fit[0])
-    if fitted is None or not np.isfinite(fitted).all():
-        return replace(
-            analysis,
-            fitted=None,
-            fitted_x=None,
-            fitted_y=None,
-            numbers=numbers,
-            parameters=None,
-        )
+    failed = replace(
+        analysis,
+        fitted=None,
+        fitted_x=None,
+        fitted_y=None,
+        numbers=numbers,
+        parameters=None,
+    )
+    if fit is None:
+        return failed
     fitted_values, covariance = fit
+    fitted = function.evaluate(grid_x, grid_y, fitted_values)
+    if not np.isfinite(fitted).all():
+        return failed
     with np.errstate(invalid="ignore"):
         errors = np.sqrt(np.diag(covariance))
+    fitted_numbers = dict(numbers)
     for name, value, error in zip(names, fitted_values, errors):
-        numbers[name] = (float(value), math.nan if name in held else float(error))
+        fitted_numbers[name] = (
+            float(value),
+            math.nan if name in held else float(error),
+        )
     return replace(
         analysis,
         fitted=fitted,
         fitted_x=fitted.sum(axis=0),
         fitted_y=fitted.sum(axis=1),
-        numbers=numbers,
-        parameters={name: numbers[name][0] for name in names},
+        numbers=fitted_numbers,
+        parameters={name: fitted_numbers[name][0] for name in names},
     )
 
 
@@ -1010,8 +1037,11 @@ def _shape_box(
     pixel_size: tuple[float, float],
     resolution: tuple[int, int],
     rms_width: float | None,
-) -> ROI:
-    """Return the box a top hat's or a line's fit runs in."""
+) -> ROI | None:
+    """Return the box a top hat's or a line's fit runs in, trimmed to the sensor.
+
+    - If no part of the box lies on the sensor, return None.
+    """
     extents = shape.half_extents
     plateau = _rms_half_sides(shape, rms_width)
     half_along, half_across = (max(pair) for pair in zip(extents, plateau))
@@ -1023,7 +1053,11 @@ def _shape_box(
     half_x = max(math.ceil(reach_x), _SMALLEST_HALF_SIDE)
     half_y = max(math.ceil(reach_y), _SMALLEST_HALF_SIDE)
     centre = metres_to_pixel((shape.shift_x, shape.shift_y), pixel_size, resolution)
-    return ROI.centered(centre, (2 * half_y + 1, 2 * half_x + 1)).trimmed_to(resolution)
+    box = ROI.centered(centre, (2 * half_y + 1, 2 * half_x + 1))
+    try:
+        return box.trimmed_to(resolution)
+    except ValueError:  # No part of the box lies on the sensor.
+        return None
 
 
 def _rms_half_sides(
@@ -1110,8 +1144,8 @@ def _longer_side(pixel_size: tuple[float, float], resolution: tuple[int, int]) -
 
 
 def _turned(
-    x: NDArray | float, y: NDArray | float, angle_degrees: float
-) -> tuple[NDArray | float, NDArray | float]:
+    x: NDArray[np.float64], y: NDArray[np.float64], angle_degrees: float
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """Return the positions ``x`` and ``y`` on axes turned counterclockwise by
     ``angle_degrees``: first along the axis turned from x, then along the axis turned
     from y.
@@ -1184,6 +1218,4 @@ def _residual(frame: NDArray[np.float64], analysis: _Analysis) -> NDArray[np.flo
 def _sample_numbers(analysis: _Analysis, fit: str) -> dict[str, tuple[float, float]]:
     """Return the numbers a recording keeps from one update, each with its error."""
     numbers = analysis.numbers
-    if numbers is None:
-        return {}
     return numbers if isinstance(analysis.beam, _SHAPES.get(fit, GaussianBeam)) else {}

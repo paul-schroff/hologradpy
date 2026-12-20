@@ -216,6 +216,10 @@ class CaptureStore(_SampleStore):
 
         Returns:
             CaptureStore: Open for appending. Close it, or use it as a context manager.
+
+        Raises:
+            ValueError: The levels change when stored at their depth, for example
+                levels above 255 without ``phase_bitdepth``.
         """
         tree = _tree(record, phase_bitdepth)
         if slm_levels is not None:
@@ -244,6 +248,10 @@ class CaptureStore(_SampleStore):
     ) -> Path:
         """Write a complete capture in one call, for one that fits in memory. Without
         ``slm_levels``, the file holds the frames and the record only.
+
+        Raises:
+            ValueError: The levels change when stored at their depth, for example
+                levels above 255 without ``phase_bitdepth``.
         """
         tree = _tree(record, phase_bitdepth)
         tree[_BLOCK_NAMES["camera_image"]] = _stack(
@@ -360,8 +368,18 @@ def _stack(
     phase_bitdepth: int | None,
     frame_dtype: DTypeLike = SAMPLE_DTYPE,
 ) -> NDArray:
-    """The series as one array, in the width the samples justify."""
-    return np.asarray(
-        np.stack([np.asarray(a) for a in arrays]),
-        dtype=_dtype_for(series, phase_bitdepth, frame_dtype),
-    )
+    """The series as one array, in the width the samples justify.
+
+    Raises:
+        ValueError: SLM levels change when stored in the width of ``phase_bitdepth``,
+            for example levels above 255 without a depth.
+    """
+    stacked = np.stack([np.asarray(a) for a in arrays])
+    stored = np.asarray(stacked, dtype=_dtype_for(series, phase_bitdepth, frame_dtype))
+    if series == "slm_levels" and not np.array_equal(stored, stacked):
+        raise ValueError(
+            f"The SLM levels span {stacked.min()} to {stacked.max()}, and storing them "
+            f"as {stored.dtype} changes them. Give the depth they were quantized at as "
+            "phase_bitdepth."
+        )
+    return stored

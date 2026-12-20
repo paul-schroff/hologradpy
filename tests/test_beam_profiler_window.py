@@ -26,9 +26,9 @@ import numpy as np
 import pytest
 import torch
 
-# The beam profiler needs pyqtgraph. Without a Qt binding, pyqtgraph raises
-# ImportError.
-pytest.importorskip("pyqtgraph", exc_type=ImportError)
+# The beam profiler needs pyqtgraph 0.14 or later. Without a Qt binding, pyqtgraph
+# raises ImportError.
+pytest.importorskip("pyqtgraph", minversion="0.14", exc_type=ImportError)
 
 import pyqtgraph as pg
 from pyqtgraph.Qt import QtCore, QtGui, QtWidgets
@@ -193,6 +193,58 @@ def test_an_exception_from_the_camera_closes_the_window_and_is_raised():
     )
 
 
+def test_an_exception_behind_a_file_dialog_closes_the_window_once_the_dialog_returns(
+    monkeypatch,
+):
+    returned = []
+    save_dialog = QtWidgets.QFileDialog.getSaveFileName
+
+    def ask(parent, title, folder, file_filter):
+        # The camera fails at the second update behind the dialog, and the dialog is
+        # cancelled half a second after it opens.
+        camera._fail_at = camera.captured_frames + 2
+        QtCore.QTimer.singleShot(
+            500, lambda: QtWidgets.QApplication.activeModalWidget().reject()
+        )
+        answer = save_dialog(
+            parent,
+            title,
+            folder,
+            file_filter,
+            options=QtWidgets.QFileDialog.Option.DontUseNativeDialog,
+        )
+        returned.append(answer)
+        return answer
+
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", ask)
+    camera = SpotCamera(
+        actions={3: lambda: _click_button("Save settings\N{HORIZONTAL ELLIPSIS}")}
+    )
+
+    with pytest.raises(CameraFailure, match="Frame 5 failed"):
+        profile_beam(camera)
+
+    assert returned == [("", "")]
+    # The updates stopped at the failure.
+    assert camera.captured_frames == 4
+
+
+class _UnclosableCamera(SpotCamera):
+    """A :class:`SpotCamera` that raises on closing, as an unplugged camera does."""
+
+    def close(self) -> None:
+        raise CameraFailure("Camera 14942 is gone.")
+
+
+def test_an_error_from_closing_the_camera_keeps_the_windows_error_as_its_context():
+    camera = _UnclosableCamera(fail_at=3)
+
+    with pytest.raises(CameraFailure, match="is gone") as raised:
+        profile_beam({"spot": lambda: camera})
+
+    assert str(raised.value.__context__) == "Frame 3 failed."
+
+
 def test_the_window_reads_the_whole_sensor_and_puts_the_camera_back():
     camera = SpotCamera(actions={3: _click_autoexpose, 8: _close})
     region = ROI(10, 20, 50, 60)
@@ -214,8 +266,8 @@ def test_saturated_pixels_turn_red_and_the_status_says_so():
     try:
         window._update()
 
-        assert window._saturation.isVisible()
-        assert "Saturated" in window._status.text()
+        assert window._image.saturation.isVisible()
+        assert "Saturated" in window._controls.status.text()
     finally:
         window._widget.close()
 
@@ -226,10 +278,10 @@ def test_an_unsaturated_frame_shows_no_red_and_no_warning():
     try:
         window._update()
 
-        assert not window._saturation.isVisible()
-        assert "Saturated" not in window._status.text()
+        assert not window._image.saturation.isVisible()
+        assert "Saturated" not in window._controls.status.text()
         # The brightest pixel lies 0.5 px from the spot's centre: 99.2 counts.
-        assert "Peak 99 of 1023" in window._status.text()
+        assert "Peak 99 of 1023" in window._controls.status.text()
     finally:
         window._widget.close()
 
@@ -241,11 +293,11 @@ def test_the_window_fits_the_spot_and_shows_its_numbers():
         window._update()
         window._update()
 
-        assert window._beam.beam_radius_major == pytest.approx(8e-6, rel=0.01)
-        assert "Major radius" in window._numbers.text()
-        assert "8.0 \N{MICRO SIGN}m" in window._numbers.text()
-        assert len(window._ellipse.getData()[0]) > 0
-        assert len(window._outline.getData()[0]) == 5
+        assert window._tracker.beam.beam_radius_major == pytest.approx(8e-6, rel=0.01)
+        assert "Major radius" in window._controls.numbers.text()
+        assert "8.0 \N{MICRO SIGN}m" in window._controls.numbers.text()
+        assert len(window._image.ellipse.getData()[0]) > 0
+        assert len(window._image.outline.getData()[0]) == 5
     finally:
         window._widget.close()
 
@@ -254,20 +306,20 @@ def test_show_ellipse_hides_and_shows_the_fitted_ellipse_1_px_wide():
     window = _ProfilerWindow(SpotCamera(counts_per_second=5e5))
     try:
         window._update()
-        assert window._ellipse_shown.isChecked()
-        assert window._ellipse.isVisible()
-        assert window._ellipse.opts["pen"].widthF() == 1
+        assert window._controls.ellipse_shown.isChecked()
+        assert window._image.ellipse.isVisible()
+        assert window._image.ellipse.opts["pen"].widthF() == 1
 
-        window._ellipse_shown.setChecked(False)
+        window._controls.ellipse_shown.setChecked(False)
         window._update()
 
-        assert not window._ellipse.isVisible()
-        assert "Major radius" in window._numbers.text()
+        assert not window._image.ellipse.isVisible()
+        assert "Major radius" in window._controls.numbers.text()
 
-        window._ellipse_shown.setChecked(True)
+        window._controls.ellipse_shown.setChecked(True)
 
-        assert window._ellipse.isVisible()
-        assert len(window._ellipse.getData()[0]) > 0
+        assert window._image.ellipse.isVisible()
+        assert len(window._image.ellipse.getData()[0]) > 0
     finally:
         window._widget.close()
 
@@ -278,21 +330,21 @@ def test_diameters_show_at_once_in_the_panel_and_on_the_timed_series_page():
     try:
         window._update()
         window._update()
-        major = window._beam.beam_radius_major / 1e-6  # um
+        major = window._tracker.beam.beam_radius_major / 1e-6  # um
 
         # The panel changes without another frame.
-        window._diameters.setChecked(True)
+        window._controls.diameters.setChecked(True)
 
-        numbers = window._numbers.text()
+        numbers = window._controls.numbers.text()
         assert (
             f"<td>Major diameter</td><td align='right'>{2 * major:.1f} \N{MICRO SIGN}m"
             in numbers
         )
         assert page.plot_box.findText("Major diameter") >= 0
 
-        window._diameters.setChecked(False)
+        window._controls.diameters.setChecked(False)
 
-        numbers = window._numbers.text()
+        numbers = window._controls.numbers.text()
         assert (
             f"<td>Major radius</td><td align='right'>{major:.1f} \N{MICRO SIGN}m"
             in numbers
@@ -396,7 +448,7 @@ def _counts_value(text: str) -> float:
 
 def _per_ms(window: _ProfilerWindow) -> tuple[float, float]:
     """The panel's Peak per ms and Power per ms, in counts."""
-    text = window._numbers.text()
+    text = window._controls.numbers.text()
     values = []
     for name in ("Peak per ms", "Power per ms"):
         cell = re.search(f"<td>{name}</td><td align='right'>([^<]+)</td>", text)
@@ -422,7 +474,7 @@ def test_the_peak_and_the_power_per_ms_divide_by_the_frames_equivalent_exposure(
         # Continuous autoexposure takes the peak from 400 counts to 921, so the
         # exposure from 2 ms to about 4.6 ms, after the frame. The frame's numbers
         # divide by the exposure it was taken with.
-        window._continuous.setChecked(True)
+        window._controls.continuous.setChecked(True)
         window._update()
 
         assert camera.get_equivalent_exposure() > 3e-3
@@ -438,8 +490,8 @@ def test_without_a_beam_the_panel_says_so():
     try:
         window._update()
 
-        assert window._beam is None
-        assert "No beam" in window._numbers.text()
+        assert window._tracker.beam is None
+        assert "No beam" in window._controls.numbers.text()
     finally:
         window._widget.close()
 
@@ -452,17 +504,17 @@ def test_a_click_tracks_a_dimmer_spot_and_autoexpose_meters_it():
         window._update()
         QtWidgets.QApplication.processEvents()
         # Without a click, the window tracks the brighter spot, at column 80.3.
-        assert window._beam.shift_x == pytest.approx(0.3e-6, abs=0.1e-6)
+        assert window._tracker.beam.shift_x == pytest.approx(0.3e-6, abs=0.1e-6)
 
         x, y = pixel_to_metres(SECOND_SPOT, camera.pixel_size, SENSOR)
-        point = window._plot.vb.mapViewToScene(QtCore.QPointF(x / 1e-6, y / 1e-6))
-        window._track_button.click()
+        point = window._image.plot.vb.mapViewToScene(QtCore.QPointF(x / 1e-6, y / 1e-6))
+        window._controls.track_button.click()
         window._clicked(_LeftClick(point))
         window._update()
         window._update()
 
-        assert window._beam.shift_x == pytest.approx(x, abs=0.1e-6)
-        assert window._beam.shift_y == pytest.approx(y, abs=0.1e-6)
+        assert window._tracker.beam.shift_x == pytest.approx(x, abs=0.1e-6)
+        assert window._tracker.beam.shift_y == pytest.approx(y, abs=0.1e-6)
 
         _click_autoexpose()
         window._update()
@@ -470,7 +522,35 @@ def test_a_click_tracks_a_dimmer_spot_and_autoexpose_meters_it():
         # Autoexpose meters the fit's box, so the dimmer spot peaks at 90 % of full
         # scale.
         assert window.error is None
-        assert window._beam.intensity == pytest.approx(0.9 * FULL_SCALE, rel=0.1)
+        beam = window._tracker.beam
+        assert beam.intensity == pytest.approx(0.9 * FULL_SCALE, rel=0.1)
+    finally:
+        window._widget.close()
+
+
+def test_after_a_change_of_fit_a_lost_beam_is_found_again_anywhere():
+    camera = SpotCamera(counts_per_second=5e5)
+    window = _ProfilerWindow(camera)
+    try:
+        window._update()
+        # Each change of fit starts the fit at the centre of the last box.
+        window._controls.fits.setCurrentText("Top hat")
+        window._controls.fits.setCurrentText("Gaussian")
+        window._update()
+        camera._spot = np.zeros(SENSOR)
+        window._update()
+        assert window._controls.numbers.text() == "<b>No beam</b>"
+
+        # The beam comes back 60 px left of where it was lost.
+        rows, columns = np.mgrid[0 : SENSOR[0], 0 : SENSOR[1]]
+        camera._spot = np.exp(
+            -2 * ((columns - 20.3) ** 2 + (rows - 60.6) ** 2) / 8.0**2
+        )
+        window._update()
+
+        x, y = pixel_to_metres((20.3, 60.6), camera.pixel_size, SENSOR)
+        beam = window._tracker.beam
+        assert (beam.shift_x, beam.shift_y) == pytest.approx((x, y), abs=0.1e-6)
     finally:
         window._widget.close()
 
@@ -480,29 +560,29 @@ def test_the_top_hat_fit_shows_its_numbers_and_outlines_its_plateau():
     window = _ProfilerWindow(camera)
     try:
         window._update()
-        assert not window._rms_width.isEnabled()
+        assert not window._controls.rms_width.isEnabled()
 
-        window._fits.setCurrentText("Top hat")
+        window._controls.fits.setCurrentText("Top hat")
         for _ in range(3):
             window._update()
 
-        assert "<b>Top hat fit</b>" in window._numbers.text()
-        assert "RMS error" in window._numbers.text()
-        assert window._beam.angle_degrees == pytest.approx(10.0, abs=0.3)
-        assert window._rms_width.isEnabled()
-        assert len(window._ellipse.getData()[0]) == 0
-        assert window._plateau.isVisible()
+        assert "<b>Top hat fit</b>" in window._controls.numbers.text()
+        assert "RMS error" in window._controls.numbers.text()
+        assert window._tracker.beam.angle_degrees == pytest.approx(10.0, abs=0.3)
+        assert window._controls.rms_width.isEnabled()
+        assert len(window._image.ellipse.getData()[0]) == 0
+        assert window._image.plateau.isVisible()
         # The plateau is 40 um wide, turned by 10 degrees, so it spans
         # 40 (cos 10 + sin 10) = 46.3 um along x.
-        x, _ = window._plateau.getData()
+        x, _ = window._image.plateau.getData()
         assert x.max() - x.min() == pytest.approx(46.3, abs=0.3)
 
-        window._rms_width.setValue(20.0)
+        window._controls.rms_width.setValue(20.0)
         window._update()
 
-        x, _ = window._plateau.getData()
+        x, _ = window._image.plateau.getData()
         assert x.max() - x.min() == pytest.approx(23.2, abs=0.1)
-        edges = sorted(edge.value() for edge in window._edges_x)
+        edges = sorted(edge.value() for edge in window._image.edges_x)
         assert edges == pytest.approx([x.min(), x.max()])
     finally:
         window._widget.close()
@@ -513,49 +593,49 @@ def test_unticking_fit_beam_stops_the_fit_until_it_is_ticked_again():
     # Shown, the image shows the whole sensor.
     window = _shown(_ProfilerWindow(camera))
     needs_a_fit = (
-        window._fits,
-        window._rms_width,
-        window._track_button,
-        window._follow,
+        window._controls.fits,
+        window._controls.rms_width,
+        window._controls.track_button,
+        window._controls.follow,
         window._series_page.record,
     )
     try:
-        window._fits.setCurrentText("Top hat")
+        window._controls.fits.setCurrentText("Top hat")
         for _ in range(3):
             window._update()
-        window._track_button.click()
+        window._controls.track_button.click()
 
-        window._fit_beam.setChecked(False)
+        window._controls.fit_beam.setChecked(False)
         window._update()
         # The view fits the sensor as Qt draws the frame.
         QtWidgets.QApplication.processEvents()
 
-        assert window._beam is None
-        assert window._numbers.text() == "<b>Fitting off</b>"
-        assert len(window._outline.getData()[0]) == 0
-        assert len(window._inset_box.getData()[0]) == 0
-        assert window._inset_centre.getData()[0].size == 0
-        assert not window._plateau.isVisible()
+        assert window._tracker.beam is None
+        assert window._controls.numbers.text() == "<b>Fitting off</b>"
+        assert len(window._image.outline.getData()[0]) == 0
+        assert len(window._image.inset_box.getData()[0]) == 0
+        assert window._image.inset_centre.getData()[0].size == 0
+        assert not window._image.plateau.isVisible()
         # The profiles sum the 160 columns and 120 rows in view, with no fit.
-        signal = window._frame - window._analysis.background
+        signal = window._last_frame.frame - window._last_frame.analysis.background
         for profile, summed in (
-            (window._profile_x.getData()[1], signal.sum(0)),
-            (window._profile_y.getData()[0], signal.sum(1)),
+            (window._image.profile_x.getData()[1], signal.sum(0)),
+            (window._image.profile_y.getData()[0], signal.sum(1)),
         ):
             np.testing.assert_allclose(profile, summed, atol=1e-6)
-        assert window._fitted_x.getData()[0] is None
-        assert not window._track_button.isChecked()
+        assert window._image.fitted_x.getData()[0] is None
+        assert not window._controls.track_button.isChecked()
         assert not any(control.isEnabled() for control in needs_a_fit)
 
-        window._fit_beam.setChecked(True)
+        window._controls.fit_beam.setChecked(True)
         for _ in range(3):
             window._update()
 
         # The Fit box kept the top hat.
-        assert "<b>Top hat fit</b>" in window._numbers.text()
-        assert window._beam.angle_degrees == pytest.approx(10.0, abs=0.3)
-        assert window._plateau.isVisible()
-        assert len(window._outline.getData()[0]) == 5
+        assert "<b>Top hat fit</b>" in window._controls.numbers.text()
+        assert window._tracker.beam.angle_degrees == pytest.approx(10.0, abs=0.3)
+        assert window._image.plateau.isVisible()
+        assert len(window._image.outline.getData()[0]) == 5
         assert all(control.isEnabled() for control in needs_a_fit)
     finally:
         window._widget.close()
@@ -570,20 +650,56 @@ def test_without_the_fit_autoexpose_meters_the_whole_sensor():
         QtWidgets.QApplication.processEvents()
         # The fit's box holds the dimmer spot, and leaves out the brighter one.
         x, y = pixel_to_metres(SECOND_SPOT, camera.pixel_size, SENSOR)
-        point = window._plot.vb.mapViewToScene(QtCore.QPointF(x / 1e-6, y / 1e-6))
-        window._track_button.click()
+        point = window._image.plot.vb.mapViewToScene(QtCore.QPointF(x / 1e-6, y / 1e-6))
+        window._controls.track_button.click()
         window._clicked(_LeftClick(point))
         window._update()
-        assert window._beam.shift_x == pytest.approx(x, abs=0.1e-6)
+        assert window._tracker.beam.shift_x == pytest.approx(x, abs=0.1e-6)
 
-        window._fit_beam.setChecked(False)
+        window._controls.fit_beam.setChecked(False)
         _click_autoexpose()
         window._update()
 
         # Without the fit, Autoexpose meters the whole sensor, so the brighter spot
         # peaks at 90 % of full scale.
         assert window.error is None
-        assert window._frame.max() == pytest.approx(0.9 * FULL_SCALE, rel=0.1)
+        assert window._last_frame.frame.max() == pytest.approx(
+            0.9 * FULL_SCALE, rel=0.1
+        )
+    finally:
+        window._widget.close()
+
+
+class _StuckPixelCamera(SpotCamera):
+    """A :class:`SpotCamera` with a pixel stuck at full scale, at row 10 and column 15,
+    and that pixel in its :attr:`excluded_pixels`.
+    """
+
+    def __init__(self, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self.excluded_pixels = [(10, 15)]
+
+    def render_sensor_frame(self) -> np.ndarray:
+        frame = super().render_sensor_frame()
+        frame[10, 15] = FULL_SCALE
+        return frame
+
+
+def test_continuous_autoexposure_leaves_out_the_cameras_excluded_pixels():
+    window = _ProfilerWindow(_StuckPixelCamera())
+    try:
+        # Without the fit, the autoexposure meters the whole sensor and its stuck pixel.
+        window._controls.fit_beam.setChecked(False)
+        window._controls.continuous.setChecked(True)
+
+        for _ in range(4):
+            window._update()
+
+        # The spot's brightest pixel, which peaked at 10 % of full scale at 1 ms.
+        assert (
+            abs(window._last_frame.frame[61, 80] - 0.9 * FULL_SCALE)
+            <= 0.05 * FULL_SCALE
+        )
     finally:
         window._widget.close()
 
@@ -601,8 +717,9 @@ def _assert_the_view_fits(
     # The view fits itself as Qt draws it, after the "A" button.
     QtWidgets.QApplication.processEvents()
     if rectangle is None:
-        rectangle = window._image.mapRectToParent(window._image.boundingRect())
-    view = window._plot.vb
+        image = window._image.image
+        rectangle = image.mapRectToParent(image.boundingRect())
+    view = window._image.plot.vb
     shown = view.viewRect()
     assert (shown.center().x(), shown.center().y()) == pytest.approx(
         (rectangle.center().x(), rectangle.center().y()), abs=1e-6
@@ -615,7 +732,8 @@ def _assert_the_view_fits(
     assert scale_x == pytest.approx(scale_y)
     # The axes' numbers follow the view.
     for name, shown in zip(("bottom", "left"), view.viewRange()):
-        assert sorted(window._plot.getAxis(name).range) == pytest.approx(sorted(shown))
+        axis = window._image.plot.getAxis(name)
+        assert sorted(axis.range) == pytest.approx(sorted(shown))
 
 
 def test_a_left_drag_zooms_onto_the_rectangle():
@@ -625,7 +743,7 @@ def test_a_left_drag_zooms_onto_the_rectangle():
     try:
         window._update()
         QtWidgets.QApplication.processEvents()
-        view = window._plot.vb
+        view = window._image.plot.vb
         rectangle = QtCore.QRectF(-30.0, -20.0, 40.0, 35.0)  # um
 
         view.mouseDragEvent(
@@ -647,7 +765,7 @@ def _profile_view(window: _ProfilerWindow, axis: int):
     window._widget.show()
     window._update()
     QtWidgets.QApplication.processEvents()
-    return (window._profile_plot_x, window._profile_plot_y)[axis].vb
+    return (window._image.profile_plot_x, window._image.profile_plot_y)[axis].vb
 
 
 @pytest.mark.parametrize("axis", [0, 1])
@@ -680,7 +798,30 @@ def test_a_drag_on_a_profile_zooms_its_positions_and_leaves_its_counts(axis):
         assert view.viewRange()[1 - axis] == pytest.approx(counts)
         assert view.autoRangeEnabled()[1 - axis]
         # The image zooms with the profile.
-        assert window._plot.vb.viewRange()[axis] == pytest.approx([start, end])
+        assert window._image.plot.vb.viewRange()[axis] == pytest.approx([start, end])
+    finally:
+        window._widget.close()
+
+
+@pytest.mark.parametrize("axis", [0, 1])
+def test_a_profile_zooms_to_a_rectangle_with_the_padding_it_is_given(axis):
+    window = _ProfilerWindow(SpotCamera(counts_per_second=5e5))
+    try:
+        view = _profile_view(window, axis)
+        (low, high), counts = view.viewRange()[axis], view.viewRange()[1 - axis]
+        start, end = low + (high - low) / 4, high - (high - low) / 4
+        corners = ((start, counts[0]), (end, (counts[0] + counts[1]) / 2))
+        if axis == 1:
+            corners = tuple(corner[::-1] for corner in corners)
+
+        view.showAxRect(
+            QtCore.QRectF(QtCore.QPointF(*corners[0]), QtCore.QPointF(*corners[1])),
+            padding=0.1,
+        )
+
+        margin = 0.1 * (end - start)
+        assert view.viewRange()[axis] == pytest.approx([start - margin, end + margin])
+        assert view.viewRange()[1 - axis] == pytest.approx(counts)
     finally:
         window._widget.close()
 
@@ -698,7 +839,7 @@ def test_the_wheel_zooms_a_profile_along_its_positions_only(axis):
         assert zoomed_high - zoomed_low < 0.9 * (high - low)
         assert view.viewRange()[1 - axis] == pytest.approx(counts)
         # The image zooms with the profile.
-        assert window._plot.vb.viewRange()[axis] == pytest.approx(
+        assert window._image.plot.vb.viewRange()[axis] == pytest.approx(
             [zoomed_low, zoomed_high]
         )
     finally:
@@ -709,14 +850,14 @@ def _assert_the_profiles_follow_the_image(window: _ProfilerWindow) -> None:
     """Assert that the x profile shows the image's x range, and the y profile its y
     range.
     """
-    x_range, y_range = window._plot.vb.viewRange()
-    assert window._profile_plot_x.vb.viewRange()[0] == pytest.approx(x_range)
-    assert window._profile_plot_y.vb.viewRange()[1] == pytest.approx(y_range)
+    x_range, y_range = window._image.plot.vb.viewRange()
+    assert window._image.profile_plot_x.vb.viewRange()[0] == pytest.approx(x_range)
+    assert window._image.profile_plot_y.vb.viewRange()[1] == pytest.approx(y_range)
 
 
 def test_the_profiles_share_the_images_positions_and_line_up_with_it():
     window = _shown(_ProfilerWindow(SpotCamera(counts_per_second=5e5)))
-    image = window._plot.vb
+    image = window._image.plot.vb
     try:
         window._update()
         # The second view's y axis writes longer numbers, such as -55.20.
@@ -733,8 +874,8 @@ def test_the_profiles_share_the_images_positions_and_line_up_with_it():
             _assert_the_profiles_follow_the_image(window)
             # Each profile's plot spans the image's, to a pixel.
             shown = image.sceneBoundingRect()
-            below = window._profile_plot_x.vb.sceneBoundingRect()
-            beside = window._profile_plot_y.vb.sceneBoundingRect()
+            below = window._image.profile_plot_x.vb.sceneBoundingRect()
+            beside = window._image.profile_plot_y.vb.sceneBoundingRect()
             assert (below.left(), below.right()) == pytest.approx(
                 (shown.left(), shown.right()), abs=1.0
             )
@@ -742,11 +883,12 @@ def test_the_profiles_share_the_images_positions_and_line_up_with_it():
                 (shown.top(), shown.bottom()), abs=1.0
             )
         # The image's axes give the positions, so the profiles show none.
-        assert not window._profile_plot_x.getAxis("bottom").isVisible()
-        assert not window._profile_plot_y.getAxis("left").isVisible()
+        assert not window._image.profile_plot_x.getAxis("bottom").isVisible()
+        assert not window._image.profile_plot_y.getAxis("left").isVisible()
         # Each counts axis centres its title, which grew with the power of ten.
+        plots = window._image.profile_plot_x, window._image.profile_plot_y
         for name, along in (("left", 1), ("bottom", 0)):
-            axis = (window._profile_plot_x, window._profile_plot_y)[along].getAxis(name)
+            axis = plots[along].getAxis(name)
             title = axis.label.mapRectToScene(axis.label.boundingRect()).center()
             centre = axis.sceneBoundingRect().center()
             assert (title.x(), title.y())[along] == pytest.approx(
@@ -764,10 +906,10 @@ def test_a_profiles_a_button_or_view_all_shows_the_whole_sensor_in_all_three(
     window = _shown(_ProfilerWindow(SpotCamera(counts_per_second=5e5)))
     try:
         window._update()
-        window._plot.vb.setRange(
+        window._image.plot.vb.setRange(
             rect=QtCore.QRectF(-40.0, -30.0, 30.0, 20.0), padding=0
         )
-        profile = (window._profile_plot_x, window._profile_plot_y)[axis]
+        profile = (window._image.profile_plot_x, window._image.profile_plot_y)[axis]
 
         if view_all:
             profile.vb.autoRange()  # As View All in the profile's menu does.
@@ -792,15 +934,15 @@ def test_the_x_profile_sums_the_rows_in_view():
     try:
         window._update()
         column = round(SECOND_SPOT[0])
-        profile = window._profile_x
+        profile = window._image.profile_x
 
         # Rows round the first spot only.
-        window._plot.vb.setRange(
+        window._image.plot.vb.setRange(
             rect=QtCore.QRectF(-20.0, -20.0, 40.0, 35.0), padding=0
         )
         first_only = profile.getData()[1]
         # Rows round both spots.
-        window._plot.vb.setRange(
+        window._image.plot.vb.setRange(
             rect=QtCore.QRectF(-70.0, -20.0, 80.0, 65.0), padding=0
         )
         both = profile.getData()[1]
@@ -819,8 +961,8 @@ def test_the_profiles_counts_axes_name_a_power_of_ten_from_1000_counts():
     try:
         _profile_view(window, 0)
         axes = (
-            window._profile_plot_x.getAxis("left"),
-            window._profile_plot_y.getAxis("bottom"),
+            window._image.profile_plot_x.getAxis("left"),
+            window._image.profile_plot_y.getAxis("bottom"),
         )
         for axis, name in zip(axes, ("Sum over y", "Sum over x")):
             assert (
@@ -835,7 +977,7 @@ def test_the_profiles_counts_axes_name_a_power_of_ten_from_1000_counts():
         (narrow, _), *_ = axes[1].tickSpacing(0.0, 6e3, 120.0)
         assert narrow >= 2 * wide
 
-        window._lines_button.click()
+        window._controls.lines_button.click()
         QtWidgets.QApplication.processEvents()
 
         for axis, name in zip(axes, ("Row", "Column")):
@@ -857,15 +999,15 @@ def test_follow_beam_moves_the_zoomed_view_onto_a_clicked_spot(follow):
     try:
         window._update()
         QtWidgets.QApplication.processEvents()
-        view = window._plot.vb
+        view = window._image.plot.vb
         # A view round the second spot, at (-49.6, 34.3) um. Centred on the spot, the
         # view stays clear of the sensor's edges, so the edges don't stop it.
         view.setRange(rect=QtCore.QRectF(-75.0, 15.0, 40.0, 30.0), padding=0)
-        window._follow.setChecked(follow)
+        window._controls.follow.setChecked(follow)
 
         x, y = pixel_to_metres(SECOND_SPOT, camera.pixel_size, SENSOR)
         point = view.mapViewToScene(QtCore.QPointF(x / 1e-6, y / 1e-6))
-        window._track_button.click()
+        window._controls.track_button.click()
         window._clicked(_LeftClick(point))
         window._update()
         window._update()
@@ -886,9 +1028,9 @@ def test_zooming_out_stops_at_the_whole_sensor():
     window = _shown(_ProfilerWindow(SpotCamera(counts_per_second=5e5)))
     try:
         window._update()
-        view = window._plot.vb
+        view = window._image.plot.vb
         # A marker typed in past the sensor's right edge. The view stops at the sensor.
-        window._markers = [_Marker("typed in", 100e-6, 0.0)]
+        window._marker_list.markers = [_Marker("typed in", 100e-6, 0.0)]
         window._draw_markers()
 
         view.autoRange()  # As View All does.
@@ -908,19 +1050,19 @@ def test_after_the_a_button_follow_beam_leaves_the_whole_sensor_in_view():
     window = _shown(_ProfilerWindow(camera))
     try:
         window._update()
-        window._plot.vb.setRange(
+        window._image.plot.vb.setRange(
             rect=QtCore.QRectF(-40.0, -30.0, 30.0, 20.0), padding=0
         )
-        window._follow.setChecked(True)
+        window._controls.follow.setChecked(True)
         window._update()
 
-        window._plot.autoBtnClicked()
+        window._image.plot.autoBtnClicked()
         for _ in range(2):
             QtWidgets.QApplication.processEvents()
             window._update()
 
         x, y = pixel_to_metres(SECOND_SPOT, camera.pixel_size, SENSOR)
-        beam = window._beam
+        beam = window._tracker.beam
         assert (beam.shift_x, beam.shift_y) == pytest.approx((x, y), abs=0.1e-6)
         _assert_the_view_fits(window)
     finally:
@@ -934,12 +1076,12 @@ def test_after_the_a_button_or_view_all_a_resize_still_shows_the_whole_sensor(
     window = _shown(_ProfilerWindow(SpotCamera(counts_per_second=5e5)))
     try:
         window._update()
-        view = window._plot.vb
+        view = window._image.plot.vb
         view.setRange(rect=QtCore.QRectF(-40.0, -30.0, 30.0, 20.0), padding=0)
         if view_all:
             view.autoRange()  # The view keeps this range through a resize.
         else:
-            window._plot.autoBtnClicked()  # The view fits itself after a resize.
+            window._image.plot.autoBtnClicked()  # The view fits itself after a resize.
 
         for size in ((1600, 600), (900, 900)):
             window._widget.resize(*size)
@@ -971,7 +1113,7 @@ def _shown(window: _ProfilerWindow) -> _ProfilerWindow:
 
 def _click_at(window: _ProfilerWindow, x: float, y: float) -> None:
     """Left-click the image at ``(x, y)`` in metres."""
-    point = window._plot.vb.mapViewToScene(QtCore.QPointF(x / 1e-6, y / 1e-6))
+    point = window._image.plot.vb.mapViewToScene(QtCore.QPointF(x / 1e-6, y / 1e-6))
     window._clicked(_LeftClick(point))
 
 
@@ -1021,14 +1163,14 @@ def test_the_exposure_and_gain_boxes_set_the_camera():
     camera = SpotCamera(gain_bounds=(0.0, 24.0))
     window = _ProfilerWindow(camera)
     try:
-        assert window._exposure.value() == pytest.approx(1.0)  # ms
+        assert window._controls.exposure.value() == pytest.approx(1.0)  # ms
 
-        window._exposure.setValue(5.0)
-        window._gain.setValue(6.0)
+        window._controls.exposure.setValue(5.0)
+        window._controls.gain.setValue(6.0)
 
         assert camera.get_exposure() == pytest.approx(5e-3)
         assert camera.get_gain() == pytest.approx(6.0)
-        assert window._gain.isVisibleTo(window._widget)
+        assert window._controls.gain.isVisibleTo(window._widget)
     finally:
         window._widget.close()
 
@@ -1036,7 +1178,7 @@ def test_the_exposure_and_gain_boxes_set_the_camera():
 def test_a_camera_whose_gain_cant_be_set_has_no_gain_row():
     window = _ProfilerWindow(SpotCamera())
     try:
-        assert not window._gain.isVisibleTo(window._widget)
+        assert not window._controls.gain.isVisibleTo(window._widget)
     finally:
         window._widget.close()
 
@@ -1047,18 +1189,20 @@ def test_continuous_autoexposure_brings_the_peak_to_90_percent(counts_per_second
     camera = SpotCamera(counts_per_second=counts_per_second)
     window = _ProfilerWindow(camera)
     try:
-        window._continuous.setChecked(True)
-        assert not window._exposure.isEnabled()
+        window._controls.continuous.setChecked(True)
+        assert not window._controls.exposure.isEnabled()
 
         for _ in range(4):
             window._update()
 
-        assert abs(window._frame.max() - 0.9 * FULL_SCALE) <= 0.05 * FULL_SCALE
-        assert window._exposure.value() == pytest.approx(
+        assert (
+            abs(window._last_frame.frame.max() - 0.9 * FULL_SCALE) <= 0.05 * FULL_SCALE
+        )
+        assert window._controls.exposure.value() == pytest.approx(
             camera.get_exposure() / 1e-3, abs=1e-3
         )
-        window._continuous.setChecked(False)
-        assert window._exposure.isEnabled()
+        window._controls.continuous.setChecked(False)
+        assert window._controls.exposure.isEnabled()
     finally:
         window._widget.close()
 
@@ -1081,15 +1225,15 @@ def test_stop_halts_the_updates():
 def _camera_controls(window: _ProfilerWindow) -> tuple[QtWidgets.QWidget, ...]:
     """The controls that act on the camera, which Stop greys out when it closes it."""
     return (
-        window._exposure,
-        window._gain,
-        window._autoexpose_button,
-        window._cameras,
-        window._turn,
-        window._flip_lr,
-        window._flip_ud,
+        window._controls.exposure,
+        window._controls.gain,
+        window._controls.autoexpose_button,
+        window._controls.camera_box,
+        window._controls.turn,
+        window._controls.flip_lr,
+        window._controls.flip_ud,
         window._series_page.record,
-        window._load_settings_button,
+        window._controls.load_settings_button,
     )
 
 
@@ -1104,17 +1248,17 @@ def test_stop_closes_a_camera_the_window_opened_and_start_opens_it_as_the_boxes_
 
     window = _shown(_ProfilerWindow({"spot": open_camera}))
     try:
-        window._turn.setCurrentIndex(1)  # 90 degrees
-        window._exposure.setValue(1.5)  # ms
-        window._markers.append(_Marker("zeroth order", 50e-6, 30e-6))
+        window._controls.turn.setCurrentIndex(1)  # 90 degrees
+        window._controls.exposure.setValue(1.5)  # ms
+        window._marker_list.markers.append(_Marker("zeroth order", 50e-6, 30e-6))
         window._show_markers()
-        markers, beam = list(window._markers), window._beam
-        window._plot.vb.setRange(xRange=(-30, 30), yRange=(-20, 20), padding=0)
+        markers, beam = list(window._marker_list.markers), window._tracker.beam
+        window._image.plot.vb.setRange(xRange=(-30, 30), yRange=(-20, 20), padding=0)
         QtWidgets.QApplication.processEvents()
-        view = window._plot.vb.viewRange()
+        view = window._image.plot.vb.viewRange()
         window._timer.start(0)  # As run() does.
 
-        window._run.click()  # Stop
+        window._controls.run_button.click()  # Stop
 
         first = cameras[0]
         assert first.closes == 1
@@ -1122,24 +1266,24 @@ def test_stop_closes_a_camera_the_window_opened_and_start_opens_it_as_the_boxes_
         assert first.get_exposure() == pytest.approx(2e-3)
         assert not any(control.isEnabled() for control in _camera_controls(window))
 
-        window._run.click()  # Start
+        window._controls.run_button.click()  # Start
         # No updates, so that only Start could move the view.
         window._timer.stop()
         QtWidgets.QApplication.processEvents()
 
         assert window.error is None
         second = cameras[1]
-        assert window._camera is second
+        assert window._cameras.camera is second
         assert second.orientation == CameraOrientation("90")
         assert second.get_exposure() == pytest.approx(1.5e-3)
         assert all(control.isEnabled() for control in _camera_controls(window))
-        np.testing.assert_allclose(window._plot.vb.viewRange(), view)
-        assert window._beam is beam
-        assert window._markers == markers
+        np.testing.assert_allclose(window._image.plot.vb.viewRange(), view)
+        assert window._tracker.beam is beam
+        assert window._marker_list.markers == markers
     finally:
         window._widget.close()
         # As run() does, so the camera turns back before its region is put back.
-        window._closing.close()
+        window._cameras.closing.close()
 
 
 def test_a_camera_that_fails_to_open_on_start_gives_a_warning_and_stays_stopped(
@@ -1160,21 +1304,21 @@ def test_a_camera_that_fails_to_open_on_start_gives_a_warning_and_stays_stopped(
     window = _ProfilerWindow({"spot": open_camera})
     try:
         window._timer.start(0)  # As run() does.
-        window._run.click()  # Stop
+        window._controls.run_button.click()  # Stop
 
-        window._run.click()  # Start, while the camera is in use.
+        window._controls.run_button.click()  # Start, while the camera is in use.
 
         assert window.error is None
         assert warnings == ["spot failed to open: Camera 14942 is in use."]
         assert not window._timer.isActive()
-        assert window._run.text() == "Start"
+        assert window._controls.run_button.text() == "Start"
         assert not any(control.isEnabled() for control in _camera_controls(window))
 
-        window._run.click()  # Start, once the camera is free.
+        window._controls.run_button.click()  # Start, once the camera is free.
 
         assert window._timer.isActive()
-        assert window._run.text() == "Stop"
-        assert window._exposure.isEnabled()
+        assert window._controls.run_button.text() == "Stop"
+        assert window._controls.exposure.isEnabled()
     finally:
         window._widget.close()
 
@@ -1185,12 +1329,12 @@ def test_stop_leaves_a_camera_passed_in_open():
     try:
         window._timer.start(0)  # As run() does.
 
-        window._run.click()  # Stop
+        window._controls.run_button.click()  # Stop
 
         assert camera.closes == 0
-        assert window._exposure.isEnabled()
-        window._run.click()  # Start
-        assert window._camera is camera
+        assert window._controls.exposure.isEnabled()
+        window._controls.run_button.click()  # Start
+        assert window._cameras.camera is camera
         assert window._timer.isActive()
     finally:
         window._widget.close()
@@ -1203,19 +1347,19 @@ def test_after_stop_the_profile_lines_cross_where_clicked_on_a_turned_frame():
         _ProfilerWindow({"spot": lambda: TurningCamera(counts_per_second=5e5)})
     )
     try:
-        window._turn.setCurrentIndex(1)  # 90 degrees
+        window._controls.turn.setCurrentIndex(1)  # 90 degrees
         # The view takes in the turned sensor, so that the click lands on it.
         QtWidgets.QApplication.processEvents()
-        beam = window._beam
-        window._lines_button.click()
+        beam = window._tracker.beam
+        window._controls.lines_button.click()
         window._timer.start(0)  # As run() does.
-        window._run.click()  # Stop
+        window._controls.run_button.click()  # Stop
 
         _click_at(window, beam.shift_x + 10e-6, beam.shift_y + 5e-6)
 
         # rot90 takes the spot at (80.3, 60.6) to (60.6, 160 - 1 - 80.3) = (60.6, 78.7).
         # 10 um right and 5 um up of it lies the pixel (70.6, 73.7).
-        assert window._cross == (71, 74)
+        assert window._image.cross == (71, 74)
     finally:
         window._widget.close()
 
@@ -1263,17 +1407,19 @@ def test_capture_saves_the_frame_its_fit_and_a_picture_of_the_window(
         capture, frame = _read_capture(tmp_path / "spot.asdf")
         assert isinstance(capture, BeamCapture)
         assert frame.dtype == np.float32
-        np.testing.assert_array_equal(frame, window._frame.astype(np.float32))
+        np.testing.assert_array_equal(
+            frame, window._last_frame.frame.astype(np.float32)
+        )
         assert capture.fit == "Gaussian"
-        assert capture.values["centre_x"] == pytest.approx(window._beam.shift_x)
-        numbers = window._analysis.numbers
+        assert capture.values["centre_x"] == pytest.approx(window._tracker.beam.shift_x)
+        numbers = window._last_frame.analysis.numbers
         assert capture.values == pytest.approx(
             {key: value for key, (value, _) in numbers.items()}
         )
         assert capture.errors == pytest.approx(
             {key: error for key, (_, error) in numbers.items()}, nan_ok=True
         )
-        assert capture.box == window._box
+        assert capture.box == window._tracker.box
         assert capture.background == 20.0
         assert before <= capture.time <= after
         assert (capture.camera_data.exposure, capture.camera_data.gain) == (1e-3, 0.0)
@@ -1293,35 +1439,102 @@ def test_capture_saves_the_frame_its_fit_and_a_picture_of_the_window(
         window._widget.close()
 
 
+def _answer_replace(monkeypatch, replace: bool) -> list[str]:
+    """Make each question whether to replace a file answer Yes if ``replace`` is True,
+    and No otherwise. Return the list that collects each question's text.
+    """
+    asked = []
+    buttons = QtWidgets.QMessageBox.StandardButton
+
+    def ask(*args):
+        asked.append(args[2])
+        return buttons.Yes if replace else buttons.No
+
+    monkeypatch.setattr(QtWidgets.QMessageBox, "question", ask)
+    return asked
+
+
+@pytest.mark.parametrize("replace", [True, False], ids=["replace", "keep"])
+def test_a_name_without_its_suffix_asks_before_replacing_a_file(
+    tmp_path, monkeypatch, replace
+):
+    path = tmp_path / "markers.json"
+    path.write_text("An earlier file", encoding="utf-8")
+    questions = _answer_replace(monkeypatch, replace)
+    window = _ProfilerWindow(SpotCamera())
+    try:
+        window._marker_list.markers = [_Marker("zeroth order", 50e-6, 30e-6)]
+        _answer_save(monkeypatch, tmp_path / "markers")
+
+        window._save_markers()
+
+        assert questions == ["markers.json already exists. Replace it?"]
+        replaced = path.read_text(encoding="utf-8") != "An earlier file"
+        assert replaced == replace
+    finally:
+        window._widget.close()
+
+
+def test_a_new_capture_asks_before_replacing_a_picture_of_its_name(
+    tmp_path, monkeypatch
+):
+    picture = tmp_path / "spot.png"
+    picture.write_bytes(b"An earlier picture")
+    window = _ProfilerWindow(SpotCamera(counts_per_second=5e5))
+    try:
+        window._update()
+
+        questions = _answer_replace(monkeypatch, False)
+        _capture_to(window, tmp_path / "spot.asdf", monkeypatch)
+
+        assert questions == ["spot.png already exists. Replace it?"]
+        assert picture.read_bytes() == b"An earlier picture"
+        assert not (tmp_path / "spot.asdf").exists()
+
+        _answer_replace(monkeypatch, True)
+        _capture_to(window, tmp_path / "spot.asdf", monkeypatch)
+
+        assert picture.read_bytes() != b"An earlier picture"
+        assert (tmp_path / "spot.asdf").exists()
+
+        # Replacing the capture replaces its picture without a second question.
+        questions = _answer_replace(monkeypatch, False)
+        _capture_to(window, tmp_path / "spot.asdf", monkeypatch)
+
+        assert questions == []
+    finally:
+        window._widget.close()
+
+
 def test_a_capture_keeps_the_windows_settings(tmp_path, monkeypatch):
     window = _ProfilerWindow({"spot": lambda: TurningCamera(counts_per_second=5e5)})
     try:
         # Each turn or flip shows a frame of the turned sensor, 160 x 120 px.
-        window._turn.setCurrentIndex(1)  # 90 degrees
-        window._flip_lr.setChecked(True)
-        window._fits.setCurrentText("Top hat")
-        window._rms_width.setValue(20.0)  # um
-        window._colormaps.setCurrentText("magma")
-        window._log_levels.setChecked(True)
-        window._diameters.setChecked(True)
-        window._ellipse_shown.setChecked(False)
-        window._follow.setChecked(True)
-        window._averaging.setValue(3)
-        window._peak_fraction.setValue(20)  # % of full scale
-        window._box_radii.setValue(5.0)
-        window._set_fraction.setValue(60)  # % of full scale
+        window._controls.turn.setCurrentIndex(1)  # 90 degrees
+        window._controls.flip_lr.setChecked(True)
+        window._controls.fits.setCurrentText("Top hat")
+        window._controls.rms_width.setValue(20.0)  # um
+        window._controls.colormaps.setCurrentText("magma")
+        window._controls.log_levels.setChecked(True)
+        window._controls.diameters.setChecked(True)
+        window._controls.ellipse_shown.setChecked(False)
+        window._controls.follow.setChecked(True)
+        window._controls.averaging.setValue(3)
+        window._controls.peak_fraction.setValue(20)  # % of full scale
+        window._controls.box_radii.setValue(5.0)
+        window._controls.set_fraction.setValue(60)  # % of full scale
         placed = datetime(2026, 12, 18, 14, 30, 5)
-        window._markers.extend(
+        window._marker_list.markers.extend(
             [
                 _Marker("zeroth order", 50e-6, 30e-6, time=placed),
                 _Marker("ghost", -20e-6, 40e-6, shown=False),
             ]
         )
         window._show_markers()
-        window._offset_from.setCurrentIndex(2)  # ghost
-        window._markers_shown.setChecked(False)
+        window._markers_tab.offset_from.setCurrentIndex(2)  # ghost
+        window._markers_tab.markers_shown.setChecked(False)
         window._update()
-        window._lines_button.click()  # The lines cross at the beam's centre.
+        window._controls.lines_button.click()  # The lines cross at the beam's centre.
 
         _capture_to(window, tmp_path / "spot.asdf", monkeypatch)
 
@@ -1394,14 +1607,14 @@ def test_a_capture_keeps_the_windows_settings(tmp_path, monkeypatch):
         assert camera_data.adu_levels == FULL_SCALE + 1
         assert capture.rms_width == pytest.approx(20e-6)
         # The lines cross at the pixel nearest the beam's centre, 1 um wide.
-        beam = window._beam
+        beam = window._tracker.beam
         assert capture.profile_lines == pytest.approx(
             (beam.shift_x, beam.shift_y), abs=0.5e-6
         )
     finally:
         window._widget.close()
         # As run() does, so the camera turns back before its region is put back.
-        window._closing.close()
+        window._cameras.closing.close()
 
 
 def test_a_capture_after_stop_keeps_the_frozen_frame_and_its_exposure(
@@ -1414,20 +1627,21 @@ def test_a_capture_after_stop_keeps_the_frozen_frame_and_its_exposure(
 
     window = _shown(_ProfilerWindow({"spot": open_camera}))
     try:
-        window._turn.setCurrentIndex(1)  # 90 degrees, so the frames are 160 x 120 px.
-        window._exposure.setValue(1.5)  # ms
+        # 90 degrees, so the frames are 160 x 120 px.
+        window._controls.turn.setCurrentIndex(1)
+        window._controls.exposure.setValue(1.5)  # ms
         window._update()
-        window._plot.vb.setRange(xRange=(-30, 30), yRange=(-20, 20), padding=0)
+        window._image.plot.vb.setRange(xRange=(-30, 30), yRange=(-20, 20), padding=0)
         QtWidgets.QApplication.processEvents()
-        frame, view = window._frame, window._view_region()
+        frame, view = window._last_frame.frame, window._image.view_region()
         window._timer.start(0)  # As run() does.
         # Stop turns the camera back to 120 x 160 px and puts its 2 ms back.
-        window._run.click()
+        window._controls.run_button.click()
 
         _capture_to(window, tmp_path / "stopped.asdf", monkeypatch)
 
         capture, stored = _read_capture(tmp_path / "stopped.asdf")
-        assert window._camera.get_exposure() == pytest.approx(2e-3)
+        assert window._cameras.camera.get_exposure() == pytest.approx(2e-3)
         np.testing.assert_array_equal(stored, frame.astype(np.float32))
         assert capture.camera_data.exposure == pytest.approx(1.5e-3)
         assert capture.camera_data.resolution == (160, 120)
@@ -1436,7 +1650,7 @@ def test_a_capture_after_stop_keeps_the_frozen_frame_and_its_exposure(
         assert view.height < 160 and view.width < 120
     finally:
         window._widget.close()
-        window._closing.close()
+        window._cameras.closing.close()
 
 
 def test_with_continuous_autoexposure_a_capture_keeps_the_frames_exposure(
@@ -1449,7 +1663,7 @@ def test_with_continuous_autoexposure_a_capture_keeps_the_frames_exposure(
     window = _ProfilerWindow(camera)
     try:
         window._set_gain(6.0)
-        window._continuous.setChecked(True)
+        window._controls.continuous.setChecked(True)
         window._update()
 
         _capture_to(window, tmp_path / "spot.asdf", monkeypatch)
@@ -1470,7 +1684,7 @@ def test_with_fit_beam_unticked_a_capture_holds_nan_for_each_number(
 ):
     window = _ProfilerWindow(SpotCamera(counts_per_second=5e5))
     try:
-        window._fit_beam.setChecked(False)
+        window._controls.fit_beam.setChecked(False)
         window._update()
 
         _capture_to(window, tmp_path / "spot.asdf", monkeypatch)
@@ -1492,25 +1706,25 @@ def test_the_inset_outlines_the_view_and_marks_the_fits_centre():
         window._update()
         # The view takes the first frame's range once Qt draws.
         QtWidgets.QApplication.processEvents()
-        x, y = window._inset_view.getData()
+        x, y = window._image.inset_view.getData()
         # Zoomed out, the image shows the whole sensor, 160 x 120 um.
         assert (x.max() - x.min(), y.max() - y.min()) == pytest.approx((160.0, 120.0))
 
         zoom = QtCore.QRectF(-15.0, -10.0, 30.0, 20.0)  # um
-        window._plot.vb.setRange(rect=zoom, padding=0)
+        window._image.plot.vb.setRange(rect=zoom, padding=0)
         window._update()
 
-        x, y = window._inset_view.getData()
+        x, y = window._image.inset_view.getData()
         outline = QtCore.QRectF(x.min(), y.min(), x.max() - x.min(), y.max() - y.min())
         assert outline.contains(zoom)
         assert x.max() - x.min() < 60.0
-        centre_x, centre_y = window._inset_centre.getData()
-        beam = window._beam
+        centre_x, centre_y = window._image.inset_centre.getData()
+        beam = window._tracker.beam
         assert (centre_x[0], centre_y[0]) == pytest.approx(
             (beam.shift_x / 1e-6, beam.shift_y / 1e-6)
         )
-        assert window._inset_image.image.shape == SENSOR
-        assert not any(window._inset.state["mouseEnabled"])
+        assert window._image.inset_image.image.shape == SENSOR
+        assert not any(window._image.inset.state["mouseEnabled"])
     finally:
         window._widget.close()
 
@@ -1519,15 +1733,15 @@ def test_the_fits_box_shows_for_2_s_after_a_change_of_the_gaussian_box():
     window = _ProfilerWindow(SpotCamera(counts_per_second=5e5))
     try:
         window._update()
-        boxes = window._outline, window._inset_box
+        boxes = window._image.outline, window._image.inset_box
         # Each update sets the box's corners, on the image and in the inset.
         assert all(len(box.getData()[0]) == 5 for box in boxes)
         assert not any(box.isVisible() for box in boxes)
 
-        window._box_radii.setValue(5.0)
+        window._controls.box_radii.setValue(5.0)
 
         assert all(box.isVisible() for box in boxes)
-        timer = window._box_timer
+        timer = window._image.box_timer
         assert timer.isActive()
         assert (timer.isSingleShot(), timer.interval()) == (True, 2000)
 
@@ -1545,13 +1759,13 @@ def test_the_profile_lines_show_the_frames_row_and_column_where_clicked():
         window._update()
         QtWidgets.QApplication.processEvents()
         zoom = QtCore.QRectF(-40.0, -20.0, 80.0, 60.0)  # um
-        window._plot.vb.setRange(rect=zoom, padding=0)
-        shown = window._plot.vb.viewRect()
-        window._lines_button.click()
+        window._image.plot.vb.setRange(rect=zoom, padding=0)
+        shown = window._image.plot.vb.viewRect()
+        window._controls.lines_button.click()
 
         # The lines first cross at the pixel nearest the spot's centre, (80.3, 60.6).
-        assert window._cross == (80, 61)
-        assert window._line_x.isVisible() and window._line_y.isVisible()
+        assert window._image.cross == (80, 61)
+        assert window._image.line_x.isVisible() and window._image.line_y.isVisible()
 
         x, y = pixel_to_metres((50, 30), camera.pixel_size, SENSOR)
         _click_at(window, x, y)
@@ -1560,36 +1774,40 @@ def test_the_profile_lines_show_the_frames_row_and_column_where_clicked():
 
         # The image keeps its view, and the x profile follows it, not the sensor's
         # 160 um.
-        view = window._plot.vb.viewRect()
+        view = window._image.plot.vb.viewRect()
         assert (view.left(), view.right()) == pytest.approx(
             (shown.left(), shown.right())
         )
-        left, right = window._profile_plot_x.vb.viewRange()[0]
+        left, right = window._image.profile_plot_x.vb.viewRange()[0]
         assert right - left < 120.0
-        assert window._cross == (50, 30)
-        assert window._line_y.value() == pytest.approx(x / 1e-6)
-        assert window._line_x.value() == pytest.approx(y / 1e-6)
-        np.testing.assert_array_equal(window._profile_x.getData()[1], window._frame[30])
+        assert window._image.cross == (50, 30)
+        assert window._image.line_y.value() == pytest.approx(x / 1e-6)
+        assert window._image.line_x.value() == pytest.approx(y / 1e-6)
         np.testing.assert_array_equal(
-            window._profile_y.getData()[0], window._frame[:, 50]
+            window._image.profile_x.getData()[1], window._last_frame.frame[30]
         )
-        assert window._fitted_x.getData()[0] is None
+        np.testing.assert_array_equal(
+            window._image.profile_y.getData()[0], window._last_frame.frame[:, 50]
+        )
+        assert window._image.fitted_x.getData()[0] is None
         # The click moved the lines only: the window still tracks the spot.
-        assert window._beam.shift_x == pytest.approx(0.3e-6, abs=0.1e-6)
+        assert window._tracker.beam.shift_x == pytest.approx(0.3e-6, abs=0.1e-6)
 
-        window._lines_button.click()
+        window._controls.lines_button.click()
         window._update()
 
         # The x profile sums the rows in view again, at every column of the sensor.
-        assert not window._line_x.isVisible()
-        _, (bottom, top) = window._plot.vb.viewRange()
-        in_view = (window._sensor_y >= bottom) & (window._sensor_y <= top)
-        signal = window._frame[in_view] - window._analysis.background
-        np.testing.assert_allclose(
-            window._profile_x.getData()[1], signal.sum(0), atol=1e-6
+        assert not window._image.line_x.isVisible()
+        _, (bottom, top) = window._image.plot.vb.viewRange()
+        in_view = (window._image.sensor_y >= bottom) & (window._image.sensor_y <= top)
+        signal = (
+            window._last_frame.frame[in_view] - window._last_frame.analysis.background
         )
-        assert len(window._fitted_x.getData()[0]) > 0
-        assert window._profile_plot_x.vb.state["mouseMode"] == pg.ViewBox.RectMode
+        np.testing.assert_allclose(
+            window._image.profile_x.getData()[1], signal.sum(0), atol=1e-6
+        )
+        assert len(window._image.fitted_x.getData()[0]) > 0
+        assert window._image.profile_plot_x.vb.state["mouseMode"] == pg.ViewBox.RectMode
     finally:
         window._widget.close()
 
@@ -1601,33 +1819,33 @@ def test_a_click_adds_a_marker_with_the_typed_description(monkeypatch):
         window._update()
         QtWidgets.QApplication.processEvents()
         asked = _answer_description(monkeypatch, "zeroth order")
-        window._marker_button.click()
+        window._controls.marker_button.click()
         x, y = pixel_to_metres(SECOND_SPOT, camera.pixel_size, SENSOR)
         before = datetime.now().replace(microsecond=0)
 
         _click_at(window, x, y)
 
         after = datetime.now()
-        assert not window._marker_button.isChecked()
-        (marker,) = window._markers
+        assert not window._controls.marker_button.isChecked()
+        (marker,) = window._marker_list.markers
         assert marker.description == "zeroth order"
         assert (marker.x, marker.y) == pytest.approx((x, y), abs=1e-9)
         # The marker keeps the time of the click, to the second.
         assert before <= marker.time <= after
         assert marker.time.microsecond == 0
         assert asked[0][-1] == "Beam 1"
-        table = window._marker_table
+        table = window._markers_tab.marker_table
         assert table.item(0, 0).text() == "zeroth order"
         cell = table.item(0, 3)
         assert cell.text() == f"{marker.time:%H:%M:%S}"
         assert cell.toolTip() == f"{marker.time:%Y-%m-%d %H:%M:%S}"
         assert not cell.flags() & QtCore.Qt.ItemFlag.ItemIsEditable
-        for crosses in (window._marker_crosses, window._inset_markers):
+        for crosses in (window._image.marker_crosses, window._image.inset_markers):
             assert crosses.getData()[0] == pytest.approx([x / 1e-6])
-        assert [label.toPlainText() for label in window._marker_labels] == [
+        assert [label.toPlainText() for label in window._image.marker_labels] == [
             "zeroth order"
         ]
-        assert len(window._inset_labels) == 1
+        assert len(window._image.inset_labels) == 1
     finally:
         window._widget.close()
 
@@ -1635,15 +1853,17 @@ def test_a_click_adds_a_marker_with_the_typed_description(monkeypatch):
 def test_the_dialog_offers_the_first_beam_n_that_no_marker_holds(monkeypatch):
     window = _ProfilerWindow(SpotCamera())
     try:
-        window._markers = [_Marker(f"Beam {n}", 0.0, 0.0) for n in (1, 2, 3)]
+        window._marker_list.markers = [
+            _Marker(f"Beam {n}", 0.0, 0.0) for n in (1, 2, 3)
+        ]
         window._show_markers()
         asked = _answer_description(monkeypatch, None)
 
         window._add_marker(0.0, 0.0)
-        window._marker_table.selectRow(0)
+        window._markers_tab.marker_table.selectRow(0)
         window._remove_markers()
         window._add_marker(0.0, 0.0)
-        window._marker_table.item(0, 0).setText("Beam 1")
+        window._markers_tab.marker_table.item(0, 0).setText("Beam 1")
         window._add_marker(0.0, 0.0)
 
         # Beam 1, 2 and 3, then Beam 2 and 3, then Beam 1 and 3.
@@ -1666,22 +1886,22 @@ def test_a_click_does_nothing_until_track_spot_arms_it_for_one_click(monkeypatch
 
         # With no button pressed, the window still tracks the brighter spot, at
         # (0.3, -0.6) um, and asks for no marker.
-        assert window._beam.shift_x == pytest.approx(0.3e-6, abs=0.1e-6)
-        assert (window._markers, asked) == ([], [])
+        assert window._tracker.beam.shift_x == pytest.approx(0.3e-6, abs=0.1e-6)
+        assert (window._marker_list.markers, asked) == ([], [])
 
-        window._track_button.click()
+        window._controls.track_button.click()
         _click_at(window, *dimmer)
         window._update()
         window._update()
 
-        assert not window._track_button.isChecked()
-        assert window._beam.shift_x == pytest.approx(dimmer[0], abs=0.1e-6)
+        assert not window._controls.track_button.isChecked()
+        assert window._tracker.beam.shift_x == pytest.approx(dimmer[0], abs=0.1e-6)
 
         # Track spot armed one click only.
         _click_at(window, 0.3e-6, -0.6e-6)
         window._update()
 
-        assert window._beam.shift_x == pytest.approx(dimmer[0], abs=0.1e-6)
+        assert window._tracker.beam.shift_x == pytest.approx(dimmer[0], abs=0.1e-6)
     finally:
         window._widget.close()
 
@@ -1692,17 +1912,17 @@ def test_an_armed_button_takes_one_click_from_the_profile_lines():
     try:
         window._update()
         QtWidgets.QApplication.processEvents()
-        window._lines_button.click()
-        window._track_button.click()
-        window._marker_button.click()
+        window._controls.lines_button.click()
+        window._controls.track_button.click()
+        window._controls.marker_button.click()
 
         # Add marker... released Track spot. Profile lines stays pressed.
-        assert not window._track_button.isChecked()
-        assert window._lines_button.isChecked()
+        assert not window._controls.track_button.isChecked()
+        assert window._controls.lines_button.isChecked()
 
-        window._track_button.click()
+        window._controls.track_button.click()
 
-        assert not window._marker_button.isChecked()
+        assert not window._controls.marker_button.isChecked()
 
         dimmer = pixel_to_metres(SECOND_SPOT, camera.pixel_size, SENSOR)
         _click_at(window, *dimmer)
@@ -1711,14 +1931,14 @@ def test_an_armed_button_takes_one_click_from_the_profile_lines():
 
         # Track spot took the click. The lines stay where they first crossed, at the
         # pixel nearest the brighter spot's centre.
-        assert window._beam.shift_x == pytest.approx(dimmer[0], abs=0.1e-6)
-        assert window._cross == (80, 61)
+        assert window._tracker.beam.shift_x == pytest.approx(dimmer[0], abs=0.1e-6)
+        assert window._image.cross == (80, 61)
 
         # The next click moves the lines, to the pixel nearest (30.4, 25.7).
         _click_at(window, *dimmer)
 
-        assert window._cross == (30, 26)
-        assert window._lines_button.isChecked()
+        assert window._image.cross == (30, 26)
+        assert window._controls.lines_button.isChecked()
     finally:
         window._widget.close()
 
@@ -1730,13 +1950,13 @@ def test_mark_beam_adds_a_marker_at_the_fits_centre(monkeypatch, answer):
         window._update()
         _answer_description(monkeypatch, answer)
 
-        window._mark_beam.click()
+        window._markers_tab.mark_beam.click()
 
         if answer is None:
-            assert window._markers == []
+            assert window._marker_list.markers == []
         else:
-            beam = window._beam
-            (marker,) = window._markers
+            beam = window._tracker.beam
+            (marker,) = window._marker_list.markers
             assert marker.time is not None
             assert marker == _Marker(
                 "beam", beam.shift_x, beam.shift_y, time=marker.time
@@ -1750,7 +1970,7 @@ def test_without_a_beam_mark_beam_is_greyed_out():
     try:
         window._update()
 
-        assert not window._mark_beam.isEnabled()
+        assert not window._markers_tab.mark_beam.isEnabled()
     finally:
         window._widget.close()
 
@@ -1764,19 +1984,18 @@ def test_saved_markers_load_back(tmp_path, monkeypatch):
     ]
     window = _ProfilerWindow(SpotCamera())
     try:
-        window._markers = list(markers)
+        window._marker_list.markers = list(markers)
         window._show_markers()
         _answer_save(monkeypatch, path)
         window._save_markers()
-        window._markers = []
+        window._marker_list.markers = []
         window._show_markers()
         _answer_open(monkeypatch, path)
 
         window._load_markers()
 
-        assert [
-            (m.description, m.x, m.y, m.shown, m.time) for m in window._markers
-        ] == [
+        loaded = window._marker_list.markers
+        assert [(m.description, m.x, m.y, m.shown, m.time) for m in loaded] == [
             (m.description, pytest.approx(m.x), pytest.approx(m.y), m.shown, m.time)
             for m in markers
         ]
@@ -1790,7 +2009,7 @@ def test_saved_markers_load_back(tmp_path, monkeypatch):
         }
         assert saved[1]["shown"] is False
         assert saved[1]["time"] is None
-        table = window._marker_table
+        table = window._markers_tab.marker_table
         assert table.rowCount() == 2
         assert table.item(1, 0).checkState() == _UNTICKED
         assert [table.item(row, 3).text() for row in range(2)] == ["14:30:05", ""]
@@ -1820,12 +2039,12 @@ def test_a_marker_without_shown_or_time_loads_ticked_and_without_a_time(
         window._load_markers()
 
         assert warnings == []
-        (marker,) = window._markers
+        (marker,) = window._marker_list.markers
         assert (marker.description, marker.shown) == ("zeroth order", True)
         assert (marker.x, marker.y) == pytest.approx((50e-6, 30e-6))
         assert marker.time is None
-        assert window._marker_table.item(0, 0).checkState() == _TICKED
-        assert window._marker_table.item(0, 3).text() == ""
+        assert window._markers_tab.marker_table.item(0, 0).checkState() == _TICKED
+        assert window._markers_tab.marker_table.item(0, 3).text() == ""
         assert _drawn_markers(window) == ["zeroth order"]
     finally:
         window._widget.close()
@@ -1849,7 +2068,7 @@ def test_a_marker_time_that_cant_be_read_gives_a_warning_and_keeps_the_markers(
     window = _ProfilerWindow(SpotCamera())
     try:
         kept = [_Marker("first order", -184e-6, 186e-6)]
-        window._markers = list(kept)
+        window._marker_list.markers = list(kept)
         window._show_markers()
         _answer_open(monkeypatch, path)
 
@@ -1858,18 +2077,95 @@ def test_a_marker_time_that_cant_be_read_gives_a_warning_and_keeps_the_markers(
         (warning,) = warnings
         assert warning.startswith("markers.json holds no markers: ")
         assert "yesterday" in warning
-        assert window._markers == kept
+        assert window._marker_list.markers == kept
     finally:
         window._widget.close()
+
+
+@pytest.mark.parametrize(
+    ("entries", "problem"),
+    [
+        ('["Beam 1"]', "a marker isn't a JSON object"),
+        ("[null]", "a marker isn't a JSON object"),
+        (
+            '[{"description": "far", "x_micrometres": Infinity, "y_micrometres": 0}]',
+            "a marker's position isn't finite",
+        ),
+        (
+            '[{"description": "far", "x_micrometres": 1'
+            + 309 * "0"
+            + ', "y_micrometres": 0}]',
+            "int too large to convert to float",
+        ),
+    ],
+    ids=["text", "null", "infinite", "309 digits"],
+)
+def test_a_bad_markers_file_gives_a_warning_and_keeps_the_markers(
+    tmp_path, monkeypatch, entries, problem
+):
+    path = tmp_path / "markers.json"
+    path.write_text(f'{{"markers": {entries}}}', encoding="utf-8")
+    warnings = []
+    monkeypatch.setattr(
+        QtWidgets.QMessageBox, "warning", lambda *args: warnings.append(args[2])
+    )
+    window = _ProfilerWindow(SpotCamera())
+    try:
+        kept = [_Marker("first order", -184e-6, 186e-6)]
+        window._marker_list.markers = list(kept)
+        _answer_open(monkeypatch, path)
+
+        window._load_markers()
+
+        assert window.error is None
+        assert warnings == [f"markers.json holds no markers: {problem}"]
+        assert window._marker_list.markers == kept
+    finally:
+        window._widget.close()
+
+
+def test_markers_save_as_on_the_unturned_image_and_load_onto_the_turned_one(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "markers.json"
+    camera = TurningCamera(counts_per_second=5e5)
+    window = _ProfilerWindow(camera)
+    try:
+        x, y = pixel_to_metres((100.0, 70.0), camera.pixel_size, SENSOR)
+        window._marker_list.markers = [_Marker("spot", x, y)]
+        window._controls.turn.setCurrentIndex(1)  # 90 degrees
+        # rot90 takes the pixel at (column, row) to (row, width - 1 - column).
+        turned = pixel_to_metres(
+            (70.0, SENSOR[1] - 1 - 100.0), camera.pixel_size, SENSOR[::-1]
+        )
+        (marker,) = window._marker_list.markers
+        assert (marker.x, marker.y) == pytest.approx(turned)
+        _answer_save(monkeypatch, path)
+
+        window._save_markers()
+        window._marker_list.markers = []
+        _answer_open(monkeypatch, path)
+        window._load_markers()
+
+        (saved,) = json.loads(path.read_text(encoding="utf-8"))["markers"]
+        assert (saved["x_micrometres"], saved["y_micrometres"]) == pytest.approx(
+            (x / 1e-6, y / 1e-6)
+        )
+        (loaded,) = window._marker_list.markers
+        assert (loaded.x, loaded.y) == pytest.approx(turned)
+    finally:
+        window._widget.close()
+        # As run() does, so the camera turns back before its region is put back.
+        window._cameras.closing.close()
 
 
 def _drawn_markers(window: _ProfilerWindow) -> list[str]:
     """The descriptions of the markers that the image draws. The inset must draw the
     same markers, and each label needs its cross.
     """
-    descriptions = [label.toPlainText() for label in window._marker_labels]
-    assert [label.toPlainText() for label in window._inset_labels] == descriptions
-    for crosses in (window._marker_crosses, window._inset_markers):
+    descriptions = [label.toPlainText() for label in window._image.marker_labels]
+    assert [label.toPlainText() for label in window._image.inset_labels] == descriptions
+    for crosses in (window._image.marker_crosses, window._image.inset_markers):
         assert crosses.getData()[0].size == len(descriptions)
     return descriptions
 
@@ -1877,27 +2173,28 @@ def _drawn_markers(window: _ProfilerWindow) -> list[str]:
 def test_each_markers_box_shows_or_hides_it_and_show_markers_hides_them_all():
     window = _ProfilerWindow(SpotCamera())
     try:
-        window._markers = [
+        window._marker_list.markers = [
             _Marker("zeroth order", 50e-6, 30e-6),
             _Marker("first order", -184e-6, 186e-6),
         ]
         window._show_markers()
-        box = window._marker_table.item(0, 0)
+        box = window._markers_tab.marker_table.item(0, 0)
         assert box.checkState() == _TICKED
 
         box.setCheckState(_UNTICKED)
 
-        assert not window._markers[0].shown
+        assert not window._marker_list.markers[0].shown
         assert _drawn_markers(window) == ["first order"]
-        assert window._marker_crosses.getData()[0] == pytest.approx([-184.0])
+        assert window._image.marker_crosses.getData()[0] == pytest.approx([-184.0])
         # A renamed marker keeps its box.
         box.setText("zeroth")
-        assert window._markers[0] == _Marker("zeroth", 50e-6, 30e-6, shown=False)
+        renamed = window._marker_list.markers[0]
+        assert renamed == _Marker("zeroth", 50e-6, 30e-6, shown=False)
 
         # Unticked, Show markers hides every marker, and leaves their boxes alone.
-        window._markers_shown.setChecked(False)
+        window._markers_tab.markers_shown.setChecked(False)
         assert _drawn_markers(window) == []
-        window._markers_shown.setChecked(True)
+        window._markers_tab.markers_shown.setChecked(True)
         assert _drawn_markers(window) == ["first order"]
         assert box.checkState() == _UNTICKED
 
@@ -1944,14 +2241,14 @@ def test_the_markers_boxes_look_like_the_show_markers_box():
     with _dark_look():
         window = _shown(_ProfilerWindow(SpotCamera()))
         try:
-            window._markers = [
+            window._marker_list.markers = [
                 _Marker("zeroth order", 50e-6, 30e-6),
                 _Marker("ghost", 150e-6, 200e-6, shown=False),
                 _Marker("first order", -184e-6, 186e-6),
                 _Marker("reference", -100e-6, -50e-6, shown=False),
             ]
             window._show_markers()
-            table = window._marker_table
+            table = window._markers_tab.marker_table
             tabs = window._widget.findChild(QtWidgets.QTabWidget, "panel_tabs")
             tabs.setCurrentWidget(table.parentWidget())
             # The last two rows are selected, so they are graphite.
@@ -1961,15 +2258,15 @@ def test_the_markers_boxes_look_like_the_show_markers_box():
             # The inside of the Show markers box, ticked and unticked.
             insides = {}
             for ticked in (True, False):
-                window._markers_shown.setChecked(ticked)
-                insides[ticked] = _inside_of_box(window._markers_shown)
+                window._markers_tab.markers_shown.setChecked(ticked)
+                insides[ticked] = _inside_of_box(window._markers_tab.markers_shown)
 
             # The grab counts device pixels. A marker's box is in the left end of its
             # description's cell, 30 px wide.
             image = table.viewport().grab().toImage()
             ratio = image.devicePixelRatio()
             pixels = _pixels(image)
-            for row, marker in enumerate(window._markers):
+            for row, marker in enumerate(window._marker_list.markers):
                 cell = table.visualRect(table.model().index(row, 0))
                 top, left = round(cell.top() * ratio), round(cell.left() * ratio)
                 bottom = round((cell.bottom() + 1) * ratio)
@@ -1985,20 +2282,20 @@ def test_an_edited_cell_renames_or_moves_its_marker():
     window = _ProfilerWindow(SpotCamera())
     try:
         placed = datetime(2026, 12, 18, 14, 30, 5)
-        window._markers = [_Marker("1", 10e-6, 20e-6, time=placed)]
+        window._marker_list.markers = [_Marker("1", 10e-6, 20e-6, time=placed)]
         window._show_markers()
-        table = window._marker_table
+        table = window._markers_tab.marker_table
 
         table.item(0, 0).setText("spot")
         table.item(0, 1).setText("12.5")
         table.item(0, 2).setText("not a number")
 
-        marker = window._markers[0]
+        marker = window._marker_list.markers[0]
         assert marker.description == "spot"
         assert (marker.x, marker.y) == pytest.approx((12.5e-6, 20e-6))
         assert marker.time == placed
         assert table.item(0, 2).text() == "20.0"
-        assert window._marker_labels[0].toPlainText() == "spot"
+        assert window._image.marker_labels[0].toPlainText() == "spot"
     finally:
         window._widget.close()
 
@@ -2006,25 +2303,25 @@ def test_an_edited_cell_renames_or_moves_its_marker():
 def test_show_markers_hides_the_markers_and_the_table_keeps_them():
     window = _ProfilerWindow(SpotCamera())
     try:
-        window._markers = [_Marker("zeroth order", 50e-6, 30e-6)]
+        window._marker_list.markers = [_Marker("zeroth order", 50e-6, 30e-6)]
         window._show_markers()
 
-        window._markers_shown.setChecked(False)
+        window._markers_tab.markers_shown.setChecked(False)
 
-        for crosses in (window._marker_crosses, window._inset_markers):
+        for crosses in (window._image.marker_crosses, window._image.inset_markers):
             assert crosses.getData()[0].size == 0
-        assert window._marker_labels == window._inset_labels == []
-        assert window._marker_table.rowCount() == 1
+        assert window._image.marker_labels == window._image.inset_labels == []
+        assert window._markers_tab.marker_table.rowCount() == 1
         # A marker added while the box is unticked shows once the box is ticked.
-        window._markers.append(_Marker("first order", -184e-6, 186e-6))
+        window._marker_list.markers.append(_Marker("first order", -184e-6, 186e-6))
         window._show_markers()
-        assert window._marker_labels == []
-        window._markers_shown.setChecked(True)
-        assert [label.toPlainText() for label in window._marker_labels] == [
+        assert window._image.marker_labels == []
+        window._markers_tab.markers_shown.setChecked(True)
+        assert [label.toPlainText() for label in window._image.marker_labels] == [
             "zeroth order",
             "first order",
         ]
-        assert len(window._inset_labels) == 2
+        assert len(window._image.inset_labels) == 2
     finally:
         window._widget.close()
 
@@ -2032,18 +2329,18 @@ def test_show_markers_hides_the_markers_and_the_table_keeps_them():
 def test_the_panel_gives_the_fits_offset_from_the_chosen_marker():
     window = _ProfilerWindow(SpotCamera(counts_per_second=5e5))
     try:
-        window._markers = [
+        window._marker_list.markers = [
             _Marker("zeroth order", 0.0, 0.0),
             _Marker("<spot>", 10e-6, -5e-6),
         ]
         window._show_markers()
         window._update()
-        assert "Offset from" not in window._numbers.text()
+        assert "Offset from" not in window._controls.numbers.text()
 
-        window._offset_from.setCurrentIndex(2)
+        window._markers_tab.offset_from.setCurrentIndex(2)
 
-        beam = window._beam
-        text = window._numbers.text()
+        beam = window._tracker.beam
+        text = window._controls.numbers.text()
         # The description shows as typed, not as HTML.
         assert "<b>Offset from &lt;spot&gt;</b>" in text
         x, y = (beam.shift_x - 10e-6) / 1e-6, (beam.shift_y + 5e-6) / 1e-6
@@ -2055,20 +2352,22 @@ def test_the_panel_gives_the_fits_offset_from_the_chosen_marker():
 
 def test_the_offset_keeps_its_marker_until_the_marker_goes():
     window = _ProfilerWindow(SpotCamera())
-    box = window._offset_from
+    box = window._markers_tab.offset_from
     try:
-        window._markers = [_Marker(name, 0.0, 0.0) for name in ("a", "b", "c")]
+        window._marker_list.markers = [
+            _Marker(name, 0.0, 0.0) for name in ("a", "b", "c")
+        ]
         window._show_markers()
         box.setCurrentIndex(3)
 
-        window._marker_table.selectRow(0)
+        window._markers_tab.marker_table.selectRow(0)
         window._remove_markers()
         assert box.currentText() == "c"
-        window._marker_table.item(1, 0).setText("c renamed")
+        window._markers_tab.marker_table.item(1, 0).setText("c renamed")
         assert box.currentText() == "c renamed"
 
-        window._marker_table.clearSelection()
-        window._marker_table.selectRow(1)
+        window._markers_tab.marker_table.clearSelection()
+        window._markers_tab.marker_table.selectRow(1)
         window._remove_markers()
         assert box.currentText() == "None"
         assert [box.itemText(index) for index in range(box.count())] == ["None", "b"]
@@ -2086,8 +2385,8 @@ def test_a_recording_samples_at_its_rate_and_keeps_the_views_frames(
     page = window._series_page
     page.rate.setValue(4.0)
     page.duration.setValue(2.0)
-    window._peak_fraction.setValue(20)  # %
-    window._box_radii.setValue(3.0)
+    window._controls.peak_fraction.setValue(20)  # %
+    window._controls.box_radii.setValue(3.0)
     shows = []
     show = page.show
     page.show = lambda series: (shows.append(series), show(series))
@@ -2096,20 +2395,20 @@ def test_a_recording_samples_at_its_rate_and_keeps_the_views_frames(
     def record() -> None:
         # A view round the spot.
         zoom = QtCore.QRectF(-15.0, -10.0, 30.0, 20.0)  # um
-        window._plot.vb.setRange(rect=zoom, padding=0)
+        window._image.plot.vb.setRange(rect=zoom, padding=0)
         page.record.click()
         seen["while"] = (
-            window._cameras.isEnabled(),
-            window._turn.isEnabled(),
-            window._peak_fraction.isEnabled(),
-            window._fits.isEnabled(),
-            window._exposure.isEnabled(),
-            window._fit_beam.isEnabled(),
-            window._load_settings_button.isEnabled(),
+            window._controls.camera_box.isEnabled(),
+            window._controls.turn.isEnabled(),
+            window._controls.peak_fraction.isEnabled(),
+            window._controls.fits.isEnabled(),
+            window._controls.exposure.isEnabled(),
+            window._controls.fit_beam.isEnabled(),
+            window._controls.load_settings_button.isEnabled(),
         )
 
     def after() -> None:
-        seen["after"] = (window._fits.isEnabled(), page.record.text())
+        seen["after"] = (window._controls.fits.isEnabled(), page.record.text())
 
     _run(window, {0.3: record, 3.3: after, 3.5: window._widget.close})
 
@@ -2188,6 +2487,44 @@ def test_closing_the_window_ends_a_recording_as_stop_does(tmp_path, monkeypatch)
         assert len(store) >= 4
         assert store.record().times.size == len(store)
     assert not (tmp_path / "series.part.asdf").exists()
+
+
+def test_a_recording_that_cant_be_saved_still_shows_its_series_and_says_where_it_is(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "series.asdf"
+    _answer_save(monkeypatch, path)
+    warnings = []
+    monkeypatch.setattr(
+        QtWidgets.QMessageBox, "warning", lambda *args: warnings.append(args[2])
+    )
+    window = _ProfilerWindow(SpotCamera(counts_per_second=5e5))
+    page = window._series_page
+    try:
+        page.record.click()
+        window._update()
+
+        def held_open(*args):
+            raise PermissionError("series.asdf is open in another program")
+
+        monkeypatch.setattr(
+            "hologradpy.beam_profiler.timed_series.os.replace", held_open
+        )
+        page.record.click()
+
+        assert window.error is None
+        (warning,) = warnings
+        assert warning.startswith(
+            "Saving the recording failed: series.asdf is open in another program. "
+            "The whole recording is kept in "
+        )
+        assert page.status.text() == "Saving series.asdf failed."
+        assert window._series.times.size == 1
+        with CaptureStore.open(tmp_path / "series.new.asdf") as kept:
+            assert len(kept) == 1
+        assert not path.exists()
+    finally:
+        window._widget.close()
 
 
 def test_a_new_recording_makes_both_zoomed_plots_follow_its_samples(
@@ -2356,7 +2693,7 @@ def _spot_window() -> _ProfilerWindow:
     with :func:`_spot` under the name "Spot".
     """
     window = _ProfilerWindow(SpotCamera(counts_per_second=5e5), {"Spot": _spot})
-    window._fits.setCurrentText("Spot")
+    window._controls.fits.setCurrentText("Spot")
     return window
 
 
@@ -2364,7 +2701,7 @@ def _parameter_rows(window: _ProfilerWindow) -> list[tuple[str, str, bool]]:
     """Each row of the Parameters table: the parameter, its value as shown, and
     whether its Fit box is ticked.
     """
-    table = window._parameter_table
+    table = window._controls.parameter_table
     return [
         (
             table.item(row, 0).text(),
@@ -2392,7 +2729,7 @@ def _choose_fit(name: str) -> None:
 
 def test_the_fit_box_offers_the_users_fits_and_the_table_lists_their_parameters():
     window = _ProfilerWindow(SpotCamera(counts_per_second=5e5), {"Spot": _spot})
-    fits, table = window._fits, window._parameter_table
+    fits, table = window._controls.fits, window._controls.parameter_table
     try:
         assert [fits.itemText(index) for index in range(fits.count())] == [
             "Gaussian",
@@ -2416,9 +2753,9 @@ def test_the_fit_box_offers_the_users_fits_and_the_table_lists_their_parameters(
         (_, amplitude, _), (_, radius, _) = _parameter_rows(window)
         assert float(amplitude) == pytest.approx(500.0, rel=0.01)
         assert float(radius) == pytest.approx(8.0, rel=0.01)
-        window._fit_beam.setChecked(False)
+        window._controls.fit_beam.setChecked(False)
         assert not table.isEnabled()
-        window._fit_beam.setChecked(True)
+        window._controls.fit_beam.setChecked(True)
         assert table.isEnabled()
 
         fits.setCurrentText("Gaussian")
@@ -2441,21 +2778,22 @@ def test_a_change_to_or_from_the_users_fit_keeps_tracking_the_gaussian_beam():
     try:
         window._update()
         window._update()
-        gaussian = window._beam
+        gaussian = window._tracker.beam
 
-        window._fits.setCurrentText("Ring")
+        window._controls.fits.setCurrentText("Ring")
         window._update()
 
         # The ring's centre is dark, and a search there finds no beam.
-        numbers = window._analysis.numbers
+        numbers = window._last_frame.analysis.numbers
         assert numbers["radius"][0] == pytest.approx(30.0, abs=0.1)
         assert numbers["width"][0] == pytest.approx(8.0, abs=0.1)
 
-        window._fits.setCurrentText("Gaussian")
+        window._controls.fits.setCurrentText("Gaussian")
         window._update()
 
-        assert window._beam.shift_x == pytest.approx(gaussian.shift_x, abs=0.1e-6)
-        assert window._beam.mean_radius == pytest.approx(gaussian.mean_radius, rel=0.01)
+        beam = window._tracker.beam
+        assert beam.shift_x == pytest.approx(gaussian.shift_x, abs=0.1e-6)
+        assert beam.mean_radius == pytest.approx(gaussian.mean_radius, rel=0.01)
     finally:
         window._widget.close()
 
@@ -2467,16 +2805,18 @@ def test_the_users_fit_gives_its_parameters_and_the_power_and_draws_no_ellipse()
         window._update()
         window._update()
 
-        analysis = window._analysis
-        text = window._numbers.text()
+        analysis = window._last_frame.analysis
+        text = window._controls.numbers.text()
         assert text.startswith("<b>Spot fit</b>")
         for name in ("amplitude", "radius"):
             value = analysis.numbers[name][0]
             assert f"<td>{name}</td><td align='right'>{value:#.4g}</td>" in text
         assert "Power per ms" in text
         assert "Peak per ms" not in text
-        assert len(window._ellipse.getData()[0]) == 0
-        np.testing.assert_array_equal(window._fitted_x.getData()[1], analysis.fitted_x)
+        assert len(window._image.ellipse.getData()[0]) == 0
+        np.testing.assert_array_equal(
+            window._image.fitted_x.getData()[1], analysis.fitted_x
+        )
         box = page.plot_box
         assert [box.itemText(index) for index in range(box.count())] == [
             "Centre x",
@@ -2486,21 +2826,21 @@ def test_the_users_fit_gives_its_parameters_and_the_power_and_draws_no_ellipse()
             "radius",
         ]
 
-        window._residual_shown.setChecked(True)
+        window._controls.residual_shown.setChecked(True)
 
-        inside = analysis.box.crop(window._image.image)
-        assert np.abs(inside).max() < 0.01 * window._frame.max()
+        inside = analysis.box.crop(window._image.image.image)
+        assert np.abs(inside).max() < 0.01 * window._last_frame.frame.max()
     finally:
         window._widget.close()
 
 
 def test_unticking_a_parameter_holds_it_at_a_value_that_can_be_typed():
     window = _spot_window()
-    table = window._parameter_table
+    table = window._controls.parameter_table
     editable = QtCore.Qt.ItemFlag.ItemIsEditable
     try:
         window._update()
-        radius = window._analysis.numbers["radius"][0]
+        radius = window._last_frame.analysis.numbers["radius"][0]
 
         table.item(1, 2).setCheckState(_UNTICKED)
 
@@ -2512,10 +2852,10 @@ def test_unticking_a_parameter_holds_it_at_a_value_that_can_be_typed():
         table.item(1, 1).setText("7")
         window._update()
 
-        numbers = window._analysis.numbers
+        numbers = window._last_frame.analysis.numbers
         assert numbers["radius"][0] == 7.0
         assert math.isnan(numbers["radius"][1])
-        assert window._fixed() == {"radius": 7.0}
+        assert window._tracker.fixed() == {"radius": 7.0}
         # A spot with a radius of 7 um matches the 8 um one best at
         # 2 x 8^2 / (8^2 + 7^2) of its peak: 566 counts.
         assert numbers["amplitude"][0] == pytest.approx(566.4, rel=0.005)
@@ -2529,8 +2869,10 @@ def test_unticking_a_parameter_holds_it_at_a_value_that_can_be_typed():
         window._update()
         window._update()
 
-        assert window._analysis.numbers["radius"][0] == pytest.approx(8.0, rel=0.01)
-        assert window._fixed() == {}
+        assert window._last_frame.analysis.numbers["radius"][0] == pytest.approx(
+            8.0, rel=0.01
+        )
+        assert window._tracker.fixed() == {}
     finally:
         window._widget.close()
 
@@ -2543,9 +2885,9 @@ def test_a_failed_fit_says_so_and_the_gaussian_still_tracks_the_beam(monkeypatch
     try:
         window._update()
 
-        assert window._numbers.text() == "<b>Fit failed</b>"
-        assert window._beam is not None
-        assert window._fitted_x.getData()[0] is None
+        assert window._controls.numbers.text() == "<b>Fit failed</b>"
+        assert window._tracker.beam is not None
+        assert window._image.fitted_x.getData()[0] is None
         assert _parameter_rows(window) == [
             ("amplitude", "400", True),
             ("radius", "6", True),
@@ -2560,26 +2902,44 @@ def test_a_failed_top_hat_fit_says_so_and_the_gaussian_still_tracks_the_beam(
     window = _ProfilerWindow(TopHatCamera(counts_per_second=5e5))
     try:
         window._update()
-        window._fits.setCurrentText("Top hat")
+        window._controls.fits.setCurrentText("Top hat")
         window._update()
-        assert "<b>Top hat fit</b>" in window._numbers.text()
+        assert "<b>Top hat fit</b>" in window._controls.numbers.text()
 
         monkeypatch.setattr(
             "hologradpy.beam_profiler.fitting.curve_fit", _no_convergence
         )
         window._update()
 
-        assert window._numbers.text() == "<b>Fit failed</b>"
-        assert not window._plateau.isVisible()
-        assert len(window._ellipse.getData()[0]) == 0
-        assert window._fitted_x.getData()[0] is None
-        assert isinstance(window._beam, GaussianBeam)
+        assert window._controls.numbers.text() == "<b>Fit failed</b>"
+        assert not window._image.plateau.isVisible()
+        assert len(window._image.ellipse.getData()[0]) == 0
+        assert window._image.fitted_x.getData()[0] is None
+        assert isinstance(window._tracker.beam, GaussianBeam)
 
         monkeypatch.undo()
         window._update()
 
-        assert "<b>Top hat fit</b>" in window._numbers.text()
-        assert window._plateau.isVisible()
+        assert "<b>Top hat fit</b>" in window._controls.numbers.text()
+        assert window._image.plateau.isVisible()
+    finally:
+        window._widget.close()
+
+
+@pytest.mark.parametrize("fit", ["Top hat", "Line"])
+def test_a_held_centre_off_the_sensor_says_the_fit_failed(fit):
+    window = _ProfilerWindow(TopHatCamera(counts_per_second=5e5))
+    try:
+        window._controls.fits.setCurrentText(fit)
+        window._update()
+        # 500 um right of the sensor's centre, and the sensor is 160 um wide.
+        window._tracker.values[fit]["centre_x"] = 500e-6
+        window._tracker.held[fit].add("centre_x")
+
+        window._update()
+
+        assert window.error is None
+        assert window._controls.numbers.text() == "<b>Fit failed</b>"
     finally:
         window._widget.close()
 
@@ -2597,7 +2957,33 @@ def test_an_error_in_the_users_fit_closes_the_window_and_is_raised():
     with pytest.raises(_Mistake):
         profile_beam(camera, fits={"Mistaken": mistaken})
 
-    assert camera.captured_frames == 3
+    # Choosing the fit fits it to the shown frame, the second.
+    assert camera.captured_frames == 2
+
+
+def test_after_stop_a_change_of_fit_fits_the_frozen_frame():
+    camera = SpotCamera(counts_per_second=5e5)
+    window = _ProfilerWindow({"spot": lambda: camera}, {"Spot": _spot})
+    try:
+        window._update()
+        window._update()
+        frame = window._last_frame.frame
+        window._timer.start(0)
+        # Stop, which closes the camera the window opened.
+        window._controls.run_button.click()
+        assert camera.closes == 1
+
+        window._controls.fits.setCurrentText("Spot")
+        window._controls.diameters.setChecked(True)
+
+        assert window.error is None
+        assert window._last_frame.frame is frame
+        assert camera.captured_frames == 2
+        assert window._controls.numbers.text().startswith("<b>Spot fit</b>")
+        radius, _ = window._last_frame.analysis.numbers["radius"]
+        assert radius == pytest.approx(8.0, rel=0.01)
+    finally:
+        window._widget.close()
 
 
 def test_a_fit_the_window_cant_take_raises_before_the_window_opens():
@@ -2614,7 +3000,7 @@ def test_a_capture_of_the_users_fit_keeps_its_numbers_and_the_held_values(
 ):
     window = _spot_window()
     try:
-        window._parameter_table.item(1, 2).setCheckState(_UNTICKED)
+        window._controls.parameter_table.item(1, 2).setCheckState(_UNTICKED)
         window._update()
 
         _capture_to(window, tmp_path / "spot.asdf", monkeypatch)
@@ -2623,7 +3009,7 @@ def test_a_capture_of_the_users_fit_keeps_its_numbers_and_the_held_values(
         assert capture.fit == "Spot"
         # The radius held at its default.
         assert capture.fixed == {"radius": 6.0}
-        numbers = window._analysis.numbers
+        numbers = window._last_frame.analysis.numbers
         assert set(numbers) == set(_OWN_KEYS) | {"amplitude", "radius"}
         assert capture.values == pytest.approx(
             {key: value for key, (value, _) in numbers.items()}
@@ -2645,7 +3031,7 @@ def test_a_recording_of_the_users_fit_keeps_its_parameters_and_the_held_values(
     page = window._series_page
     page.rate.setValue(10.0)
     page.duration.setValue(1.0)
-    table = window._parameter_table
+    table = window._controls.parameter_table
     table.item(1, 2).setCheckState(_UNTICKED)
     table.item(1, 1).setText("8")
     seen = {}
@@ -2680,7 +3066,7 @@ def test_a_recording_of_the_users_fit_keeps_its_parameters_and_the_held_values(
 
 def _checkable(window: _ProfilerWindow) -> list[bool]:
     """Whether each row's Fit box in the Parameters table can be unticked."""
-    table = window._parameter_table
+    table = window._controls.parameter_table
     checkable = QtCore.Qt.ItemFlag.ItemIsUserCheckable
     return [
         bool(table.item(row, 2).flags() & checkable) for row in range(table.rowCount())
@@ -2711,7 +3097,7 @@ def test_each_fits_table_lists_its_parameters_and_fills_them_once_it_finds_a_bea
         assert float(rows[5][1]) == pytest.approx(500.0, rel=0.01)
         assert all(_checkable(window))
 
-        window._fits.setCurrentText("Top hat")
+        window._controls.fits.setCurrentText("Top hat")
 
         assert _parameter_rows(window) == [
             (label, "", True)
@@ -2729,7 +3115,7 @@ def test_each_fits_table_lists_its_parameters_and_fills_them_once_it_finds_a_bea
         ]
         assert not any(_checkable(window))
 
-        window._fits.setCurrentText("Line")
+        window._controls.fits.setCurrentText("Line")
 
         assert [label for label, _, _ in _parameter_rows(window)] == [
             "Centre x (\N{MICRO SIGN}m)",
@@ -2747,12 +3133,12 @@ def test_each_fits_table_lists_its_parameters_and_fills_them_once_it_finds_a_bea
 
 def test_with_diameters_the_table_gives_twice_the_radii_and_takes_typed_diameters():
     window = _ProfilerWindow(SpotCamera(counts_per_second=5e5))
-    table = window._parameter_table
+    table = window._controls.parameter_table
     try:
         window._update()
         (_, along, _), (_, across, _) = _parameter_rows(window)[2:4]
 
-        window._diameters.setChecked(True)
+        window._controls.diameters.setChecked(True)
 
         rows = _parameter_rows(window)
         assert rows[0][0] == "Centre x (\N{MICRO SIGN}m)"
@@ -2764,9 +3150,9 @@ def test_with_diameters_the_table_gives_twice_the_radii_and_takes_typed_diameter
         table.item(2, 2).setCheckState(_UNTICKED)
         table.item(2, 1).setText("20")
 
-        assert window._fixed() == pytest.approx({"beam_radius_along": 10e-6})
+        assert window._tracker.fixed() == pytest.approx({"beam_radius_along": 10e-6})
 
-        window._diameters.setChecked(False)
+        window._controls.diameters.setChecked(False)
 
         assert _parameter_rows(window)[2] == (
             "Radius along (\N{MICRO SIGN}m)",
@@ -2774,8 +3160,8 @@ def test_with_diameters_the_table_gives_twice_the_radii_and_takes_typed_diameter
             False,
         )
 
-        window._fits.setCurrentText("Line")
-        window._diameters.setChecked(True)
+        window._controls.fits.setCurrentText("Line")
+        window._controls.diameters.setChecked(True)
 
         labels = [label for label, _, _ in _parameter_rows(window)]
         assert labels[2:5] == [
@@ -2789,11 +3175,11 @@ def test_with_diameters_the_table_gives_twice_the_radii_and_takes_typed_diameter
 
 def test_unticking_the_gaussians_angle_holds_it_at_a_value_that_can_be_typed():
     window = _ProfilerWindow(SpotCamera(counts_per_second=5e5))
-    table = window._parameter_table
+    table = window._controls.parameter_table
     editable = QtCore.Qt.ItemFlag.ItemIsEditable
     try:
         window._update()
-        angle = window._analysis.parameters["angle_degrees"]
+        angle = window._last_frame.analysis.parameters["angle_degrees"]
 
         table.item(4, 2).setCheckState(_UNTICKED)
 
@@ -2811,20 +3197,20 @@ def test_unticking_the_gaussians_angle_holds_it_at_a_value_that_can_be_typed():
         table.item(4, 1).setText("180")
         window._update()
 
-        assert window._fixed() == {"angle_degrees": 180.0}
+        assert window._tracker.fixed() == {"angle_degrees": 180.0}
         assert _parameter_rows(window)[4] == ("Angle (\N{DEGREE SIGN})", "180", False)
-        analysis = window._analysis
+        analysis = window._last_frame.analysis
         assert analysis.parameters["angle_degrees"] == 0.0
         # The beam's major radius lies along x or along y, whichever is larger.
         assert analysis.beam.angle_degrees in (0.0, 90.0)
         assert math.isnan(analysis.numbers["angle_degrees"][1])
-        assert len(window._ellipse.getData()[0]) > 0
+        assert len(window._image.ellipse.getData()[0]) > 0
 
         table.item(4, 2).setCheckState(_TICKED)
         window._update()
 
-        assert window._fixed() == {}
-        fitted = window._analysis.parameters["angle_degrees"]
+        assert window._tracker.fixed() == {}
+        fitted = window._last_frame.analysis.parameters["angle_degrees"]
         assert _parameter_rows(window)[4] == (
             "Angle (\N{DEGREE SIGN})",
             f"{fitted:.6g}",
@@ -2836,7 +3222,7 @@ def test_unticking_the_gaussians_angle_holds_it_at_a_value_that_can_be_typed():
 
 def test_a_gaussian_fit_that_holds_a_radius_of_0_says_it_failed_and_draws_no_ellipse():
     window = _ProfilerWindow(SpotCamera(counts_per_second=5e5))
-    table = window._parameter_table
+    table = window._controls.parameter_table
     try:
         window._update()
         table.item(2, 2).setCheckState(_UNTICKED)
@@ -2844,16 +3230,16 @@ def test_a_gaussian_fit_that_holds_a_radius_of_0_says_it_failed_and_draws_no_ell
 
         window._update()
 
-        assert window._numbers.text() == "<b>Fit failed</b>"
-        assert len(window._ellipse.getData()[0]) == 0
-        assert window._fitted_x.getData()[0] is None
+        assert window._controls.numbers.text() == "<b>Fit failed</b>"
+        assert len(window._image.ellipse.getData()[0]) == 0
+        assert window._image.fitted_x.getData()[0] is None
         # The window still tracks the beam.
-        assert window._beam.beam_radius_major == pytest.approx(8e-6, rel=0.01)
+        assert window._tracker.beam.beam_radius_major == pytest.approx(8e-6, rel=0.01)
 
         table.item(2, 2).setCheckState(_TICKED)
         window._update()
 
-        assert "Major radius" in window._numbers.text()
+        assert "Major radius" in window._controls.numbers.text()
     finally:
         window._widget.close()
 
@@ -2862,7 +3248,7 @@ def test_a_capture_of_a_gaussian_fit_keeps_the_held_values_in_si_units(
     tmp_path, monkeypatch
 ):
     window = _ProfilerWindow(SpotCamera(counts_per_second=5e5))
-    table = window._parameter_table
+    table = window._controls.parameter_table
     try:
         window._update()
         table.item(2, 2).setCheckState(_UNTICKED)
@@ -2898,20 +3284,20 @@ def test_choosing_a_camera_puts_the_open_one_back_closes_it_and_shows_the_chosen
     second = SpotCamera(sensor=(90, 200), exposure_bounds=(1e-5, 0.5))
     window = _ProfilerWindow({"first": lambda: first, "second": lambda: second})
     try:
-        window._exposure.setValue(5.0)  # ms
+        window._controls.exposure.setValue(5.0)  # ms
 
-        window._cameras.setCurrentText("second")
+        window._controls.camera_box.setCurrentText("second")
 
         assert window.error is None
         assert (first.closes, second.closes) == (1, 0)
         assert first.get_exposure() == pytest.approx(2e-3)
-        image = window._image.mapRectToParent(window._image.boundingRect())
+        image = window._image.image.mapRectToParent(window._image.image.boundingRect())
         assert (image.width(), image.height()) == pytest.approx((200.0, 90.0))  # um
         # The inset shows the whole sensor, with a margin of 2 % on each side.
-        (left, right), (bottom, top) = window._inset.targetRange()
+        (left, right), (bottom, top) = window._image.inset.targetRange()
         assert (right - left, top - bottom) == pytest.approx((208.0, 93.6))
-        assert window._exposure.maximum() == pytest.approx(500.0)  # ms
-        assert window._device_line.text() == (
+        assert window._controls.exposure.maximum() == pytest.approx(500.0)  # ms
+        assert window._controls.device_line.text() == (
             "SpotCamera\n90 \N{MULTIPLICATION SIGN} 200 pixels of 1 \N{MICRO SIGN}m\n"
             "Full scale 1023"
         )
@@ -2929,13 +3315,13 @@ def test_a_camera_that_fails_to_open_gives_a_warning_and_the_open_one_comes_back
     )
     window = _ProfilerWindow({"first": lambda: camera, "unplugged": _unplugged})
     try:
-        window._cameras.setCurrentText("unplugged")
+        window._controls.camera_box.setCurrentText("unplugged")
 
         assert window.error is None
         assert warnings == ["unplugged failed to open: No camera 14942."]
-        assert window._camera is camera
-        assert window._cameras.currentText() == "first"
-        assert window._frame.shape == SENSOR
+        assert window._cameras.camera is camera
+        assert window._controls.camera_box.currentText() == "first"
+        assert window._last_frame.frame.shape == SENSOR
     finally:
         window._widget.close()
 
@@ -2953,16 +3339,19 @@ def test_a_first_camera_that_fails_to_open_is_raised_before_the_window_opens():
 def test_each_camera_keeps_its_markers():
     window = _ProfilerWindow({"first": SpotCamera, "second": SpotCamera})
     try:
-        window._markers.append(_Marker("zeroth order", 50e-6, 30e-6))
+        window._marker_list.markers.append(_Marker("zeroth order", 50e-6, 30e-6))
         window._show_markers()
 
-        window._cameras.setCurrentText("second")
-        on_second = (window._marker_table.rowCount(), len(window._marker_labels))
-        window._cameras.setCurrentText("first")
+        window._controls.camera_box.setCurrentText("second")
+        on_second = (
+            window._markers_tab.marker_table.rowCount(),
+            len(window._image.marker_labels),
+        )
+        window._controls.camera_box.setCurrentText("first")
 
         assert on_second == (0, 0)
-        assert window._marker_table.rowCount() == 1
-        assert [label.toPlainText() for label in window._marker_labels] == [
+        assert window._markers_tab.marker_table.rowCount() == 1
+        assert [label.toPlainText() for label in window._image.marker_labels] == [
             "zeroth order"
         ]
     finally:
@@ -2979,29 +3368,29 @@ def test_markers_come_back_on_their_points_of_the_sensor_after_a_camera_switch(
     try:
         _answer_description(monkeypatch, "far")
         window._add_marker(100e-6, -60e-6)
-        window._turn.setCurrentIndex(1)  # 90 degrees
-        turned = window._markers[0]
+        window._controls.turn.setCurrentIndex(1)  # 90 degrees
+        turned = window._marker_list.markers[0]
         assert (turned.x, turned.y) != approx((100e-6, -60e-6), abs=1e-6)
         # A second marker, added on the turned image at the same point of the sensor.
         _answer_description(monkeypatch, "again")
         window._add_marker(turned.x, turned.y)
 
-        times = [marker.time for marker in window._markers]
+        times = [marker.time for marker in window._marker_list.markers]
 
-        window._cameras.setCurrentText("spot")
-        window._cameras.setCurrentText("turning")
+        window._controls.camera_box.setCurrentText("spot")
+        window._controls.camera_box.setCurrentText("turning")
 
-        assert window._turn.currentIndex() == 0
-        assert [(m.x, m.y) for m in window._markers] == [
+        assert window._controls.turn.currentIndex() == 0
+        assert [(m.x, m.y) for m in window._marker_list.markers] == [
             approx((100e-6, -60e-6)),
             approx((100e-6, -60e-6)),
         ]
         assert None not in times
-        assert [marker.time for marker in window._markers] == times
+        assert [marker.time for marker in window._marker_list.markers] == times
     finally:
         window._widget.close()
         # As run() does, so the camera turns back before its region is put back.
-        window._closing.close()
+        window._cameras.closing.close()
 
 
 def test_closing_the_window_closes_a_camera_it_opened_and_not_one_passed_in():
@@ -3019,25 +3408,57 @@ def test_a_quarter_turn_turns_the_frame_and_the_markers_move_with_the_spot():
     window = _ProfilerWindow(camera)
     try:
         window._update()
-        beam = window._beam
+        beam = window._tracker.beam
         placed = datetime(2026, 12, 18, 14, 30, 5)
-        window._markers.append(_Marker("spot", beam.shift_x, beam.shift_y, time=placed))
+        spot = _Marker("spot", beam.shift_x, beam.shift_y, time=placed)
+        window._marker_list.markers.append(spot)
 
-        window._turn.setCurrentIndex(1)  # 90 degrees
+        window._controls.turn.setCurrentIndex(1)  # 90 degrees
 
         assert window.error is None
-        assert window._frame.shape == SENSOR[::-1]
+        assert window._last_frame.frame.shape == SENSOR[::-1]
         # rot90 takes the pixel at (column, row) to (row, width - 1 - column).
         spot = (60.6, SENSOR[1] - 1 - 80.3)
         x, y = pixel_to_metres(spot, camera.pixel_size, SENSOR[::-1])
-        beam, marker = window._beam, window._markers[0]
+        beam, marker = window._tracker.beam, window._marker_list.markers[0]
         assert (beam.shift_x, beam.shift_y) == pytest.approx((x, y), abs=0.1e-6)
         assert (marker.x, marker.y) == pytest.approx((x, y), abs=0.1e-6)
         assert marker.time == placed
     finally:
         window._widget.close()
         # As run() does, so the camera turns back before its region is put back.
-        window._closing.close()
+        window._cameras.closing.close()
+
+
+def test_a_quarter_turn_moves_the_held_centres_and_angles_with_the_image():
+    camera = TurningCamera(counts_per_second=5e5)
+    window = _ProfilerWindow(camera)
+    try:
+        x, y = pixel_to_metres((100.0, 70.0), camera.pixel_size, SENSOR)
+        values, held = window._tracker.values, window._tracker.held
+        values["Line"].update(centre_x=x, centre_y=y, angle_degrees=30.0)
+        held["Line"].update({"centre_x", "angle_degrees"})
+        values["Gaussian"]["angle_degrees"] = 30.0
+        held["Gaussian"].add("angle_degrees")
+
+        window._controls.turn.setCurrentIndex(1)  # 90 degrees
+
+        assert window.error is None
+        line = values["Line"]
+        # rot90 takes the pixel at (column, row) to (row, width - 1 - column).
+        turned = pixel_to_metres(
+            (70.0, SENSOR[1] - 1 - 100.0), camera.pixel_size, SENSOR[::-1]
+        )
+        assert (line["centre_x"], line["centre_y"]) == pytest.approx(turned)
+        assert line["angle_degrees"] == pytest.approx(120.0)
+        # The held x of the centre lies along y on the turned image.
+        assert held["Line"] == {"centre_y", "angle_degrees"}
+        # The Gaussian's angle runs from -90 to 90 degrees.
+        assert values["Gaussian"]["angle_degrees"] == pytest.approx(-60.0)
+    finally:
+        window._widget.close()
+        # As run() does, so the camera turns back before its region is put back.
+        window._cameras.closing.close()
 
 
 def test_a_camera_that_cant_be_reoriented_gives_a_warning_and_stays_as_it_was(
@@ -3049,15 +3470,15 @@ def test_a_camera_that_cant_be_reoriented_gives_a_warning_and_stays_as_it_was(
     )
     window = _ProfilerWindow(SpotCamera())
     try:
-        window._flip_lr.setChecked(True)
+        window._controls.flip_lr.setChecked(True)
 
         assert window.error is None
         assert warnings == [
             "SpotCamera can't be reoriented: SpotCamera does not support being "
             "reoriented."
         ]
-        assert not window._flip_lr.isChecked()
-        assert window._camera.sensor_resolution == SENSOR
+        assert not window._controls.flip_lr.isChecked()
+        assert window._cameras.camera.sensor_resolution == SENSOR
     finally:
         window._widget.close()
 
@@ -3072,8 +3493,9 @@ def test_closing_the_window_gives_the_camera_its_orientation_and_region_back():
     turned = {}
 
     def turn() -> None:
-        window._turn.setCurrentIndex(1)  # 90 degrees, on top of the setup's 270 degrees
-        turned["shape"] = window._frame.shape
+        # 90 degrees, on top of the setup's 270 degrees.
+        window._controls.turn.setCurrentIndex(1)
+        turned["shape"] = window._last_frame.frame.shape
 
     _run(window, {0.2: turn, 0.5: window._widget.close})
 
@@ -3086,13 +3508,15 @@ def test_closing_the_window_gives_the_camera_its_orientation_and_region_back():
 def test_continuous_autoexposure_brings_the_peak_to_autoexpose_to():
     window = _ProfilerWindow(SpotCamera())
     try:
-        window._set_fraction.setValue(50)  # %
-        window._continuous.setChecked(True)
+        window._controls.set_fraction.setValue(50)  # %
+        window._controls.continuous.setChecked(True)
 
         for _ in range(4):
             window._update()
 
-        assert abs(window._frame.max() - 0.5 * FULL_SCALE) <= 0.05 * FULL_SCALE
+        assert (
+            abs(window._last_frame.frame.max() - 0.5 * FULL_SCALE) <= 0.05 * FULL_SCALE
+        )
     finally:
         window._widget.close()
 
@@ -3214,29 +3638,33 @@ def test_saved_settings_load_into_a_new_window(tmp_path, monkeypatch):
     first = _ProfilerWindow({"spot": open_camera})
     try:
         # Each setting but the camera differs from a new window's.
-        first._turn.setCurrentIndex(1)  # 90 degrees
-        first._flip_ud.setChecked(True)
-        first._exposure.setValue(2.5)  # ms
-        first._gain.setValue(6.0)  # dB
-        first._averaging.setValue(3)
-        first._set_fraction.setValue(60)  # % of full scale
-        first._peak_fraction.setValue(20)  # % of full scale
-        first._box_radii.setValue(5.0)
-        first._fits.setCurrentText("Top hat")
-        first._values["Top hat"]["angle_degrees"] = 10.0
-        first._held["Top hat"].add("angle_degrees")
-        first._rms_width.setValue(20.0)  # um
-        first._colormaps.setCurrentText("magma")
+        first._controls.turn.setCurrentIndex(1)  # 90 degrees
+        first._controls.flip_ud.setChecked(True)
+        first._controls.exposure.setValue(2.5)  # ms
+        first._controls.gain.setValue(6.0)  # dB
+        first._controls.averaging.setValue(3)
+        first._controls.set_fraction.setValue(60)  # % of full scale
+        first._controls.peak_fraction.setValue(20)  # % of full scale
+        first._controls.box_radii.setValue(5.0)
+        first._controls.fits.setCurrentText("Top hat")
+        first._tracker.values["Top hat"]["angle_degrees"] = 10.0
+        first._tracker.held["Top hat"].add("angle_degrees")
+        first._controls.rms_width.setValue(20.0)  # um
+        first._controls.colormaps.setCurrentText("magma")
         for box in (
-            first._continuous,
-            first._diameters,
-            first._residual_shown,
-            first._follow,
-            first._auto_levels,
-            first._log_levels,
+            first._controls.continuous,
+            first._controls.diameters,
+            first._controls.residual_shown,
+            first._controls.follow,
+            first._controls.auto_levels,
+            first._controls.log_levels,
         ):
             box.setChecked(True)
-        for box in (first._fit_beam, first._ellipse_shown, first._markers_shown):
+        for box in (
+            first._controls.fit_beam,
+            first._controls.ellipse_shown,
+            first._markers_tab.markers_shown,
+        ):
             box.setChecked(False)
         settings = first._settings()
         _answer_save(monkeypatch, path)
@@ -3245,7 +3673,7 @@ def test_saved_settings_load_into_a_new_window(tmp_path, monkeypatch):
     finally:
         first._widget.close()
         # As run() does, so the camera turns back before its region is put back.
-        first._closing.close()
+        first._cameras.closing.close()
 
     assert first.error is None
     assert json.loads(path.read_text(encoding="utf-8")) == {
@@ -3287,12 +3715,12 @@ def test_saved_settings_load_into_a_new_window(tmp_path, monkeypatch):
         assert camera.get_gain() == pytest.approx(6.0)
         # The table shows the held angle, with its Fit box unticked.
         row = _PARAMETERS["Top hat"].index("angle_degrees")
-        table = second._parameter_table
+        table = second._controls.parameter_table
         assert table.item(row, 1).text() == "10"
         assert table.item(row, 2).checkState() == _UNTICKED
     finally:
         second._widget.close()
-        second._closing.close()
+        second._cameras.closing.close()
 
 
 def test_a_settings_file_opens_its_camera_and_turns_it(tmp_path, monkeypatch):
@@ -3303,13 +3731,13 @@ def test_a_settings_file_opens_its_camera_and_turns_it(tmp_path, monkeypatch):
     }
     first = _ProfilerWindow(cameras)
     try:
-        first._cameras.setCurrentText("turning")
-        first._turn.setCurrentIndex(1)  # 90 degrees
+        first._controls.camera_box.setCurrentText("turning")
+        first._controls.turn.setCurrentIndex(1)  # 90 degrees
         _answer_save(monkeypatch, path)
         first._save_settings()
     finally:
         first._widget.close()
-        first._closing.close()
+        first._cameras.closing.close()
     second = _ProfilerWindow(cameras)
     try:
         _answer_open(monkeypatch, path)
@@ -3317,20 +3745,20 @@ def test_a_settings_file_opens_its_camera_and_turns_it(tmp_path, monkeypatch):
         second._load_settings()
 
         assert second.error is None
-        assert second._cameras.currentText() == "turning"
-        assert second._camera.orientation == CameraOrientation("90")
-        assert second._turn.currentIndex() == 1
+        assert second._controls.camera_box.currentText() == "turning"
+        assert second._cameras.camera.orientation == CameraOrientation("90")
+        assert second._controls.turn.currentIndex() == 1
 
         # The same file again leaves the camera, its turn and the fit as they are.
         second._update()
-        camera, beam = second._camera, second._beam
+        camera, beam = second._cameras.camera, second._tracker.beam
         second._load_settings()
 
-        assert second._camera is camera
-        assert second._beam is beam
+        assert second._cameras.camera is camera
+        assert second._tracker.beam is beam
     finally:
         second._widget.close()
-        second._closing.close()
+        second._cameras.closing.close()
 
 
 # A settings file's entries for a window with one camera that can be turned, called
@@ -3409,6 +3837,16 @@ def test_settings_of_a_camera_that_fails_to_open_change_nothing(tmp_path, monkey
             "a number isn't finite",
         ),
         (_settings_text(fit_beam=None), "'fit_beam'"),
+        (
+            _settings_text(frames_averaged=math.inf),
+            "cannot convert float infinity to integer",
+        ),
+        (
+            _settings_text(exposure_milliseconds=10**309),
+            "int too large to convert to float",
+        ),
+        (_settings_text(peak_fraction=5.0), "peak_fraction lies outside 0 to 1"),
+        (_settings_text(frames_averaged=1000), "the window averages 1 to 100 frames"),
     ],
     ids=[
         "not JSON",
@@ -3420,6 +3858,10 @@ def test_settings_of_a_camera_that_fails_to_open_change_nothing(tmp_path, monkey
         "infinite",
         "infinite held value",
         "missing",
+        "infinite frames averaged",
+        "309 digits",
+        "fraction",
+        "frames averaged",
     ],
 )
 def test_a_bad_settings_file_gives_a_warning_and_changes_nothing(
@@ -3445,7 +3887,7 @@ def test_a_bad_settings_file_gives_a_warning_and_changes_nothing(
         assert window._settings() == before
     finally:
         window._widget.close()
-        window._closing.close()
+        window._cameras.closing.close()
 
 
 # --- The colours -----------------------------------------------------------------
@@ -3453,9 +3895,8 @@ def test_a_bad_settings_file_gives_a_warning_and_changes_nothing(
 
 def _levels(window: _ProfilerWindow) -> list[tuple[float, float]]:
     """The ``(low, high)`` counts the colours span, on the image and on the inset."""
-    return [
-        tuple(image.getLevels()) for image in (window._image, window._inset_image)
-    ]
+    images = window._image.image, window._image.inset_image
+    return [tuple(image.getLevels()) for image in images]
 
 
 def _drawn_labels(axis: pg.AxisItem) -> list[str]:
@@ -3487,13 +3928,13 @@ def test_the_colours_span_full_scale_or_with_auto_the_brightest_pixel():
         window._update()
         assert _levels(window) == [(0, FULL_SCALE)] * 2
 
-        window._auto_levels.setChecked(True)
+        window._controls.auto_levels.setChecked(True)
         window._update()
-        peak = window._frame.max()
+        peak = window._last_frame.frame.max()
         assert peak < 0.2 * FULL_SCALE
         assert _levels(window) == [(0, peak)] * 2
 
-        window._auto_levels.setChecked(False)
+        window._controls.auto_levels.setChecked(False)
         assert _levels(window) == [(0, FULL_SCALE)] * 2
     finally:
         window._widget.close()
@@ -3506,32 +3947,33 @@ def test_log_shows_the_counts_on_a_log_scale_until_it_is_unticked():
     window = _shown(_ProfilerWindow(SpotCamera()))
     try:
         window._update()
-        frame = window._frame
-        images = window._image, window._inset_image
-        assert window._colorbar.axis.geometry().height() > 540
-        window._log_levels.setChecked(True)
+        frame = window._last_frame.frame
+        images = window._image.image, window._image.inset_image
+        assert window._image.colorbar.axis.geometry().height() > 540
+        window._controls.log_levels.setChecked(True)
 
         for image in images:
             np.testing.assert_allclose(image.image, np.log10(np.maximum(frame, 1.0)))
         assert _levels(window) == [(0, pytest.approx(math.log10(FULL_SCALE)))] * 2
-        assert window._colorbar.axis.logMode
-        assert _drawn_labels(window._colorbar.axis) == [
+        assert window._image.colorbar.axis.logMode
+        assert _drawn_labels(window._image.colorbar.axis) == [
             "1",
             "10\N{SUPERSCRIPT ONE}",
             "10\N{SUPERSCRIPT TWO}",
             "10\N{SUPERSCRIPT THREE}",
         ]
 
-        window._auto_levels.setChecked(True)
+        window._controls.auto_levels.setChecked(True)
         peak = frame.max()
         assert _levels(window) == [(0, pytest.approx(math.log10(peak)))] * 2
 
-        window._log_levels.setChecked(False)
+        window._controls.log_levels.setChecked(False)
         for image in images:
             np.testing.assert_array_equal(image.image, frame)
         assert _levels(window) == [(0, peak)] * 2
-        assert not window._colorbar.axis.logMode
-        assert all(label.isdigit() for label in _drawn_labels(window._colorbar.axis))
+        axis = window._image.colorbar.axis
+        assert not axis.logMode
+        assert all(label.isdigit() for label in _drawn_labels(axis))
     finally:
         window._widget.close()
 
@@ -3540,11 +3982,11 @@ def test_residual_shows_the_frame_less_the_fit_with_0_in_the_middle_of_the_colou
     # The spot peaks at 500 counts. The second spot peaks at 100, outside the box.
     window = _ProfilerWindow(SpotCamera(counts_per_second=5e5, second_spot=0.2))
     try:
-        window._residual_shown.setChecked(True)
+        window._controls.residual_shown.setChecked(True)
         window._update()
-        frame, analysis = window._frame, window._analysis
+        frame, analysis = window._last_frame.frame, window._last_frame.analysis
 
-        residual = window._image.image
+        residual = window._image.image.image
         np.testing.assert_array_equal(residual, _residual(frame, analysis))
         inside = analysis.box.crop(residual)
         assert np.abs(inside).max() < 0.01 * frame.max()
@@ -3552,25 +3994,25 @@ def test_residual_shows_the_frame_less_the_fit_with_0_in_the_middle_of_the_colou
         assert residual[row, column] == pytest.approx(100, rel=0.05)
         largest = max(np.abs(inside).max(), 1.0)
         assert _levels(window) == [(-largest, largest), (0, FULL_SCALE)]
-        np.testing.assert_array_equal(window._inset_image.image, frame)
+        np.testing.assert_array_equal(window._image.inset_image.image, frame)
 
         # While Residual is ticked, Log acts on the inset alone.
-        window._log_levels.setChecked(True)
-        np.testing.assert_array_equal(window._image.image, residual)
+        window._controls.log_levels.setChecked(True)
+        np.testing.assert_array_equal(window._image.image.image, residual)
         np.testing.assert_allclose(
-            window._inset_image.image, np.log10(np.maximum(frame, 1.0))
+            window._image.inset_image.image, np.log10(np.maximum(frame, 1.0))
         )
         top = pytest.approx(math.log10(FULL_SCALE))
         assert _levels(window) == [(-largest, largest), (0, top)]
-        assert not window._colorbar.axis.logMode
-        window._log_levels.setChecked(False)
+        assert not window._image.colorbar.axis.logMode
+        window._controls.log_levels.setChecked(False)
 
-        window._residual_shown.setChecked(False)
-        np.testing.assert_array_equal(window._image.image, frame)
+        window._controls.residual_shown.setChecked(False)
+        np.testing.assert_array_equal(window._image.image.image, frame)
         assert _levels(window) == [(0, FULL_SCALE)] * 2
 
-        window._residual_shown.setChecked(True)
-        np.testing.assert_array_equal(window._image.image, residual)
+        window._controls.residual_shown.setChecked(True)
+        np.testing.assert_array_equal(window._image.image.image, residual)
         assert _levels(window) == [(-largest, largest), (0, FULL_SCALE)]
     finally:
         window._widget.close()
@@ -3579,12 +4021,12 @@ def test_residual_shows_the_frame_less_the_fit_with_0_in_the_middle_of_the_colou
 def test_a_colormap_colours_the_image_the_inset_and_the_colorbar():
     window = _ProfilerWindow(SpotCamera())
     try:
-        window._set_colormap("gray")
+        window._image.set_colormap("gray")
 
-        colormap = window._colorbar.colorMap()
+        colormap = window._image.colorbar.colorMap()
         assert colormap.name == "gray"
-        assert window._image.getColorMap() is colormap
-        assert window._inset_image.getColorMap() is colormap
+        assert window._image.image.getColorMap() is colormap
+        assert window._image.inset_image.getColorMap() is colormap
     finally:
         window._widget.close()
 
@@ -3595,7 +4037,7 @@ def test_both_pages_take_the_windows_background_and_text_colours():
         palette = window._widget.palette()
         background = palette.color(QtGui.QPalette.ColorRole.Window)
         text = palette.color(QtGui.QPalette.ColorRole.WindowText)
-        for plot in (window._plot, window._series_page.time_plot):
+        for plot in (window._image.plot, window._series_page.time_plot):
             graphics = plot.scene().views()[0]
             assert graphics.backgroundBrush().color() == background
             axes = [
@@ -3614,12 +4056,12 @@ def test_both_pages_take_the_windows_background_and_text_colours():
 def test_the_fit_and_the_inset_show_in_grey_and_white():
     window = _ProfilerWindow(SpotCamera())
     try:
-        assert _grey(window._inset_view.opts["pen"].color())
-        for fitted in (window._fitted_x, window._fitted_y):
+        assert _grey(window._image.inset_view.opts["pen"].color())
+        for fitted in (window._image.fitted_x, window._image.fitted_y):
             pen = fitted.opts["pen"]
             assert _grey(pen.color())
             assert pen.style() == QtCore.Qt.PenStyle.DashLine
-        assert _white(window._inset_centre.opts["brush"].color())
+        assert _white(window._image.inset_centre.opts["brush"].color())
         page = window._series_page
         for dots in (page._time_points, page._scatter_points):
             assert _white(dots.opts["brush"].color())
@@ -3632,9 +4074,9 @@ def test_the_box_a_drag_draws_is_grey_on_every_plot():
     try:
         page = window._series_page
         plots = (
-            window._plot,
-            window._profile_plot_x,
-            window._profile_plot_y,
+            window._image.plot,
+            window._image.profile_plot_x,
+            window._image.profile_plot_y,
             page.time_plot,
             page.scatter_plot,
         )
@@ -3668,15 +4110,15 @@ def test_the_dark_look_lasts_while_the_window_is_open():
             assert "QPushButton" in app.styleSheet()
             window = _shown(_ProfilerWindow(SpotCamera()))
             try:
-                for plot in (window._plot, window._series_page.time_plot):
+                for plot in (window._image.plot, window._series_page.time_plot):
                     graphics = plot.scene().views()[0]
                     assert graphics.backgroundBrush().color() == almost_black
                     assert plot.getAxis("bottom").textPen().color() == light_grey
                 # Below its last row, the panel shows the window's colour, as the
                 # image's plots do around their edge. The grab counts device pixels.
                 image = window._widget.grab().toImage()
-                panel = window._numbers.parentWidget()
-                graphics = window._plot.scene().views()[0]
+                panel = window._controls.numbers.parentWidget()
+                graphics = window._image.plot.scene().views()[0]
                 for widget, x, y in ((panel, 5, panel.height() - 5), (graphics, 2, 2)):
                     point = widget.mapTo(window._widget, QtCore.QPoint(x, y))
                     pixel = point * image.devicePixelRatio()
@@ -3749,7 +4191,12 @@ def test_a_pressed_click_button_turns_graphite():
 
         def graphite_buttons() -> list[bool]:
             # A pixel left of each button's text, halfway down.
-            buttons = window._track_button, window._marker_button, window._lines_button
+            controls = window._controls
+            buttons = (
+                controls.track_button,
+                controls.marker_button,
+                controls.lines_button,
+            )
             images = [button.grab().toImage() for button in buttons]
             return [
                 image.pixelColor(4, image.height() // 2) == graphite for image in images
@@ -3758,8 +4205,8 @@ def test_a_pressed_click_button_turns_graphite():
         try:
             window._update()
             QtWidgets.QApplication.processEvents()
-            window._lines_button.click()
-            window._track_button.click()
+            window._controls.lines_button.click()
+            window._controls.track_button.click()
 
             assert graphite_buttons() == [True, False, True]
 
@@ -3768,7 +4215,7 @@ def test_a_pressed_click_button_turns_graphite():
 
             assert graphite_buttons() == [False, False, True]
 
-            window._lines_button.click()
+            window._controls.lines_button.click()
 
             assert graphite_buttons() == [False] * 3
         finally:

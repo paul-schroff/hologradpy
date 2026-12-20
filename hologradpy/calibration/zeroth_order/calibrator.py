@@ -416,7 +416,7 @@ class ZerothOrderCalibrator(CalibratorBase):
         """
         roi = ROI.detect(self.region, pad=0)
         with (
-            self.camera.preserve_exposure_gain_and_roi(full_sensor=True),
+            self.camera.preserve_settings(full_sensor=True),
             self.slm_camera_model.get(VirtualSLM).preserve_levels(),
         ):
             grating = gpu_to_numpy(self._grating_phase(0))

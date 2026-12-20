@@ -234,7 +234,7 @@ def find_camera_focus(
 
     The whole sensor is read out, and the camera's exposure, gain and region of interest
     are put back afterwards
-    (:meth:`~hologradpy.hardware.camera.Camera.preserve_exposure_gain_and_roi`). The SLM
+    (:meth:`~hologradpy.hardware.camera.Camera.preserve_settings`). The SLM
     ends on the spot with ``base_phase``, without a lens of the scan.
 
     Args:
@@ -271,7 +271,7 @@ def find_camera_focus(
     pixel = float(np.mean(camera.pixel_size))
 
     spots, beams = [], []
-    with camera.preserve_exposure_gain_and_roi(full_sensor=True):
+    with camera.preserve_settings(full_sensor=True):
         _, focused = _measure_spot(
             slm, camera, spot_phase, _FIRST_CROP_PIXELS, _FIRST_RADIUS_PIXELS * pixel
         )

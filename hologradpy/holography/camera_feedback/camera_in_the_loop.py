@@ -155,7 +155,7 @@ class CameraInTheLoopCorrector(FeedbackCorrectorBase):
         optimizer = torch.optim.Adam([virtual_slm.levels], lr=learning_rate)
         try:
             with (
-                self.camera.preserve_exposure_gain_and_roi(full_sensor=True),
+                self.camera.preserve_settings(full_sensor=True),
                 model.restrict_output_to(window.roi),
                 ProgressBar(
                     total=steps, description="Camera in the loop", verbose=verbose

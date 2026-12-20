@@ -33,7 +33,7 @@ def capture_autoexposed_frame(
     Returns:
         NDArray: The frame.
     """
-    with camera.preserve_exposure_gain_and_roi():
+    with camera.preserve_settings():
         camera.autoexpose(set_fraction=set_fraction, roi=roi)
         return np.asarray(camera.get_image(), dtype=float)
 

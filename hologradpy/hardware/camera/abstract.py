@@ -667,16 +667,18 @@ class Camera(ABC):
                 self.set_roi(stored_roi)
 
     @contextmanager
-    def preserve_exposure_gain_and_roi(
+    def preserve_settings(
         self, full_sensor: bool = False
     ) -> Generator[Camera, None, None]:
-        """Restore the exposure, the gain and the region of interest when the block
-        ends, whether the block finishes or raises.
+        """Restore the orientation, the region of interest, the gain and the exposure
+        when the block ends, whether the block finishes or raises.
 
-        A setting is written back only when the block changed it. The region is
-        restored first (:meth:`preserve_roi`), since a device can bound the exposure by
-        its readout window. The gain and then the exposure are restored even when
-        restoring the region fails, and the exposure even when restoring the gain fails.
+        A setting is written back only when the block changed it. The orientation is
+        restored first, since :meth:`set_orientation` returns the region to the whole
+        frame. The region follows (:meth:`preserve_roi`), since a device can bound the
+        exposure by its readout window. The gain and then the exposure are restored
+        even when restoring the orientation or the region fails, and the exposure even
+        when restoring the gain fails.
 
         Args:
             full_sensor: Read out the whole sensor inside the block, as in
@@ -689,7 +691,15 @@ class Camera(ABC):
         stored_gain = float(self.get_gain())
         try:
             with self.preserve_roi(full_sensor=full_sensor):
-                yield self
+                stored_orientation = self.orientation
+                try:
+                    yield self
+                finally:
+                    if (
+                        stored_orientation is not None
+                        and self.orientation != stored_orientation
+                    ):
+                        self.set_orientation(stored_orientation)
         finally:
             self._set_exposure_and_gain(stored_exposure, stored_gain)
 
@@ -930,7 +940,7 @@ class Camera(ABC):
         current gain.
 
         The whole sensor is read out for the sweep, and the region of interest and the
-        exposure are put back afterwards (:meth:`preserve_exposure_gain_and_roi`).
+        exposure are put back afterwards (:meth:`preserve_settings`).
 
         Args:
             exposures: The exposures in seconds to capture at. None gives ``steps``
@@ -964,7 +974,7 @@ class Camera(ABC):
 
         frames = []
         applied_exposures = []
-        with self.preserve_exposure_gain_and_roi(full_sensor=True):
+        with self.preserve_settings(full_sensor=True):
             for exposure in exposures:
                 self.set_exposure(exposure)
                 applied_exposures.append(float(self.get_exposure()))
@@ -1312,8 +1322,8 @@ class Camera(ABC):
     def _select_measured_region(
         self, roi: ROI | None, mask: NDArray[np.bool_] | None
     ) -> tuple[ROI, NDArray[np.bool_]]:
-        """The measured region of the whole frame for :meth:`autoexpose`, and the
-        pixels to keep.
+        """The measured region of the whole frame for :meth:`autoexpose` and
+        :meth:`adjust_exposure`, and the pixels to keep.
 
         It runs with the whole sensor read out. A ``roi`` without a mask is trimmed to
         the frame (:meth:`~hologradpy.roi.ROI.trimmed_to`), so a window centred near an
@@ -1377,6 +1387,79 @@ class Camera(ABC):
                 "measure."
             )
         return region, keep
+
+    def adjust_exposure(
+        self,
+        frame: NDArray,
+        *,
+        set_fraction: float = 0.5,
+        tolerance: float = 0.05,
+        roi: ROI | None = None,
+        mask: NDArray[np.bool_] | None = None,
+    ) -> bool:
+        """Take one step of autoexposure from the peak of ``frame``, a frame already
+        captured, and return whether the step set the exposure.
+
+        The peak is measured as :meth:`autoexpose` measures it, in the whole frame
+        cropped to ``roi`` and reduced to the pixels where ``mask`` is True, without the
+        :attr:`excluded_pixels`. The step sets the equivalent exposure through
+        :meth:`set_equivalent_exposure`, within :attr:`exposure_search_bounds`. It
+        captures no frame, so a live view can take one step after each of its frames.
+
+        - If the peak is overexposed, halve the equivalent exposure.
+        - If the peak lies more than ``tolerance`` of full scale from the target, scale
+          the equivalent exposure by the target over the peak.
+        - If the peak lies within ``tolerance`` of the target, leave the exposure as it
+          is.
+
+        Args:
+            frame: A frame of the whole sensor in counts per frame, as
+                :meth:`get_averaged_image` returns it while the whole sensor is read
+                out (:meth:`preserve_settings` with ``full_sensor=True``).
+            set_fraction: The target peak as a fraction of :attr:`max_pixel_value`.
+            tolerance: The largest accepted distance between the peak and the target,
+                as a fraction of full scale.
+            roi: The region of the whole frame to measure, or None for the whole frame.
+                Without a mask, a region reaching off the frame is trimmed to it.
+            mask: True at the pixels of the region to measure, in the region's shape.
+                None measures every pixel.
+
+        Returns:
+            bool: Whether the step set the exposure.
+
+        Raises:
+            ValueError: ``set_fraction`` is not below ``SATURATION_FRACTION``, the
+                camera reads out less than the whole sensor, ``frame`` is not the shape
+                of the sensor, the region, the mask or an excluded pixel does not fit
+                the frame, or no pixel is left to measure.
+        """
+        if not 0.0 < set_fraction < SATURATION_FRACTION:
+            raise ValueError(
+                f"The target set_fraction {set_fraction} has to lie between 0 and "
+                f"the saturation fraction {SATURATION_FRACTION}."
+            )
+        sensor = self.sensor_resolution
+        if self.resolution != sensor or np.shape(frame) != sensor:
+            raise ValueError(
+                f"adjust_exposure measures a frame of the whole {sensor[0]} x "
+                f"{sensor[1]} sensor, with the whole sensor read out. The camera reads "
+                f"out {self.roi}, and the frame has shape {np.shape(frame)}."
+            )
+        region, keep = self._select_measured_region(roi, mask)
+        peak = float(region.crop(np.asarray(frame))[keep].max())
+        full_scale = self.max_pixel_value
+        target = set_fraction * full_scale
+        if peak >= self.saturation_level:
+            factor = 0.5
+        elif abs(peak - target) > tolerance * full_scale:
+            factor = target / max(peak, 1.0)
+        else:
+            return False
+        self.set_equivalent_exposure(
+            self.get_equivalent_exposure() * factor,
+            exposure_bounds=self.exposure_search_bounds,
+        )
+        return True
 
     def get_averaged_image(
         self, exposure: float | None = None, averaging: int = 1

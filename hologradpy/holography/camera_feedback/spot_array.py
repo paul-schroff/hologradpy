@@ -94,7 +94,7 @@ def measure_spot_intensities(
 
     The whole sensor is read out. The exposure, the gain and the region of interest are
     put back afterwards
-    (:meth:`~hologradpy.hardware.camera.abstract.Camera.preserve_exposure_gain_and_roi`).
+    (:meth:`~hologradpy.hardware.camera.abstract.Camera.preserve_settings`).
 
     Args:
         camera: The camera, or a driver that
@@ -132,7 +132,7 @@ def measure_spot_intensities(
     for region, disc in windows:
         inside[region.rows, region.columns] |= disc
 
-    with camera.preserve_exposure_gain_and_roi(full_sensor=True):
+    with camera.preserve_settings(full_sensor=True):
         if exposure is None:
             camera.autoexpose(mask=inside, raise_on_rail=False)
         else:

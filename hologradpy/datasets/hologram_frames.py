@@ -138,6 +138,10 @@ class HologramFrames(Dataset):
 
         Returns:
             HologramFrames: The set.
+
+        Raises:
+            ValueError: The file holds no SLM levels, as a capture of the beam profiler
+                does.
         """
         device = slm_camera_model.device
         dtype = slm_camera_model.init_field.dtype_r
@@ -146,6 +150,10 @@ class HologramFrames(Dataset):
         region = torch.as_tensor(roi.crop(region_on_sensor), device=device)
 
         with CaptureStore.open(dataset_path) as store:
+            if len(store) and "slm_levels" not in store.read(0):
+                raise ValueError(
+                    f"{dataset_path} holds no SLM levels to fit its frames with."
+                )
             bitdepth = store.phase_bitdepth
             samples = [store.read(index) for index in range(len(store))]
 

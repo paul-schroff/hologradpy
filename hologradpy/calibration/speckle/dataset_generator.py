@@ -430,7 +430,7 @@ class DatasetGenerator:
             sensor_resolution, radius_pixels
         )
 
-        roi_mask = np.logical_and(speckle_mask, ~excluded)
+        roi_mask = speckle_mask & ~excluded
         if not roi_mask.any():
             raise ValueError(
                 "The region of interest is empty, since the speckle region lies inside "
@@ -457,7 +457,7 @@ class DatasetGenerator:
 
         The whole sensor is read out for the capture, and the camera's exposure, gain
         and region of interest are put back afterwards
-        (:meth:`~hologradpy.hardware.camera.Camera.preserve_exposure_gain_and_roi`).
+        (:meth:`~hologradpy.hardware.camera.Camera.preserve_settings`).
         Frames are stored raw. The metadata records the exposure and the set fraction of
         the autoexposure, and the camera record holds the gain, so a fit can subtract a
         background measured at that exposure.
@@ -487,7 +487,7 @@ class DatasetGenerator:
             self.slm.phase_to_levels(pattern) for pattern in self.phase_patterns
         ]
 
-        with self.camera.preserve_exposure_gain_and_roi(full_sensor=True):
+        with self.camera.preserve_settings(full_sensor=True):
             # The camera is autoexposed before the capture, since the exposure goes into
             # the record. The record is written before the first frame.
             self.metadata["exposure_time"] = self._expose_for_patterns(

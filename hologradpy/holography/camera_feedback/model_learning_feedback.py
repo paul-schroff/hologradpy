@@ -492,7 +492,7 @@ class ModelLearningFeedbackCorrector(FeedbackCorrectorBase):
         for added_phase in defocus_phases:
             if diversity is not None:
                 added_phase = added_phase + diversity.draw()
-            with self.camera.preserve_exposure_gain_and_roi():
+            with self.camera.preserve_settings():
                 defocused, defocused_overexposed = self._defocused_frame(
                     phase + added_phase,
                     autoexpose,

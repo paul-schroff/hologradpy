@@ -179,6 +179,33 @@ def test_write_takes_frames_without_levels(tmp_path) -> None:
         assert np.allclose(store.read(1)["camera_image"], frames[1], atol=1e-3)
 
 
+def test_levels_above_255_need_their_depth(tmp_path) -> None:
+    """Levels of a 10-bit SLM, given without their depth, raise before any file is
+    written. Given with their depth, they are stored unchanged.
+    """
+    path = tmp_path / "run.asdf"
+    levels = [np.array([[0, 512], [1023, 7]], dtype=np.uint16)]
+
+    with pytest.raises(ValueError, match="phase_bitdepth"):
+        CaptureStore.write(
+            path, _Capture(), camera_images=_frames(1), slm_levels=levels
+        )
+    with pytest.raises(ValueError, match="span 0 to 1023"):
+        CaptureStore.capture(path, _Capture(), frame_shape=(6, 8), slm_levels=levels)
+    assert not path.exists()
+
+    CaptureStore.write(
+        path,
+        _Capture(),
+        camera_images=_frames(1),
+        slm_levels=levels,
+        phase_bitdepth=10,
+    )
+
+    with CaptureStore.open(path) as store:
+        assert np.array_equal(store.read(0)["slm_levels"], levels[0])
+
+
 # --- A retrieval's steps -----------------------------------------------------------
 
 

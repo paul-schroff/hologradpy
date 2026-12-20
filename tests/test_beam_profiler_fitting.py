@@ -9,9 +9,9 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
-# The beam profiler needs pyqtgraph. Without a Qt binding, pyqtgraph raises
-# ImportError.
-pytest.importorskip("pyqtgraph", exc_type=ImportError)
+# The beam profiler needs pyqtgraph 0.14 or later. Without a Qt binding, pyqtgraph
+# raises ImportError.
+pytest.importorskip("pyqtgraph", minversion="0.14", exc_type=ImportError)
 
 from hologradpy.beam_profiler.fitting import (
     _FIT_KEYS,
@@ -181,7 +181,7 @@ def test_without_the_fit_the_profiles_sum_the_whole_sensor_less_the_background()
     assert analysis.box == ROI(0, 0, *ZELUX)
     assert analysis.beam is None
     assert analysis.fitted_x is None
-    assert analysis.numbers is None
+    assert analysis.numbers == {}
     assert analysis.background == _background(frame)
     signal = frame - analysis.background
     np.testing.assert_array_equal(analysis.profile_x, signal.sum(axis=0))
@@ -191,6 +191,13 @@ def test_without_the_fit_the_profiles_sum_the_whole_sensor_less_the_background()
     np.testing.assert_allclose(columns, np.arange(ZELUX[1]), atol=1e-6)
     np.testing.assert_allclose(rows, np.arange(ZELUX[0]), atol=1e-6)
     np.testing.assert_array_equal(_residual(frame, analysis), signal)
+
+
+def test_held_parameters_without_values_are_refused():
+    frame = _frame([FIRST_ORDER])
+
+    with pytest.raises(ValueError, match="held without values: centre_x"):
+        _analyse(frame, ZELUX_PITCH, FULL_SCALE, None, None, held={"centre_x"})
 
 
 @pytest.mark.parametrize("fit", ["Gaussian", "Top hat", "Line"])

@@ -79,7 +79,7 @@ class CheckerboardMapper(CameraMapper):
         so it describes the camera against the model without its partial affine. The
         whole sensor is read out while the camera is mapped, and its exposure, gain and
         region of interest are put back afterwards
-        (:meth:`~hologradpy.hardware.camera.Camera.preserve_exposure_gain_and_roi`).
+        (:meth:`~hologradpy.hardware.camera.Camera.preserve_settings`).
 
         Args:
             number_of_squares: Squares in (rows, columns). Defaults to (7, 9).
@@ -102,7 +102,7 @@ class CheckerboardMapper(CameraMapper):
             CameraMapping with the affine transform and corner correspondences.
         """
         with (
-            self.camera.preserve_exposure_gain_and_roi(full_sensor=True),
+            self.camera.preserve_settings(full_sensor=True),
             self.slm_camera_model.bypass_partial_affine(),
         ):
             number_of_corners = (number_of_squares[0] - 1, number_of_squares[1] - 1)

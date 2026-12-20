@@ -3,10 +3,11 @@
 The fakes build on ``CroppingCamera`` (``tests/native_camera_fakes.py``), so a region of
 interest crops each frame and an exposure stays inside the bounds, as on a real camera.
 The tests cover the ``exposure_search_bounds`` ceiling and ``sensor_resolution``, then
-``preserve_roi`` and ``preserve_exposure_gain_and_roi``. The exposure search of
-``autoexpose`` follows, with its rails, its final exposure and the final state of the
-camera, and then the gain it raises past ``gain_onset_exposure``. The last tests cover
-``get_averaged_image``, ``excluded_pixels`` and ``find_stuck_pixels``.
+``preserve_roi`` and ``preserve_settings``. The exposure search of ``autoexpose``
+follows, with its rails, its final exposure and the final state of the camera, and then
+the gain it raises past ``gain_onset_exposure``. The single step of ``adjust_exposure``
+comes next. The last tests cover ``get_averaged_image``, ``excluded_pixels`` and
+``find_stuck_pixels``.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from hologradpy.hardware.camera.abstract import (
     DEFAULT_MAX_EXPOSURE,
     Camera,
     CameraData,
+    CameraOrientation,
 )
 from hologradpy.hardware.camera.stuck_pixels import stuck_pixel_mask
 from hologradpy.roi import ROI
@@ -203,15 +205,15 @@ def test_a_camera_states_its_sensor_resolution() -> None:
     assert "sensor_resolution" in Camera.__abstractmethods__
 
 
-# --- restoring the region, the exposure and the gain ---------------------------------
+# --- restoring the orientation, the region, the exposure and the gain ----------------
 
 
-def test_preserve_exposure_gain_and_roi_puts_all_three_back() -> None:
+def test_preserve_settings_puts_the_exposure_gain_and_roi_back() -> None:
     camera = _ResponsiveCamera(_saturated, gain_bounds=(0.0, 24.0), gain=3.0)
     camera.set_roi(ROI(2, 3, 10, 8))
     camera.set_exposure(1e-3)
 
-    with camera.preserve_exposure_gain_and_roi():
+    with camera.preserve_settings():
         camera.set_roi(None)
         camera.set_exposure(5e-3)
         camera.set_gain(9.0)
@@ -221,13 +223,13 @@ def test_preserve_exposure_gain_and_roi_puts_all_three_back() -> None:
     assert camera.get_gain() == 3.0
 
 
-def test_preserve_exposure_gain_and_roi_puts_all_three_back_after_an_error() -> None:
+def test_preserve_settings_puts_the_exposure_gain_and_roi_back_after_an_error() -> None:
     camera = _ResponsiveCamera(_saturated, gain_bounds=(0.0, 24.0))
     camera.set_roi(ROI(2, 3, 10, 8))
     camera.set_exposure(1e-3)
 
     with pytest.raises(RuntimeError, match="inside the block"):
-        with camera.preserve_exposure_gain_and_roi(full_sensor=True):
+        with camera.preserve_settings(full_sensor=True):
             camera.set_exposure(5e-3)
             camera.set_gain(9.0)
             raise RuntimeError("An error inside the block.")
@@ -235,6 +237,32 @@ def test_preserve_exposure_gain_and_roi_puts_all_three_back_after_an_error() -> 
     assert camera.roi == ROI(2, 3, 10, 8)
     assert camera.get_exposure() == 1e-3
     assert camera.get_gain() == 0.0
+
+
+class _TurningCamera(_ResponsiveCamera):
+    """A :class:`_ResponsiveCamera` that can be reoriented, as a ThorlabsCamera can."""
+
+    def _set_orientation(
+        self, orientation: CameraOrientation, raw_shape: tuple[int, int]
+    ) -> None:
+        swapped = orientation.swaps_axes()
+        self._sensor_resolution = raw_shape[::-1] if swapped else raw_shape
+        self.transform = orientation.transformation()
+
+
+def test_preserve_settings_puts_the_orientation_back_before_the_roi() -> None:
+    """A turn returns the region to the whole frame, so the orientation goes back first
+    and the region after it.
+    """
+    camera = _TurningCamera(_saturated)
+    camera.set_roi(ROI(2, 3, 10, 8))
+
+    with camera.preserve_settings():
+        camera.set_orientation(CameraOrientation("90"))
+        assert camera.roi == ROI(0, 0, *SENSOR_RESOLUTION[::-1])
+
+    assert camera.orientation == CameraOrientation()
+    assert camera.roi == ROI(2, 3, 10, 8)
 
 
 def test_the_exposure_and_the_gain_are_restored_when_restoring_the_roi_fails() -> None:
@@ -255,7 +283,7 @@ def test_the_exposure_and_the_gain_are_restored_when_restoring_the_roi_fails() -
     camera.set_exposure(1e-3)
 
     with pytest.raises(RuntimeError, match="refused the region"):
-        with camera.preserve_exposure_gain_and_roi(full_sensor=True):
+        with camera.preserve_settings(full_sensor=True):
             camera.set_exposure(5e-3)
             camera.set_gain(9.0)
             camera.refuse_regions = True
@@ -280,7 +308,7 @@ def test_unchanged_settings_are_not_written_again() -> None:
     camera = _ResponsiveCamera(_saturated, gain_bounds=(0.0, 24.0))
     camera.written_regions.clear()
 
-    with camera.preserve_exposure_gain_and_roi(full_sensor=True):
+    with camera.preserve_settings(full_sensor=True):
         camera.get_image()
 
     assert camera.written_regions == []
@@ -932,6 +960,56 @@ def test_stuck_pixels_are_found_in_frames_at_different_gains() -> None:
 def test_a_camera_record_holds_the_gain() -> None:
     camera = _ResponsiveCamera(_saturated, gain_bounds=(0.0, 24.0), gain=7.5)
     assert CameraData.from_camera(camera).gain == 7.5
+
+
+# --- adjust_exposure: one step from a frame ------------------------------------------
+
+def test_adjust_exposure_halves_the_exposure_of_an_overexposed_frame() -> None:
+    camera = _LinearSensorCamera(np.full(SENSOR_RESOLUTION, SATURATING_RATE))
+    frame = camera.get_averaged_image()
+
+    assert camera.adjust_exposure(frame)
+    assert camera.get_equivalent_exposure() == pytest.approx(0.5e-3)
+
+
+def test_adjust_exposure_scales_the_exposure_to_put_the_peak_on_the_target() -> None:
+    # A peak of 51 counts at 1 ms, 0.2 of full scale.
+    camera = _LinearSensorCamera(np.full(SENSOR_RESOLUTION, 51e3))
+    frame = camera.get_averaged_image()
+
+    assert camera.adjust_exposure(frame, set_fraction=0.5)
+    assert camera.get_equivalent_exposure() == pytest.approx(2.5e-3)
+
+
+def test_adjust_exposure_leaves_a_peak_within_the_tolerance() -> None:
+    # A peak of 130 counts at 1 ms, 2.5 counts above the target.
+    camera = _LinearSensorCamera(np.full(SENSOR_RESOLUTION, 130e3))
+    frame = camera.get_averaged_image()
+
+    assert not camera.adjust_exposure(frame, set_fraction=0.5)
+    assert camera.get_equivalent_exposure() == pytest.approx(1e-3)
+
+
+def test_adjust_exposure_measures_the_region_without_the_excluded_pixels() -> None:
+    # 51 counts at 1 ms, with a stuck pixel inside the region and a bright pixel
+    # outside it.
+    rate = np.full(SENSOR_RESOLUTION, 51e3)
+    rate[0, 0] = SATURATING_RATE
+    camera = _LinearSensorCamera(rate, stuck_pixels={(5, 5): 255})
+    camera.excluded_pixels = [(5, 5)]
+    frame = camera.get_averaged_image()
+
+    assert camera.adjust_exposure(frame, set_fraction=0.5, roi=ROI(2, 2, 8, 8))
+    assert camera.get_equivalent_exposure() == pytest.approx(2.5e-3)
+
+
+def test_adjust_exposure_needs_the_whole_sensor_read_out() -> None:
+    camera = _LinearSensorCamera(np.full(SENSOR_RESOLUTION, 51e3))
+    camera.set_roi(PRESET_REGION)
+    frame = camera.get_averaged_image()
+
+    with pytest.raises(ValueError, match="whole 16 x 24 sensor"):
+        camera.adjust_exposure(frame)
 
 
 # --- averaged frames, excluded pixels and stuck pixels -------------------------------

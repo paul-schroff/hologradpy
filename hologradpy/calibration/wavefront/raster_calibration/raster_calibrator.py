@@ -434,7 +434,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
         window = ROI.centered(
             (center_x, center_y), (window_height, window_width)
         ).moved_inside(self.camera.sensor_resolution)
-        with self.camera.preserve_exposure_gain_and_roi(full_sensor=True):
+        with self.camera.preserve_settings(full_sensor=True):
             self.camera.set_roi(window)
 
             autoexposure_roi = window
@@ -590,7 +590,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
 
         The camera's exposure, gain and region of interest are put back when the scan
         ends, whether it finishes or raises
-        (:meth:`~hologradpy.hardware.camera.Camera.preserve_exposure_gain_and_roi`).
+        (:meth:`~hologradpy.hardware.camera.Camera.preserve_settings`).
 
         Args:
             number_of_superpixels: The ``(rows, columns)`` of the superpixel grid.
@@ -633,7 +633,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
             if verbose:
                 print(f"Auto linear_phase_tilt (m): {linear_phase_tilt}")
 
-        with self.camera.preserve_exposure_gain_and_roi(full_sensor=True):
+        with self.camera.preserve_settings(full_sensor=True):
             spot_center, _, _, _ = get_diffraction_spot_position(
                 self.slm,
                 self.camera,
@@ -987,7 +987,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
 
         The camera's exposure, gain and region of interest are put back when the scan
         ends, whether it finishes or raises
-        (:meth:`~hologradpy.hardware.camera.Camera.preserve_exposure_gain_and_roi`).
+        (:meth:`~hologradpy.hardware.camera.Camera.preserve_settings`).
 
         Args:
             number_of_superpixels: The ``(rows, columns)`` of the superpixel grid.
@@ -1125,7 +1125,7 @@ class RasterCalibrator(WavefrontCalibratorBase):
                 verbose,
             )
 
-        with self.camera.preserve_exposure_gain_and_roi(full_sensor=True):
+        with self.camera.preserve_settings(full_sensor=True):
             main_center, _, _, _ = get_diffraction_spot_position(
                 self.slm,
                 self.camera,

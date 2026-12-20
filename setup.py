@@ -38,7 +38,7 @@ extras = {
     ],
     # The live beam profiler
     "gui": [
-        "pyqtgraph",
+        "pyqtgraph >= 0.14",
         "PyQt5",
     ],
 }

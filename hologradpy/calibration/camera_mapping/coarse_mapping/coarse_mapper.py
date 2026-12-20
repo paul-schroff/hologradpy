@@ -125,7 +125,7 @@ class CoarseMapper(CameraMapper):
         (:meth:`~hologradpy.optics.systems.SLMFourierLensModel.bypass_partial_affine`).
         The whole sensor is read out while the camera is mapped, and its exposure, gain
         and region of interest are put back afterwards
-        (:meth:`~hologradpy.hardware.camera.Camera.preserve_exposure_gain_and_roi`).
+        (:meth:`~hologradpy.hardware.camera.Camera.preserve_settings`).
 
         Args:
             exposure_time: Camera exposure in seconds per probe. If None, exposure is
@@ -158,7 +158,7 @@ class CoarseMapper(CameraMapper):
             its reprojection residuals.
         """
         with (
-            self.camera.preserve_exposure_gain_and_roi(full_sensor=True),
+            self.camera.preserve_settings(full_sensor=True),
             self.slm_camera_model.bypass_partial_affine(),
         ):
             # Reset the per-stage captures recorded for CoarseMapperVisualizer.
@@ -236,7 +236,7 @@ class CoarseMapper(CameraMapper):
             # autoexposed on the found spot. The block then puts back the probe
             # exposure and its gain, so the probes run at the gain the probe exposure
             # was calculated for.
-            with self.camera.preserve_exposure_gain_and_roi():
+            with self.camera.preserve_settings():
                 # Measuring the focal spot radius from a Gaussian fit. The center
                 # search uses this to scale its probe offset and detection window.
                 spot_radius = self._measure_spot_radius(
@@ -684,7 +684,7 @@ class CoarseMapper(CameraMapper):
         mask_radius = zeroth_order_mask_radius(spot_radius, self.camera.pixel_size)
         half = int(np.ceil(mask_radius))
 
-        with self.camera.preserve_exposure_gain_and_roi():
+        with self.camera.preserve_settings():
             self.camera.autoexpose(set_fraction=0.5, raise_on_rail=False, verbose=False)
             autoexposed = np.asarray(self.camera.get_image(), dtype=np.float64)
             column, row = brightest_pixel(autoexposed)
@@ -842,7 +842,7 @@ class CoarseMapper(CameraMapper):
         afterwards.
         """
         mirrored = (-tilt[0], -tilt[1])
-        with self.camera.preserve_exposure_gain_and_roi(full_sensor=True):
+        with self.camera.preserve_settings(full_sensor=True):
             self._display_tilt(tilt)
             self.camera.autoexpose(raise_on_rail=False)
             found_exposure = self.camera.get_equivalent_exposure()

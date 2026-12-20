@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 import torch
 from torch.utils.data import DataLoader
 
@@ -80,6 +81,16 @@ def test_a_capture_is_cropped_and_scaled_to_mean_one(tmp_path) -> None:
         )
     # The file is free to be written over.
     _write_capture(path)
+
+
+def test_a_capture_without_levels_raises(tmp_path) -> None:
+    """A capture of the beam profiler holds frames and no levels to fit them with."""
+    path = tmp_path / "beam.asdf"
+    frames = [np.full(FRAME_SHAPE, 100.0)]
+    CaptureStore.write(path, _Capture(), camera_images=frames)
+
+    with pytest.raises(ValueError, match="holds no SLM levels"):
+        HologramFrames.from_capture(path, _model(), _region_mask())
 
 
 def test_a_background_is_subtracted_before_the_frames_are_scaled(tmp_path) -> None:

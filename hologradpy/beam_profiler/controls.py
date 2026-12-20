@@ -2,36 +2,24 @@
 
 from __future__ import annotations
 
-import json
-import math
-from collections.abc import Collection, Mapping
-from dataclasses import asdict
+from collections.abc import Callable, Collection, Mapping, Sequence
 from functools import partial
-from pathlib import Path
 
 from pyqtgraph.Qt import QtCore, QtWidgets
 
 from ..hardware import CameraOrientation
 from ..visualizer import INTENSITY_CMAP
-from .camera_settings import _EXPOSURE_DECIMALS, _TURNS
-from .fitting import _BOX_RADII, _FITS, _PARAMETERS, _PEAK_FRACTION, _SHAPES
+from .cameras import _TURNS
+from .fitting import _BOX_RADII, _PEAK_FRACTION
+from .image_view import _ImageOptions
+from .settings import _COLORMAPS, _MAX_AVERAGING
 from .timed_series import _number
+from .tracking import _FitLimits
 
-# The Colormap box's matplotlib colormaps, HoloGradPy's intensity colormap first.
-_COLORMAPS = (
-    INTENSITY_CMAP,
-    "inferno",
-    "magma",
-    "plasma",
-    "cividis",
-    "gray",
-    "turbo",
-    "jet",
-)
 # Default autoexposure target fraction of full scale.
 _SET_FRACTION = 0.9
-# The most frames an update averages.
-_MAX_AVERAGING = 100
+# Decimals of the exposure box in milliseconds, to the microsecond.
+_EXPOSURE_DECIMALS = 3
 # The width of the controls beside the image, in screen pixels.
 _CONTROLS_WIDTH = 330
 # Parameters that only the Parameters table lists, by key: label, unit, and the unit's
@@ -48,152 +36,187 @@ _TABLE_DIAMETERS = {
 }
 
 
-class _ControlsMixin:
-    """The controls beside the image of the profiler's window, with their Camera,
-    Fitting and Settings tabs.
+class _Controls:
+    """The controls beside the image of the profiler's window: the click buttons, the
+    Camera, Fitting, Markers and Settings tabs, the fit's numbers and the status.
 
-    Its methods read these attributes from the window's other parts:
-
-    - The cameras: ``_openers``, ``_opened``, ``_camera_open``, ``_camera`` and
-      ``_camera_name``.
-    - The fits: ``_fit``, ``_functions``, ``_values`` and ``_held``.
-    - The recording: ``_recording`` and ``_series_page``.
-    - The Markers tab's ``_markers_shown``.
-    - The image's fitted ellipse, ``_ellipse``.
+    Attributes:
+        widget: The panel that holds the controls.
+        track_button: Track spot, which starts the fit at a clicked spot.
+        marker_button: Add marker..., which adds a marker at a clicked point.
+        lines_button: Profile lines, which shows the profiles along two lines that a
+            click crosses.
+        colormaps: The Colormap box.
+        auto_levels: The Auto box of the colour range.
+        log_levels: The Log box of the colour range.
+        averaging: The Frames averaged box.
+        exposure: The exposure box, in milliseconds.
+        gain: The gain box, in dB.
+        gain_label: The gain box's label.
+        continuous: The Continuous autoexposure box.
+        follow: The Follow beam box.
+        autoexpose_button: Autoexpose.
+        run_button: Stop, which shows Start while the updates are halted.
+        capture_button: Capture image.
+        fit_beam: The Fit beam box.
+        fits: The Fit box.
+        parameter_table: The Parameters table.
+        rms_width: The RMS plateau box, in micrometres, at 0 for the fitted plateau.
+        diameters: The Diameters box.
+        residual_shown: The Residual box.
+        ellipse_shown: The Show ellipse box.
+        camera_box: The Camera box.
+        device_line: The open camera's device line.
+        turn: The Turn box.
+        flip_lr: The left-right flip box.
+        flip_ud: The up-down flip box.
+        peak_fraction: The No beam below box, in percent of full scale.
+        box_radii: The Gaussian box, in the beam's radii.
+        set_fraction: The Autoexpose to box, in percent of full scale.
+        save_settings_button: Save settings...
+        load_settings_button: Load settings...
+        numbers: The fit's numbers.
+        status: The status line.
+        table_rows: The Parameters table's rows: each parameter's key, its label, and
+            the factor from its shown value to its stored value.
+        parameter_items: The value item and the Fit box item of each row of the
+            Parameters table.
     """
 
-    def _build_panel(self):
-        """Return the panel beside the image: the click buttons, the Camera, Fitting,
+    def __init__(
+        self,
+        guarded: Callable[[Callable[..., None]], Callable[..., None]],
+        markers_tab: QtWidgets.QWidget,
+        camera_names: Sequence[str],
+        fit_names: Sequence[str],
+    ) -> None:
+        """Build the panel beside the image: the click buttons, the Camera, Fitting,
         Markers and Settings tabs, the fit's numbers and the status.
+
+        Args:
+            guarded: The window's wrapper of a slot, which closes the window on an
+                exception. It wraps the slots that connect the controls to each other.
+            markers_tab: The Markers tab.
+            camera_names: The names of the cameras, for the Camera box.
+            fit_names: The names of the fits, for the Fit box.
         """
-        self._track_button = QtWidgets.QPushButton("Track spot")
-        self._marker_button = QtWidgets.QPushButton("Add marker\N{HORIZONTAL ELLIPSIS}")
-        self._lines_button = QtWidgets.QPushButton("Profile lines")
+        self.table_rows: list[tuple[str, str, float]] = []
+        self.parameter_items: list[
+            tuple[QtWidgets.QTableWidgetItem, QtWidgets.QTableWidgetItem]
+        ] = []
+        self.track_button = QtWidgets.QPushButton("Track spot")
+        self.marker_button = QtWidgets.QPushButton("Add marker\N{HORIZONTAL ELLIPSIS}")
+        self.lines_button = QtWidgets.QPushButton("Profile lines")
         clicks = QtWidgets.QHBoxLayout()
-        for button in (self._track_button, self._marker_button, self._lines_button):
+        for button in (self.track_button, self.marker_button, self.lines_button):
             button.setCheckable(True)
             clicks.addWidget(button)
         for button, other in (
-            (self._track_button, self._marker_button),
-            (self._marker_button, self._track_button),
+            (self.track_button, self.marker_button),
+            (self.marker_button, self.track_button),
         ):
-            button.toggled.connect(
-                self._guarded(partial(self._release_other, other=other))
-            )
-        self._lines_button.toggled.connect(self._guarded(self._show_lines))
+            button.toggled.connect(guarded(partial(self._release_other, other=other)))
         tabs = QtWidgets.QTabWidget()
         # The style sheet finds these tabs by their name, and draws their pages on a
         # rounded card.
         tabs.setObjectName("panel_tabs")
-        tabs.addTab(self._build_camera_tab(), "Camera")
-        tabs.addTab(self._build_fitting_tab(), "Fitting")
-        tabs.addTab(self._build_markers_tab(), "Markers")
-        tabs.addTab(self._build_settings_tab(), "Settings")
-        # The style sheet sets the tabs on the card's top edge, so each page starts
-        # 18 px down, 9 px more than Qt's default.
-        for index in range(tabs.count()):
-            page = tabs.widget(index).layout()
-            margins = page.contentsMargins()
-            margins.setTop(18)
-            page.setContentsMargins(margins)
-        self._numbers = QtWidgets.QLabel()
-        self._numbers.setTextFormat(QtCore.Qt.TextFormat.RichText)
-        self._numbers.setWordWrap(True)
-        self._status = QtWidgets.QLabel()
-        self._status.setTextFormat(QtCore.Qt.TextFormat.RichText)
-        self._status.setWordWrap(True)
-        panel = QtWidgets.QWidget()
-        panel.setFixedWidth(_CONTROLS_WIDTH)
-        layout = QtWidgets.QVBoxLayout(panel)
+        for page, label in (
+            (self._build_camera_tab(), "Camera"),
+            (self._build_fitting_tab(fit_names), "Fitting"),
+            (markers_tab, "Markers"),
+            (self._build_settings_tab(camera_names), "Settings"),
+        ):
+            # The style sheet sets the tabs on the card's top edge, so each page starts
+            # 18 px down, 9 px more than Qt's default.
+            page.setContentsMargins(0, 9, 0, 0)
+            tabs.addTab(page, label)
+        self.numbers = QtWidgets.QLabel()
+        self.numbers.setTextFormat(QtCore.Qt.TextFormat.RichText)
+        self.numbers.setWordWrap(True)
+        self.status = QtWidgets.QLabel()
+        self.status.setTextFormat(QtCore.Qt.TextFormat.RichText)
+        self.status.setWordWrap(True)
+        self.widget = QtWidgets.QWidget()
+        self.widget.setFixedWidth(_CONTROLS_WIDTH)
+        layout = QtWidgets.QVBoxLayout(self.widget)
         layout.addLayout(clicks)
         layout.addWidget(tabs)
-        layout.addWidget(self._numbers)
-        layout.addWidget(self._status)
+        layout.addWidget(self.numbers)
+        layout.addWidget(self.status)
         layout.addStretch(1)
-        return panel
 
-    def _build_camera_tab(self):
+    def _build_camera_tab(self) -> QtWidgets.QWidget:
         """Return the Camera tab: the colormap, the colour range, the frames averaged,
         the exposure, the gain, and the buttons that act on the camera.
         """
-        self._colormaps = QtWidgets.QComboBox()
-        self._colormaps.addItems(_COLORMAPS)
-        self._colormaps.setCurrentText(INTENSITY_CMAP)
-        self._colormaps.currentTextChanged.connect(self._guarded(self._set_colormap))
-        self._auto_levels = QtWidgets.QCheckBox("Auto")
-        self._auto_levels.setToolTip(
+        self.colormaps = QtWidgets.QComboBox()
+        self.colormaps.addItems(_COLORMAPS)
+        self.colormaps.setCurrentText(INTENSITY_CMAP)
+        self.auto_levels = QtWidgets.QCheckBox("Auto")
+        self.auto_levels.setToolTip(
             "Span the colours to the frame's brightest pixel, not to full scale"
         )
-        self._auto_levels.toggled.connect(self._guarded(self._show_levels))
-        self._log_levels = QtWidgets.QCheckBox("Log")
-        self._log_levels.setToolTip(
+        self.log_levels = QtWidgets.QCheckBox("Log")
+        self.log_levels.setToolTip(
             "Show the image and the inset on a log scale, from 1 count up"
         )
-        self._log_levels.toggled.connect(self._guarded(self._redraw_frame))
         colour_range = QtWidgets.QHBoxLayout()
-        colour_range.addWidget(self._auto_levels)
-        colour_range.addWidget(self._log_levels)
+        colour_range.addWidget(self.auto_levels)
+        colour_range.addWidget(self.log_levels)
         colour_range.addStretch(1)
-        self._averaging = QtWidgets.QSpinBox()
-        self._averaging.setRange(1, _MAX_AVERAGING)
-        self._exposure = QtWidgets.QDoubleSpinBox()
-        self._exposure.setDecimals(_EXPOSURE_DECIMALS)
-        self._exposure.setSuffix(" ms")
-        self._exposure.setStepType(
+        self.averaging = QtWidgets.QSpinBox()
+        self.averaging.setRange(1, _MAX_AVERAGING)
+        self.exposure = QtWidgets.QDoubleSpinBox()
+        self.exposure.setDecimals(_EXPOSURE_DECIMALS)
+        self.exposure.setSuffix(" ms")
+        self.exposure.setStepType(
             QtWidgets.QAbstractSpinBox.StepType.AdaptiveDecimalStepType
         )
-        self._gain = QtWidgets.QDoubleSpinBox()
-        self._gain.setDecimals(1)
-        self._gain.setSuffix(" dB")
-        for box, slot in (
-            (self._exposure, self._set_exposure),
-            (self._gain, self._set_gain),
-        ):
+        self.gain = QtWidgets.QDoubleSpinBox()
+        self.gain.setDecimals(1)
+        self.gain.setSuffix(" dB")
+        for box in (self.exposure, self.gain):
             # A typed value counts once Enter is pressed or the box loses focus.
             box.setKeyboardTracking(False)
-            box.valueChanged.connect(self._guarded(slot))
-        self._continuous = QtWidgets.QCheckBox("Continuous autoexposure")
-        self._continuous.toggled.connect(self._guarded(self._set_controls_enabled))
-        self._follow = QtWidgets.QCheckBox("Follow beam")
-        self._autoexpose_button = QtWidgets.QPushButton("Autoexpose")
-        self._autoexpose_button.clicked.connect(self._guarded(self._autoexpose))
-        self._run = QtWidgets.QPushButton("Stop")
-        self._run.clicked.connect(self._guarded(self._stop_or_start))
-        capture = QtWidgets.QPushButton("Capture image")
-        capture.clicked.connect(self._guarded(self._capture))
+        self.continuous = QtWidgets.QCheckBox("Continuous autoexposure")
+        self.follow = QtWidgets.QCheckBox("Follow beam")
+        self.autoexpose_button = QtWidgets.QPushButton("Autoexpose")
+        self.run_button = QtWidgets.QPushButton("Stop")
+        self.capture_button = QtWidgets.QPushButton("Capture image")
         tab = QtWidgets.QWidget()
         form = QtWidgets.QFormLayout(tab)
-        form.addRow("Colormap", self._colormaps)
+        form.addRow("Colormap", self.colormaps)
         form.addRow("Colour range", colour_range)
-        form.addRow("Frames averaged", self._averaging)
-        form.addRow("Exposure", self._exposure)
-        form.addRow("Gain", self._gain)
-        self._gain_label = form.labelForField(self._gain)
-        form.addRow(self._continuous)
-        form.addRow(self._follow)
-        form.addRow(self._autoexpose_button)
+        form.addRow("Frames averaged", self.averaging)
+        form.addRow("Exposure", self.exposure)
+        self.gain_label = QtWidgets.QLabel("Gain")
+        self.gain_label.setBuddy(self.gain)
+        form.addRow(self.gain_label, self.gain)
+        form.addRow(self.continuous)
+        form.addRow(self.follow)
+        form.addRow(self.autoexpose_button)
         buttons = QtWidgets.QHBoxLayout()
-        buttons.addWidget(self._run)
-        buttons.addWidget(capture)
+        buttons.addWidget(self.run_button)
+        buttons.addWidget(self.capture_button)
         form.addRow(buttons)
         return tab
 
-    def _build_fitting_tab(self):
+    def _build_fitting_tab(self, fit_names: Sequence[str]) -> QtWidgets.QWidget:
         """Return the Fitting tab: the Fit beam box, the fit, the Parameters table, the
         RMS plateau, the Diameters box, the Residual box and the Show ellipse box.
         """
-        self._fit_beam = QtWidgets.QCheckBox("Fit beam")
-        self._fit_beam.setChecked(True)
-        self._fit_beam.toggled.connect(self._guarded(self._set_fitting))
-        self._fits = QtWidgets.QComboBox()
-        self._fits.addItems(_FITS + tuple(self._functions))
-        self._fits.currentTextChanged.connect(self._guarded(self._set_fit))
+        self.fit_beam = QtWidgets.QCheckBox("Fit beam")
+        self.fit_beam.setChecked(True)
+        self.fits = QtWidgets.QComboBox()
+        self.fits.addItems(fit_names)
         table = QtWidgets.QTableWidget(0, 3)
         table.setHorizontalHeaderLabels(("Parameter", "Value", "Fit"))
-        table.verticalHeader().setVisible(False)
+        vertical, header = table.verticalHeader(), table.horizontalHeader()
+        # A table view makes its vertical and horizontal headers when it is made.
+        assert vertical is not None and header is not None
+        vertical.setVisible(False)
         table.setAlternatingRowColors(True)
         table.setShowGrid(False)
-        header = table.horizontalHeader()
         header.setSectionResizeMode(QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(1, QtWidgets.QHeaderView.ResizeMode.Stretch)
         # The table is as tall as its rows, so the tab shows them all, and no taller.
@@ -208,131 +231,223 @@ class _ControlsMixin:
         table.setHorizontalScrollBarPolicy(
             QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
-        table.cellChanged.connect(self._guarded(self._edit_parameter))
-        self._parameter_table = table
-        self._rms_width = QtWidgets.QDoubleSpinBox()
-        self._rms_width.setDecimals(1)
-        self._rms_width.setSuffix(" \N{MICRO SIGN}m")
+        self.parameter_table = table
+        self.rms_width = QtWidgets.QDoubleSpinBox()
+        self.rms_width.setDecimals(1)
+        self.rms_width.setSuffix(" \N{MICRO SIGN}m")
         # At 0, the box shows "Fitted", and the RMS error covers the fitted plateau.
-        self._rms_width.setSpecialValueText("Fitted")
+        self.rms_width.setSpecialValueText("Fitted")
         # A typed width counts once Enter is pressed or the box loses focus.
-        self._rms_width.setKeyboardTracking(False)
-        self._diameters = QtWidgets.QCheckBox("Diameters")
-        self._diameters.setToolTip(
+        self.rms_width.setKeyboardTracking(False)
+        self.diameters = QtWidgets.QCheckBox("Diameters")
+        self.diameters.setToolTip(
             "Give the beam's 1/e\N{SUPERSCRIPT TWO} diameters, twice its radii"
         )
-        self._diameters.toggled.connect(self._guarded(self._show_sizes))
-        self._residual_shown = QtWidgets.QCheckBox("Residual")
-        self._residual_shown.setToolTip("Show the frame less the fit on the image")
-        self._residual_shown.toggled.connect(self._guarded(self._redraw_frame))
-        self._ellipse_shown = QtWidgets.QCheckBox("Show ellipse")
-        self._ellipse_shown.setChecked(True)
-        self._ellipse_shown.setToolTip(
+        self.residual_shown = QtWidgets.QCheckBox("Residual")
+        self.residual_shown.setToolTip("Show the frame less the fit on the image")
+        self.ellipse_shown = QtWidgets.QCheckBox("Show ellipse")
+        self.ellipse_shown.setChecked(True)
+        self.ellipse_shown.setToolTip(
             "Draw the fitted 1/e\N{SUPERSCRIPT TWO} ellipse on the image"
         )
-        self._ellipse_shown.toggled.connect(self._guarded(self._ellipse.setVisible))
         tab = QtWidgets.QWidget()
         form = QtWidgets.QFormLayout(tab)
-        form.addRow(self._fit_beam)
-        form.addRow("Fit", self._fits)
-        form.addRow(self._parameter_table)
-        form.addRow("RMS plateau", self._rms_width)
-        form.addRow(self._diameters)
-        form.addRow(self._residual_shown)
-        form.addRow(self._ellipse_shown)
-        self._show_parameters()
+        form.addRow(self.fit_beam)
+        form.addRow("Fit", self.fits)
+        form.addRow(self.parameter_table)
+        form.addRow("RMS plateau", self.rms_width)
+        form.addRow(self.diameters)
+        form.addRow(self.residual_shown)
+        form.addRow(self.ellipse_shown)
         return tab
 
-    def _build_settings_tab(self):
+    def _build_settings_tab(self, camera_names: Sequence[str]) -> QtWidgets.QWidget:
         """Return the Settings tab: the Camera box, the open camera's device line, the
         Turn box, the flips, the fit's limits, and the buttons that save and load the
         settings.
         """
-        self._cameras = QtWidgets.QComboBox()
-        self._cameras.addItems(list(self._openers))
-        self._cameras.currentTextChanged.connect(self._guarded(self._choose_camera))
-        self._device_line = QtWidgets.QLabel()
-        self._device_line.setTextFormat(QtCore.Qt.TextFormat.PlainText)
-        self._device_line.setWordWrap(True)
-        self._turn = QtWidgets.QComboBox()
-        self._turn.addItems([f"{turn}\N{DEGREE SIGN}" for turn in _TURNS])
-        self._turn.setToolTip("Counterclockwise, before the flips")
-        self._turn.currentIndexChanged.connect(self._guarded(self._reorient))
-        self._flip_lr = QtWidgets.QCheckBox("Flip left\N{EN DASH}right")
-        self._flip_ud = QtWidgets.QCheckBox("Flip up\N{EN DASH}down")
+        self.camera_box = QtWidgets.QComboBox()
+        self.camera_box.addItems(list(camera_names))
+        self.device_line = QtWidgets.QLabel()
+        self.device_line.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        self.device_line.setWordWrap(True)
+        self.turn = QtWidgets.QComboBox()
+        self.turn.addItems([f"{turn}\N{DEGREE SIGN}" for turn in _TURNS])
+        self.turn.setToolTip("Counterclockwise, before the flips")
+        self.flip_lr = QtWidgets.QCheckBox("Flip left\N{EN DASH}right")
+        self.flip_ud = QtWidgets.QCheckBox("Flip up\N{EN DASH}down")
         flips = QtWidgets.QHBoxLayout()
-        for flip in (self._flip_lr, self._flip_ud):
-            flip.toggled.connect(self._guarded(self._reorient))
+        for flip in (self.flip_lr, self.flip_ud):
             flips.addWidget(flip)
         # The fit's limits, which each update reads.
-        self._peak_fraction = QtWidgets.QSpinBox()
-        self._set_fraction = QtWidgets.QSpinBox()
+        self.peak_fraction = QtWidgets.QSpinBox()
+        self.set_fraction = QtWidgets.QSpinBox()
         for box, (low, high), fraction in (
-            (self._peak_fraction, (1, 90), _PEAK_FRACTION),
-            (self._set_fraction, (10, 90), _SET_FRACTION),
+            (self.peak_fraction, (1, 90), _PEAK_FRACTION),
+            (self.set_fraction, (10, 90), _SET_FRACTION),
         ):
             box.setRange(low, high)
             box.setValue(round(100 * fraction))
             box.setSuffix(" % of full scale")
-        self._box_radii = QtWidgets.QDoubleSpinBox()
-        self._box_radii.setDecimals(1)
-        self._box_radii.setRange(1.0, 10.0)
-        self._box_radii.setSingleStep(0.5)
-        self._box_radii.setValue(_BOX_RADII)
-        self._box_radii.setSuffix(" radii")
-        self._box_radii.valueChanged.connect(self._guarded(self._show_box))
+        self.box_radii = QtWidgets.QDoubleSpinBox()
+        self.box_radii.setDecimals(1)
+        self.box_radii.setRange(1.0, 10.0)
+        self.box_radii.setSingleStep(0.5)
+        self.box_radii.setValue(_BOX_RADII)
+        self.box_radii.setSuffix(" radii")
         for box, tip in (
-            (self._peak_fraction, "The least a beam's peak rises above the background"),
-            (self._box_radii, "How far a Gaussian beam's box reaches from its centre"),
-            (self._set_fraction, "Where both kinds of autoexposure put the peak"),
+            (self.peak_fraction, "The least a beam's peak rises above the background"),
+            (self.box_radii, "How far a Gaussian beam's box reaches from its centre"),
+            (self.set_fraction, "Where both kinds of autoexposure put the peak"),
         ):
             box.setToolTip(tip)
             # A typed value counts once Enter is pressed or the box loses focus.
             box.setKeyboardTracking(False)
-        save_settings = QtWidgets.QPushButton("Save settings\N{HORIZONTAL ELLIPSIS}")
-        save_settings.clicked.connect(self._guarded(self._save_settings))
-        self._load_settings_button = QtWidgets.QPushButton(
+        self.save_settings_button = QtWidgets.QPushButton(
+            "Save settings\N{HORIZONTAL ELLIPSIS}"
+        )
+        self.load_settings_button = QtWidgets.QPushButton(
             "Load settings\N{HORIZONTAL ELLIPSIS}"
         )
-        self._load_settings_button.clicked.connect(self._guarded(self._load_settings))
         settings_buttons = QtWidgets.QHBoxLayout()
-        settings_buttons.addWidget(save_settings)
-        settings_buttons.addWidget(self._load_settings_button)
+        settings_buttons.addWidget(self.save_settings_button)
+        settings_buttons.addWidget(self.load_settings_button)
         tab = QtWidgets.QWidget()
         form = QtWidgets.QFormLayout(tab)
-        form.addRow("Camera", self._cameras)
-        form.addRow(self._device_line)
-        form.addRow("Turn", self._turn)
+        form.addRow("Camera", self.camera_box)
+        form.addRow(self.device_line)
+        form.addRow("Turn", self.turn)
         form.addRow(flips)
-        form.addRow("No beam below", self._peak_fraction)
-        form.addRow("Gaussian box", self._box_radii)
-        form.addRow("Autoexpose to", self._set_fraction)
+        form.addRow("No beam below", self.peak_fraction)
+        form.addRow("Gaussian box", self.box_radii)
+        form.addRow("Autoexpose to", self.set_fraction)
         form.addRow(settings_buttons)
         return tab
 
-    def _table_rows(self) -> list[tuple[str, str, float]]:
-        """Return the Parameters table's rows for the chosen fit: each parameter's key,
-        its label, and the factor from its shown value to its stored value.
+    def _release_other(self, pressed: bool, other: QtWidgets.QPushButton) -> None:
+        """Release ``other`` if its partner was ``pressed``. Track spot and Add
+        marker... each arm one click, and a click does one thing.
         """
-        function = self._functions.get(self._fit)
-        if function is not None:
-            return [(name, name, 1.0) for name in function.parameters]
-        diameters = self._diameters.isChecked()
-        return [(key, *_table_label(key, diameters)) for key in _PARAMETERS[self._fit]]
+        if pressed:
+            other.setChecked(False)
 
-    def _show_parameters(self) -> None:
-        """List the chosen fit's parameters in the Parameters table, with their values
-        and Fit boxes. A held parameter's value can be edited, and a parameter's box can
-        be unticked once it has a value.
+    @property
+    def fit_limits(self) -> _FitLimits:
+        """The fit's limits in No beam below, the Gaussian box and the RMS plateau."""
+        width = self.rms_width.value() * 1e-6
+        return _FitLimits(
+            peak_fraction=self.peak_fraction.value() / 100,
+            box_radii=self.box_radii.value(),
+            rms_width=width if width > 0 else None,
+        )
+
+    @property
+    def image_options(self) -> _ImageOptions:
+        """How Fit beam, Auto, Log and Residual set the image to show a frame."""
+        return _ImageOptions(
+            fitting=self.fit_beam.isChecked(),
+            auto_levels=self.auto_levels.isChecked(),
+            log_levels=self.log_levels.isChecked(),
+            residual=self.residual_shown.isChecked(),
+        )
+
+    @property
+    def turn_box_orientation(self) -> CameraOrientation:
+        """The orientation of the Turn box and the flip boxes."""
+        return CameraOrientation(
+            _TURNS[self.turn.currentIndex()],
+            self.flip_lr.isChecked(),
+            self.flip_ud.isChecked(),
+        )
+
+    def set_turn_boxes(self, orientation: CameraOrientation) -> None:
+        """Set the Turn box and the flips to ``orientation``, and leave the camera's
+        orientation as it is.
         """
-        table = self._parameter_table
-        rows = self._table_rows()
-        values, held = self._values[self._fit], self._held[self._fit]
+        controls = (self.turn, self.flip_lr, self.flip_ud)
+        for control in controls:
+            control.blockSignals(True)
+        self.turn.setCurrentIndex(_TURNS.index(orientation.rot))
+        self.flip_lr.setChecked(orientation.fliplr)
+        self.flip_ud.setChecked(orientation.flipud)
+        for control in controls:
+            control.blockSignals(False)
+
+    def show_camera(
+        self,
+        name: str,
+        device_line: str,
+        exposure_bounds: tuple[float, float],
+        gain_bounds: tuple[float, float] | None,
+        longer_side: float,
+    ) -> None:
+        """Show the open camera in the Camera box and the device line, and fit the
+        boxes' ranges to it.
+
+        Args:
+            name: The camera's name in the Camera box.
+            device_line: The camera's device line.
+            exposure_bounds: The ``(min, max)`` exposure in seconds.
+            gain_bounds: The ``(min, max)`` gain in dB, or None for a camera without
+                gain, which hides the gain box.
+            longer_side: The sensor's longer side in metres, the RMS plateau's largest
+                width.
+        """
+        low, high = exposure_bounds
+        exposure_range = (
+            max(low * 1e3, 10.0**-_EXPOSURE_DECIMALS),
+            high * 1e3,
+        )
+        for box, (minimum, maximum) in (
+            (self.exposure, exposure_range),
+            (self.gain, gain_bounds or (0.0, 0.0)),
+        ):
+            # Unblocked, a range that clamps the box's value sets the camera.
+            box.blockSignals(True)
+            box.setRange(minimum, maximum)
+            box.blockSignals(False)
+        self.gain_label.setVisible(gain_bounds is not None)
+        self.gain.setVisible(gain_bounds is not None)
+        self.rms_width.setRange(0.0, longer_side / 1e-6)
+        self.camera_box.blockSignals(True)
+        self.camera_box.setCurrentText(name)
+        self.camera_box.blockSignals(False)
+        self.device_line.setText(device_line)
+
+    def show_exposure(self, exposure: float, gain: float) -> None:
+        """Show ``exposure`` in seconds and ``gain`` in dB in their boxes."""
+        for box, value in ((self.exposure, exposure * 1e3), (self.gain, gain)):
+            box.blockSignals(True)
+            box.setValue(value)
+            box.blockSignals(False)
+
+    def show_parameters(
+        self,
+        keys: Sequence[str],
+        user_function: bool,
+        values: Mapping[str, float],
+        held: Collection[str],
+    ) -> None:
+        """List the parameters ``keys`` of the chosen fit in the Parameters table, with
+        their ``values`` and Fit boxes. A ``held`` parameter's value can be edited, and
+        a parameter's box can be unticked once it has a value.
+
+        - If ``user_function`` is True, label each parameter with its key, and show
+          its value as it is. Otherwise, label it with its unit, and show a radius as
+          a diameter while Diameters is ticked.
+        """
+        if user_function:
+            self.table_rows = [(key, key, 1.0) for key in keys]
+        else:
+            diameters = self.diameters.isChecked()
+            self.table_rows = [(key, *_table_label(key, diameters)) for key in keys]
+        table = self.parameter_table
         flags = QtCore.Qt.ItemFlag
         states = QtCore.Qt.CheckState
         table.blockSignals(True)
-        table.setRowCount(len(rows))
-        for row, (key, text, scale) in enumerate(rows):
+        table.setRowCount(len(self.table_rows))
+        self.parameter_items = []
+        for row, (key, text, scale) in enumerate(self.table_rows):
             label = QtWidgets.QTableWidgetItem(text)
             label.setFlags(flags.ItemIsEnabled)
             shown = _parameter_text(values[key] / scale) if key in values else ""
@@ -351,257 +466,64 @@ class _ControlsMixin:
             box.setCheckState(states.Unchecked if key in held else states.Checked)
             for column, item in enumerate((label, value, box)):
                 table.setItem(row, column, item)
+            self.parameter_items.append((value, box))
         table.blockSignals(False)
 
-    def _show_parameter_values(self) -> None:
-        """Show the last fit's values of the fitted parameters in the Parameters table,
-        and let their boxes be unticked.
+    def show_parameter_values(
+        self, values: Mapping[str, float], held: Collection[str]
+    ) -> None:
+        """Show the last fit's ``values`` of the parameters that aren't ``held`` in the
+        Parameters table, and let their boxes be unticked.
         """
         flags = QtCore.Qt.ItemFlag
-        values, held = self._values[self._fit], self._held[self._fit]
-        table = self._parameter_table
+        table = self.parameter_table
         table.blockSignals(True)
-        for row, (key, _, scale) in enumerate(self._table_rows()):
+        for (key, _, scale), (value, box) in zip(self.table_rows, self.parameter_items):
             if key in values and key not in held:
-                table.item(row, 1).setText(_parameter_text(values[key] / scale))
-                table.item(row, 2).setFlags(
-                    flags.ItemIsEnabled | flags.ItemIsUserCheckable
-                )
+                value.setText(_parameter_text(values[key] / scale))
+                box.setFlags(flags.ItemIsEnabled | flags.ItemIsUserCheckable)
         table.blockSignals(False)
 
-    def _edit_parameter(self, row: int, column: int) -> None:
-        """Take a change of the Parameters table's ``row``: its Fit box, or its typed
-        value.
-        """
-        key, _, scale = self._table_rows()[row]
-        item = self._parameter_table.item(row, column)
-        held = self._held[self._fit]
-        if column == 2:
-            if item.checkState() == QtCore.Qt.CheckState.Checked:
-                held.discard(key)
-            else:
-                held.add(key)
-        elif column == 1:
-            try:
-                value = float(item.text())
-            except ValueError:
-                value = math.nan
-            if math.isfinite(value):
-                self._values[self._fit][key] = value * scale
-        self._show_parameters()
-
-    def _fixed(self) -> dict[str, float]:
-        """Return the values of the chosen fit's held parameters by their keys, in the
-        table's order. The window's own fits hold them in SI units.
-        """
-        values, held = self._values[self._fit], self._held[self._fit]
-        return {key: values[key] for key, _, _ in self._table_rows() if key in held}
-
-    def _set_controls_enabled(self, *_) -> None:
+    def set_enabled(
+        self, recording: bool, camera_open: bool, reorientable: bool, shape_fit: bool
+    ) -> None:
         """Grey out the controls that a recording holds fixed while it runs, and the
         exposure and the gain while continuous autoexposure runs.
+
+        Args:
+            recording: Whether a recording runs.
+            camera_open: Whether the camera is open.
+            reorientable: Whether the camera can be reoriented.
+            shape_fit: Whether the chosen fit is a top hat or a line, which have an RMS
+                plateau.
         """
-        free = self._recording is None
-        fitting = self._fit_beam.isChecked()
-        camera_open = self._camera_open
-        page = self._series_page
+        free = not recording
+        fitting = self.fit_beam.isChecked()
         for control in (
-            self._peak_fraction,
-            self._box_radii,
-            self._set_fraction,
-            self._fit_beam,
-            self._averaging,
-            self._continuous,
-            page.rate,
-            page.duration,
+            self.peak_fraction,
+            self.box_radii,
+            self.set_fraction,
+            self.fit_beam,
+            self.averaging,
+            self.continuous,
         ):
             control.setEnabled(free)
-        for control in (self._fits, self._parameter_table):
+        for control in (self.fits, self.parameter_table):
             control.setEnabled(free and fitting)
-        for control in (self._track_button, self._follow):
+        for control in (self.track_button, self.follow):
             control.setEnabled(fitting)
         for control in (
-            self._cameras,
-            self._autoexpose_button,
-            self._load_settings_button,
+            self.camera_box,
+            self.autoexpose_button,
+            self.load_settings_button,
         ):
             control.setEnabled(free and camera_open)
-        for control in (self._turn, self._flip_lr, self._flip_ud):
-            control.setEnabled(free and camera_open and self._opened is not None)
-        self._rms_width.setEnabled(free and fitting and self._fit in _SHAPES)
-        manual = free and camera_open and not self._continuous.isChecked()
-        self._exposure.setEnabled(manual)
-        self._gain.setEnabled(manual)
-        page.record.setEnabled((camera_open and fitting) or not free)
-        page.record.setText("Record" if free else "Stop")
-
-    def _settings(self) -> dict:
-        """Return the window's settings by their keys in a settings file."""
-        return {
-            "camera": self._camera_name,
-            "turn": asdict(self._turn_box_orientation()),
-            "exposure_milliseconds": self._exposure.value(),
-            "gain_decibels": self._gain.value(),
-            "frames_averaged": self._averaging.value(),
-            "continuous_autoexposure": self._continuous.isChecked(),
-            "autoexpose_fraction": self._set_fraction.value() / 100,
-            "peak_fraction": self._peak_fraction.value() / 100,
-            "box_radii": self._box_radii.value(),
-            "fit_beam": self._fit_beam.isChecked(),
-            "fit": self._fit,
-            "fixed": self._fixed(),
-            "rms_width_micrometres": self._rms_width.value(),
-            "diameters": self._diameters.isChecked(),
-            "residual": self._residual_shown.isChecked(),
-            "ellipse_shown": self._ellipse_shown.isChecked(),
-            "follow_beam": self._follow.isChecked(),
-            "colormap": self._colormaps.currentText(),
-            "auto_colour_range": self._auto_levels.isChecked(),
-            "log_colours": self._log_levels.isChecked(),
-            "markers_shown": self._markers_shown.isChecked(),
-        }
-
-    def _save_settings(self, *_) -> None:
-        """Save the window's settings as JSON, to the file that a save dialog
-        chooses.
-        """
-        # Before the dialog, since the window keeps updating behind it.
-        settings = self._settings()
-        path = self._ask_save(
-            "Save the settings", "settings", "settings", ".json", "JSON (*.json)"
-        )
-        if path is None:
-            return
-        try:
-            path.write_text(json.dumps(settings, indent=2), encoding="utf-8")
-        except OSError as error:
-            self._warn(f"Saving the settings failed: {error}")
-
-    def _load_settings(self, *_) -> None:
-        """Set the window to the settings of a JSON file that an open dialog chooses.
-        Open the file's camera first, then turn it, then set its exposure and gain and
-        the other controls.
-
-        - If the file holds no settings for this window, show a warning, and change
-          nothing.
-        - If the file's camera fails to open, keep the open camera, and change nothing
-          else.
-        - If the camera can't be reoriented, leave its Turn box at 0 degrees.
-        """
-        path = self._ask_open("Load settings", "settings", "JSON (*.json)")
-        if path is None:
-            return
-        parameters = {fit: _PARAMETERS[fit] for fit in _FITS}
-        parameters.update(
-            (name, function.parameters) for name, function in self._functions.items()
-        )
-        try:
-            settings = _read_settings(path, self._openers, parameters)
-        except (OSError, ValueError, KeyError, TypeError) as error:
-            self._warn(f"{path.name} holds no settings for this window: {error}")
-            return
-        if settings["camera"] != self._camera_name:
-            self._choose_camera(settings["camera"])
-            if self._camera_name != settings["camera"]:
-                return
-        turn = settings["turn"]
-        if self._opened is not None and turn != self._turn_box_orientation():
-            self._set_turn_boxes(turn)
-            self._reorient()
-        self._exposure.setValue(settings["exposure_milliseconds"])
-        # A camera without gain has a gain box from 0 to 0, so its gain stays at 0.
-        self._gain.setValue(settings["gain_decibels"])
-        self._averaging.setValue(settings["frames_averaged"])
-        self._set_fraction.setValue(round(100 * settings["autoexpose_fraction"]))
-        self._peak_fraction.setValue(round(100 * settings["peak_fraction"]))
-        self._box_radii.setValue(settings["box_radii"])
-        self._rms_width.setValue(settings["rms_width_micrometres"])
-        self._colormaps.setCurrentText(settings["colormap"])
-        for box, key in (
-            (self._continuous, "continuous_autoexposure"),
-            (self._fit_beam, "fit_beam"),
-            (self._diameters, "diameters"),
-            (self._residual_shown, "residual"),
-            (self._ellipse_shown, "ellipse_shown"),
-            (self._follow, "follow_beam"),
-            (self._auto_levels, "auto_colour_range"),
-            (self._log_levels, "log_colours"),
-            (self._markers_shown, "markers_shown"),
-        ):
-            box.setChecked(settings[key])
-        fit = settings["fit"]
-        self._fits.setCurrentText(fit)
-        self._held[fit] = set(settings["fixed"])
-        self._values[fit].update(settings["fixed"])
-        self._show_parameters()
-
-
-def _read_settings(
-    path: Path, cameras: Collection[str], parameters: Mapping[str, tuple[str, ...]]
-) -> dict:
-    """Return the settings of the settings file ``path``, checked against the window's
-    ``cameras`` and the ``parameters`` of each of its fits.
-
-    Raises:
-        OSError: The file can't be read.
-        ValueError: The file isn't JSON, or names a camera, a turn, a fit, a parameter
-            or a colormap that the window doesn't have, or holds a number that isn't
-            finite.
-        KeyError: The file lacks a setting.
-        TypeError: A setting can't be read as its type.
-    """
-    data = json.loads(path.read_text(encoding="utf-8"))
-    turn = data["turn"]
-    settings = {
-        "camera": str(data["camera"]),
-        "turn": CameraOrientation(
-            str(turn["rot"]), bool(turn["fliplr"]), bool(turn["flipud"])
-        ),
-        "fit": str(data["fit"]),
-        "fixed": {
-            str(key): float(value) for key, value in dict(data["fixed"]).items()
-        },
-        "colormap": str(data["colormap"]),
-        "frames_averaged": int(data["frames_averaged"]),
-    }
-    for key in (
-        "exposure_milliseconds",
-        "gain_decibels",
-        "autoexpose_fraction",
-        "peak_fraction",
-        "box_radii",
-        "rms_width_micrometres",
-    ):
-        settings[key] = float(data[key])
-    for key in (
-        "continuous_autoexposure",
-        "fit_beam",
-        "diameters",
-        "residual",
-        "ellipse_shown",
-        "follow_beam",
-        "auto_colour_range",
-        "log_colours",
-        "markers_shown",
-    ):
-        settings[key] = bool(data[key])
-    if settings["camera"] not in cameras:
-        raise ValueError(f"the Camera box has no {settings['camera']!r}")
-    if settings["turn"].rot not in _TURNS:
-        raise ValueError(f"the Turn box has no {settings['turn'].rot!r}")
-    fit = settings["fit"]
-    if fit not in parameters:
-        raise ValueError(f"the Fit box has no {fit!r}")
-    for key in settings["fixed"]:
-        if key not in parameters[fit]:
-            raise ValueError(f"{fit} has no parameter {key!r}")
-    if settings["colormap"] not in _COLORMAPS:
-        raise ValueError(f"the Colormap box has no {settings['colormap']!r}")
-    numbers = [value for value in settings.values() if isinstance(value, float)]
-    numbers.extend(settings["fixed"].values())
-    if not all(math.isfinite(number) for number in numbers):
-        raise ValueError("a number isn't finite")
-    return settings
+        for control in (self.turn, self.flip_lr, self.flip_ud):
+            control.setEnabled(free and camera_open and reorientable)
+        self.rms_width.setEnabled(free and fitting and shape_fit)
+        manual = free and camera_open and not self.continuous.isChecked()
+        self.exposure.setEnabled(manual)
+        self.gain.setEnabled(manual)
 
 
 def _parameter_text(value: float) -> str:

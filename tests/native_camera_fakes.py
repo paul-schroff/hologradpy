@@ -71,9 +71,9 @@ class CroppingCamera(Camera):
         """One frame of the whole sensor at the current exposure and gain."""
 
     @property
-    def pixel_size(self) -> NDArray[np.float64]:
+    def pixel_size(self) -> tuple[float, float]:
         """Pixel pitch ``(y, x)`` in metres."""
-        return np.array([1e-6, 1e-6])
+        return (1e-6, 1e-6)
 
     @property
     def max_pixel_value(self) -> int:

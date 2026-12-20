@@ -189,7 +189,7 @@ def capture_focal_spot(
 
     The whole sensor is read out while the spot is captured, and the camera's exposure,
     gain and region of interest are put back afterwards
-    (:meth:`~hologradpy.hardware.camera.Camera.preserve_exposure_gain_and_roi`).
+    (:meth:`~hologradpy.hardware.camera.Camera.preserve_settings`).
 
     Args:
         slm: The SLM, or a driver that :func:`~hologradpy.hardware.as_native.as_slm`
@@ -218,7 +218,7 @@ def capture_focal_spot(
         kernel_size = (kernel_size, kernel_size)
     height, width = int(kernel_size[0]), int(kernel_size[1])
 
-    with camera.preserve_exposure_gain_and_roi(full_sensor=True):
+    with camera.preserve_settings(full_sensor=True):
         sensor = tuple(camera.sensor_resolution)
         center = plane_center(sensor)  # (column, row), the origin of camera_shift
 

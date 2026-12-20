@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import ctypes
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from ctypes import wintypes
 from pathlib import Path
@@ -39,10 +39,13 @@ def _dark_palette():
 
 
 @contextmanager
-def _dark_look() -> Iterator[None]:
+def _dark_look() -> Generator[None, None, None]:
     """Draw every window of the Qt application dark and rounded until the block ends."""
     app = pg.mkQApp()
-    style, palette = app.style().objectName(), app.palette()
+    style = app.style()
+    # A QApplication always has a style.
+    assert style is not None
+    style_name, palette = style.objectName(), app.palette()
     font, sheet = app.font(), app.styleSheet()
     QtCore.QDir.setSearchPaths("profiler", [str(_LOOK)])
     app.setStyle("Fusion")
@@ -54,7 +57,7 @@ def _dark_look() -> Iterator[None]:
     finally:
         app.setStyleSheet(sheet)
         app.setFont(font)
-        app.setStyle(style)
+        app.setStyle(style_name)
         app.setPalette(palette)
 
 

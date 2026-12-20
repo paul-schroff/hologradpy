@@ -5,8 +5,10 @@
 from __future__ import annotations
 
 import math
+import os
 import time
 from collections.abc import Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -17,19 +19,10 @@ from numpy.typing import NDArray
 from pyqtgraph.Qt import QtCore, QtGui, QtWidgets
 
 from ..datasets.stores import CaptureStore
-from ..grids import metres_to_pixel
 from ..hardware.camera import CameraData
 from ..roi import ROI
 from ..serialization import SaveableRecord, record_type
-from .fitting import (
-    _FIT_KEYS,
-    _OWN_KEYS,
-    _SHAPES,
-    _Analysis,
-    _ellipse_outline,
-    _sample_numbers,
-    _within_half_turn,
-)
+from .fitting import _PERIODS, _ellipse_outline, _within_half_turn
 from .panel_text import _table
 
 # Each number a recording keeps, by key: label, unit on the page, and the unit's size
@@ -144,6 +137,9 @@ class _Recording:
         self._values: dict[str, list[float]] = {key: [] for key in keys}
         self._errors: dict[str, list[float]] = {key: [] for key in keys}
         self._part = self.path.with_suffix(".part" + self.path.suffix)
+        # The whole recording is written here at the end, and then replaces the file at
+        # path.
+        self._replacement = self.path.with_suffix(".new" + self.path.suffix)
         region = series.region
         self._store = CaptureStore.capture(
             self._part, series, frame_shape=(region.height, region.width)
@@ -205,20 +201,39 @@ class _Recording:
 
     def finish(self) -> TimedSeries | None:
         """Write the file at ``path``, delete the temporary file, and return the series.
+        The file is written beside ``path`` first, and then replaces it, so a failed
+        write leaves an earlier file at ``path`` as it was.
 
         - If the recording holds no sample, write nothing, and return None.
+
+        Raises:
+            OSError: The file can't be written, or can't replace the file at ``path``.
+                The error names the file that keeps the frames, or the whole recording.
         """
         self._store.close()
         series = self.series()
-        if self.samples:
-            region = series.region
+        if not self.samples:
+            self._part.unlink()
+            return None
+        region = series.region
+        try:
             with CaptureStore.open(self._part) as part, CaptureStore.capture(
-                self.path, series, frame_shape=(region.height, region.width)
+                self._replacement, series, frame_shape=(region.height, region.width)
             ) as final:
                 for index in range(len(part)):
                     final.append(part.read(index)["camera_image"])
+        except OSError as error:
+            with suppress(OSError):
+                self._replacement.unlink(missing_ok=True)
+            raise OSError(f"{error}. The frames are kept in {self._part}.") from error
+        try:
+            os.replace(self._replacement, self.path)
+        except OSError as error:
+            raise OSError(
+                f"{error}. The whole recording is kept in {self._replacement}."
+            ) from error
         self._part.unlink()
-        return series if self.samples else None
+        return series
 
 
 def _recording_text(recording: _Recording, clock: float) -> str:
@@ -260,6 +275,23 @@ def _samples_per_second(times: Sequence[float] | NDArray[np.float64]) -> float |
     if len(times) < 2 or times[-1] <= times[0]:
         return None
     return (len(times) - 1) / (times[-1] - times[0])
+
+
+def _unwrapped_values(series: TimedSeries, key: str) -> NDArray[np.float64]:
+    """Return the values of the number ``key`` of ``series``.
+
+    - If ``key`` is the angle of one of the window's own fits, unwrap its finite values
+      over the fit's period, so an angle that crosses the end of the fit's range
+      continues past it.
+    """
+    values = series.values[key]
+    period = _PERIODS.get(series.fit)
+    if key != "angle_degrees" or period is None:
+        return values
+    finite = np.isfinite(values)
+    unwrapped = np.array(values, dtype=np.float64)
+    unwrapped[finite] = np.unwrap(values[finite], period=period)
+    return unwrapped
 
 
 def _decimals(value: float) -> int:
@@ -371,7 +403,8 @@ def _statistics_text(
     rows = []
     for name in dict.fromkeys(("centre_x", "centre_y", key)):
         label, unit, scale = _number(name, diameters)
-        rows.append((label, _mean_and_deviation(series.values[name] / scale, unit)))
+        values = _unwrapped_values(series, name) / scale
+        rows.append((label, _mean_and_deviation(values, unit)))
     centre_rows = []
     if spread is not None:
         text = (
@@ -512,6 +545,7 @@ class _SeriesPage:
 
         - If ``series`` is None or lacks the chosen number, clear the plots.
         - If fewer than two samples have a beam, draw no ellipse.
+        - Unwrap an angle over the fit's period, in the plot and in the statistics.
         """
         key = self.plot_box.currentData()
         if series is None or key not in series.values:
@@ -529,7 +563,7 @@ class _SeriesPage:
         label, unit, scale = _number(key, self._diameters)
         self.time_plot.setLabel("left", f"{label} ({unit})" if unit else label)
         times = series.times
-        values = series.values[key] / scale
+        values = _unwrapped_values(series, key) / scale
         errors = series.errors[key] / scale
         finite = np.isfinite(values)
         self._time_curve.setData(times, values)
@@ -566,139 +600,3 @@ class _SeriesPage:
         self._statistics.setText(
             _statistics_text(series, key, spread, self._diameters)
         )
-
-
-class _TimedSeriesMixin:
-    """The timed series of the profiler's window: recording, sampling and showing
-    them.
-
-    Its methods read these attributes from the window's other parts:
-
-    - The open camera: ``_camera`` and ``_camera_data``.
-    - The chosen fit: ``_fit`` and ``_functions``.
-    - The pages: ``_pages`` and ``_series_page``.
-    - The image's ``_plot``, and the widgets of the controls.
-    """
-
-    def _sample(
-        self, clock: float, frame: NDArray[np.float64], analysis: _Analysis
-    ) -> None:
-        """Keep the update at ``clock`` as a sample of the recording if one is due.
-
-        - If the recording's duration has passed, stop it instead.
-        """
-        recording = self._recording
-        if recording.ended(clock):
-            self._stop_recording()
-        elif recording.due(clock):
-            numbers = _sample_numbers(analysis, self._fit)
-            recording.add(clock, frame, numbers)
-
-    def _keys(self) -> tuple[str, ...]:
-        """The numbers that a recording of the chosen fit keeps."""
-        function = self._functions.get(self._fit)
-        if function is not None:
-            return _OWN_KEYS + function.parameters
-        return _FIT_KEYS[self._fit]
-
-    def _offer_keys(self) -> None:
-        """Offer the chosen fit's numbers in the Plot box, unless the page shows a
-        recorded series.
-        """
-        if self._series is None and self._recording is None:
-            self._series_page.set_keys(self._keys())
-
-    def _record(self, *_) -> None:
-        """Start a recording into a file that a save dialog chooses, or stop the one
-        that runs.
-
-        - If the dialog is cancelled, record nothing.
-        """
-        if self._recording is not None:
-            self._stop_recording()
-            return
-        path = self._ask_save(
-            "Record a timed series", "timed_series", "series", ".asdf", "asdf (*.asdf)"
-        )
-        if path is None:
-            return
-        keys = self._keys()
-        empty = np.zeros(0)
-        width = self._rms_width.value() * 1e-6
-        series = TimedSeries(
-            fit=self._fit,
-            start=datetime.now(),
-            rate=self._series_page.rate.value(),
-            camera_data=CameraData.from_camera(self._camera),
-            frames_averaged=self._averaging.value(),
-            peak_fraction=self._peak_fraction.value() / 100,
-            box_radii=self._box_radii.value(),
-            region=self._view_region(),
-            times=empty,
-            values={key: empty for key in keys},
-            errors={key: empty for key in keys},
-            rms_width=width if self._fit in _SHAPES and width > 0 else None,
-            fixed=self._fixed(),
-        )
-        try:
-            recording = _Recording(
-                path, self._series_page.duration.value(), keys, series
-            )
-        except OSError as error:
-            self._warn(f"Recording failed: {error}")
-            return
-        self._recording = recording
-        self._series = None
-        self._redrawn = -math.inf
-        self._series_page.set_keys(keys)
-        self._series_page.show(None)
-        for plot in (self._series_page.time_plot, self._series_page.scatter_plot):
-            plot.enableAutoRange()
-        self._series_page.status.setText(
-            _recording_text(recording, time.perf_counter())
-        )
-        self._set_controls_enabled()
-
-    def _stop_recording(self) -> None:
-        """End the recording, write its file, and show its series on the Timed series
-        page.
-        """
-        recording, self._recording = self._recording, None
-        self._series = recording.finish()
-        self._series_page.status.setText(_saved_text(recording.path, self._series))
-        self._series_page.show(self._series)
-        self._set_controls_enabled()
-
-    def _view_region(self) -> ROI:
-        """Return the pixels of the shown frame with centres in the view's rectangle,
-        within the sensor.
-        """
-        view = self._plot.vb.viewRect()
-        camera_data = self._camera_data
-        corners = (
-            metres_to_pixel(
-                (x * 1e-6, y * 1e-6),
-                camera_data.pixel_size,
-                camera_data.resolution,
-            )
-            for x, y in ((view.left(), view.top()), (view.right(), view.bottom()))
-        )
-        (first_column, first_row), (last_column, last_row) = corners
-        height, width = camera_data.resolution
-        left, right = sorted((first_column, last_column))
-        top, bottom = sorted((first_row, last_row))
-        left = min(max(math.ceil(left), 0), width - 1)
-        top = min(max(math.ceil(top), 0), height - 1)
-        right = min(max(math.floor(right), left), width - 1)
-        bottom = min(max(math.floor(bottom), top), height - 1)
-        return ROI.from_bounds(top, bottom + 1, left, right + 1)
-
-    def _show_series(self, *_) -> None:
-        """Draw the series that is recorded, or the last one, if the Timed series page
-        is open.
-        """
-        if self._pages.currentIndex() != 1:
-            return
-        recording = self._recording
-        series = self._series if recording is None else recording.series()
-        self._series_page.show(series)

@@ -1,5 +1,5 @@
-"""The texts of the beam profiler's panel: the fit's numbers, the camera's device line,
-and counts with a power of ten.
+"""The texts of the beam profiler's panel: the fit's numbers, the offset from a marker,
+the status line, the camera's device line, and counts with a power of ten.
 """
 
 from __future__ import annotations
@@ -9,7 +9,8 @@ import math
 
 from ..hardware import Camera
 from ..profiles.gaussian import GaussianBeam
-from .fitting import _Line, _TopHat
+from .fitting import _Analysis, _FitFunction, _Line, _TopHat
+from .markers import _Marker
 
 # Superscript digits and minus, for powers of ten in plain text.
 _SUPERSCRIPTS = str.maketrans(
@@ -18,6 +19,90 @@ _SUPERSCRIPTS = str.maketrans(
     "\N{SUPERSCRIPT THREE}\N{SUPERSCRIPT FOUR}\N{SUPERSCRIPT FIVE}\N{SUPERSCRIPT SIX}"
     "\N{SUPERSCRIPT SEVEN}\N{SUPERSCRIPT EIGHT}\N{SUPERSCRIPT NINE}",
 )
+
+
+def _numbers_text(
+    analysis: _Analysis,
+    fitting: bool,
+    function: _FitFunction | None,
+    equivalent_exposure: float,
+    diameters: bool,
+    offset_marker: _Marker | None,
+) -> str:
+    """Return the panel's numbers for ``analysis``: the fit's numbers, "No beam", "Fit
+    failed" or "Fitting off". ``function`` is the user's fit function that the Fit box
+    chose, or None for the window's own fits. The peak and the power per millisecond
+    are taken over the frame's ``equivalent_exposure`` in seconds.
+
+    - If ``offset_marker`` isn't None, add the fit's centre less the marker's position.
+    - If ``diameters`` is True, give the beam's 1/e^2 diameters.
+    - If ``fitting`` is False, return "Fitting off".
+    - If the fit failed after the window found the beam, return "Fit failed".
+    """
+    if not fitting:
+        return "<b>Fitting off</b>"
+    beam = analysis.beam
+    if beam is None:
+        return "<b>No beam</b>"
+    if analysis.fitted is None:
+        return "<b>Fit failed</b>"
+    milliseconds = equivalent_exposure * 1e3
+    power, _ = analysis.numbers["power"]
+    per_ms = (
+        ("Peak per ms", _counts_text(beam.intensity / milliseconds)),
+        ("Power per ms", _counts_text(power / milliseconds)),
+    )
+    if function is not None:
+        # A function of the user's has no peak of its own.
+        text = _own_text(
+            function.name, analysis.numbers, function.parameters, per_ms[1:]
+        )
+    elif isinstance(beam, _TopHat):
+        text = _top_hat_text(beam, analysis.plateau_rms, per_ms)
+    elif isinstance(beam, _Line):
+        text = _line_text(beam, analysis.plateau_rms, per_ms, diameters)
+    else:
+        text = _beam_text(beam, per_ms, diameters)
+    if offset_marker is not None:
+        text += _offset_text(beam, offset_marker)
+    return text
+
+
+def _offset_text(beam: GaussianBeam | _TopHat | _Line, marker: _Marker) -> str:
+    """Return the centre of the fitted ``beam`` less the position of ``marker``,
+    along x and y, as an HTML table.
+    """
+    rows = (
+        ("x", _micrometres(beam.shift_x - marker.x)),
+        ("y", _micrometres(beam.shift_y - marker.y)),
+    )
+    return _table(f"Offset from {html.escape(marker.description)}", rows)
+
+
+def _status_text(
+    peak: float,
+    full_scale: int,
+    rate: float | None,
+    overexposed: bool,
+    progress: str | None,
+    message: str,
+) -> str:
+    """Return the status line: the frame's ``peak`` of the camera's ``full_scale``, the
+    update ``rate`` per second, a warning for an ``overexposed`` frame, the recording's
+    ``progress``, and ``message``, which names the last file saved.
+
+    - If ``rate`` or ``progress`` is None, or ``message`` is empty, leave it out.
+    """
+    lines = [f"Peak {peak:.0f} of {full_scale}"]
+    if rate is not None:
+        lines.append(f"{rate:.1f} updates/s")
+    if overexposed:
+        lines.append('<span style="color: red">Saturated</span>')
+    if progress is not None:
+        lines.append(progress)
+    if message:
+        lines.append(html.escape(message))
+    return "<br>".join(lines)
 
 
 def _beam_text(

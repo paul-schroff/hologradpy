@@ -246,7 +246,7 @@ def get_diffraction_spot_position(
     The whole sensor is read out while the spot is measured, so every position, mask
     and region is in whole-sensor pixels. The camera's exposure, gain and region of
     interest are put back afterwards
-    (:meth:`~hologradpy.hardware.camera.Camera.preserve_exposure_gain_and_roi`).
+    (:meth:`~hologradpy.hardware.camera.Camera.preserve_settings`).
 
     Args:
         slm: Instance of your SLM subclass.
@@ -310,7 +310,7 @@ def get_diffraction_spot_position(
     )
 
     # The whole sensor is read out, so the spot can be located anywhere on it.
-    with camera.preserve_exposure_gain_and_roi(full_sensor=True):
+    with camera.preserve_settings(full_sensor=True):
         sensor_resolution = tuple(camera.resolution)
         searched_region = (
             ROI(0, 0, *sensor_resolution)
