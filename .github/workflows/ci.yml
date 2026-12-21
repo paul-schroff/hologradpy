@@ -58,7 +58,7 @@ jobs:
         run: ty check --output-format github --python "$(command -v python)"
 
   tests:
-    name: tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    name: tests (${{ matrix.os }}, Python ${{ matrix.python }}${{ matrix.label }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
@@ -67,6 +67,16 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         # The oldest supported Python and the newest with wheels for every dependency.
         python: ["3.10", "3.14"]
+        # Every extra but nufft-cuda, so their tests run as well.
+        extras: ["nufft,gui,slmsuite"]
+        # A fifth job, on Ubuntu with 3.14, leaves out slmsuite, as a default install
+        # does, so the tests also run without it. Its extras differ from the matrix
+        # value, so GitHub adds it as a job of its own.
+        include:
+          - os: ubuntu-latest
+            python: "3.14"
+            extras: nufft,gui
+            label: ", without slmsuite"
     env:
       # The beam profiler's windows open without a display.
       QT_QPA_PLATFORM: offscreen
@@ -92,12 +102,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
-      # Every extra but nufft-cuda, so their tests run as well.
+      # The extras of the matrix entry.
       - name: Install
         run: |
           python -m pip install --upgrade pip
           python -m pip install torch --index-url "$TORCH_INDEX_URL"
-          python -m pip install -e ".[nufft,gui,slmsuite]" \
+          python -m pip install -e ".[${{ matrix.extras }}]" \
             -r requirements-dev.txt
       # The hardware tests skip, since HOLOGRADPY_CAMERA and HOLOGRADPY_SLM are unset.
       - name: Tests
