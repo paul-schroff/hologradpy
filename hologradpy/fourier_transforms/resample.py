@@ -4,6 +4,7 @@ import torch
 from torch import Tensor
 
 from ..utils import as_resolution, to_canvas
+from .fft import _transform_2d
 
 
 def fft_resample(field: Tensor, resolution: tuple[int, int]) -> Tensor:
@@ -29,6 +30,7 @@ def fft_resample(field: Tensor, resolution: tuple[int, int]) -> Tensor:
     spectrum = torch.fft.fftshift(torch.fft.fft2(field), dim=(-2, -1))
     spectrum = to_canvas(spectrum, resolution)
     scale = (resolution[0] * resolution[1]) / (source[0] * source[1])
-    resampled = torch.fft.ifft2(torch.fft.ifftshift(spectrum, dim=(-2, -1))) * scale
+    spectrum = torch.fft.ifftshift(spectrum, dim=(-2, -1))
+    resampled = _transform_2d(spectrum, "backward", (-2, -1), inverse=True) * scale
 
     return resampled.real if was_real else resampled

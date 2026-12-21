@@ -1,16 +1,23 @@
-"""fft_2d and ifft_2d in the centred layout, and the FFT lengths of
-next_fast_fft_length.
+"""fft_2d and ifft_2d in the centred layout, the FFT lengths of next_fast_fft_length,
+and scaled 2048 x 2048 transforms on the CPU, where oneMKL 2025.1 to 2026.2 applies
+the scale twice.
 """
 
 from __future__ import annotations
 
 import bisect
+from collections.abc import Callable, Iterator
 
 import pytest
 import torch
 from scipy.fft import next_fast_len
 
-from hologradpy.fourier_transforms import fft_2d, ifft_2d, next_fast_fft_length
+from hologradpy.fourier_transforms import (
+    fft_2d,
+    fft_resample,
+    ifft_2d,
+    next_fast_fft_length,
+)
 
 
 @pytest.mark.parametrize("shape", [(6, 8), (5, 7), (21, 20)])
@@ -71,3 +78,73 @@ def test_a_cpu_length_is_the_scipy_length() -> None:
 def test_a_length_below_1_is_refused(device: str) -> None:
     with pytest.raises(ValueError, match="at least 1"):
         next_fast_fft_length(0, torch.device(device))
+
+
+@pytest.fixture
+def two_threads_or_more() -> Iterator[None]:
+    """At least two threads, the condition for oneMKL's double scale."""
+    count = torch.get_num_threads()
+    if count >= 2:
+        yield
+        return
+    torch.set_num_threads(2)
+    yield
+    torch.set_num_threads(count)
+
+
+def _relative_error(result: torch.Tensor, reference: torch.Tensor) -> float:
+    """The largest deviation from ``reference``, relative to its largest magnitude."""
+    return float((result - reference).abs().max() / reference.abs().max())
+
+
+@pytest.mark.usefixtures("two_threads_or_more")
+@pytest.mark.parametrize("norm", ["backward", "forward", "ortho"])
+@pytest.mark.parametrize("transform", [fft_2d, ifft_2d])
+def test_a_2048_transform_on_the_cpu_matches_complex128(
+    transform: Callable[..., torch.Tensor], norm: str
+) -> None:
+    """Versions 2025.1 to 2026.2 of oneMKL apply the scale of a 2048 x 2048 complex64
+    transform twice on two threads or more. The complex128 transform is correct.
+    """
+    generator = torch.Generator().manual_seed(0)
+    field = torch.randn((2048, 2048), generator=generator, dtype=torch.complex64)
+
+    single = transform(field, norm=norm, fft_shift=False)
+    double = transform(field.to(torch.complex128), norm=norm, fft_shift=False)
+
+    assert _relative_error(single.to(torch.complex128), double) < 1e-5
+
+
+@pytest.mark.usefixtures("two_threads_or_more")
+@pytest.mark.parametrize("transform", [fft_2d, ifft_2d])
+def test_the_gradient_of_a_2048_ortho_transform_on_the_cpu_matches_complex128(
+    transform: Callable[..., torch.Tensor],
+) -> None:
+    """The backward pass carries the scale of the forward pass."""
+    generator = torch.Generator().manual_seed(1)
+    field = torch.randn((2048, 2048), generator=generator, dtype=torch.complex64)
+    weights = torch.rand((2048, 2048), generator=generator)
+
+    def gradient(start: torch.Tensor) -> torch.Tensor:
+        start = start.clone().requires_grad_(True)
+        spectrum = transform(start, norm="ortho", fft_shift=False)
+        (weights.to(spectrum.real.dtype) * spectrum.abs() ** 2).sum().backward()
+        assert start.grad is not None
+        return start.grad
+
+    single = gradient(field)
+    double = gradient(field.to(torch.complex128))
+
+    assert _relative_error(single.to(torch.complex128), double) < 1e-5
+
+
+@pytest.mark.usefixtures("two_threads_or_more")
+def test_fft_resample_onto_2048_on_the_cpu_matches_complex128() -> None:
+    """The inverse transform of the resampling runs on the 2048 x 2048 grid."""
+    generator = torch.Generator().manual_seed(2)
+    field = torch.randn((1024, 1024), generator=generator, dtype=torch.complex64)
+
+    single = fft_resample(field, (2048, 2048))
+    double = fft_resample(field.to(torch.complex128), (2048, 2048))
+
+    assert _relative_error(single.to(torch.complex128), double) < 1e-5

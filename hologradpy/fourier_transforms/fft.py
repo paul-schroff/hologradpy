@@ -14,6 +14,10 @@ from .sampling import get_zoom_frequency_grid
 
 CUFFT_FAST_PRIME_FACTORS = (2, 3, 5, 7)
 
+# oneMKL 2025.1 to 2026.2 applies the scale factor twice to a single-precision complex
+# transform of exactly 2048 x 2048 on two or more threads (PyTorch issue 169670).
+MKL_DOUBLE_SCALE_RESOLUTION = (2048, 2048)
+
 
 def _is_product_of_powers(number: int, primes: tuple[int, ...]) -> bool:
     """Whether ``number`` is a product of powers of ``primes``."""
@@ -49,6 +53,35 @@ def next_fast_fft_length(minimum: int, device: torch.device) -> int:
     return length
 
 
+def _mkl_scales_twice(input: Tensor, dim: tuple[int, int]) -> bool:
+    """Whether oneMKL applies the scale of a transform over ``dim`` twice."""
+    return (
+        input.device.type == "cpu"
+        and input.dtype in (torch.complex64, torch.float32)
+        and (input.shape[dim[0]], input.shape[dim[1]]) == MKL_DOUBLE_SCALE_RESOLUTION
+    )
+
+
+def _transform_2d(
+    input: Tensor,
+    norm: Literal["backward", "forward", "ortho"],
+    dim: tuple[int, int],
+    inverse: bool,
+) -> Tensor:
+    """``fftn``, or ``ifftn`` with ``inverse``, of ``input`` over ``dim``.
+
+    Where oneMKL applies the scale twice, the transform runs unscaled and the scale
+    of ``norm`` follows as a multiplication.
+    """
+    transform = ifftn if inverse else fftn
+    unscaled = "forward" if inverse else "backward"
+    if norm == unscaled or not _mkl_scales_twice(input, dim):
+        return transform(input, norm=norm, dim=dim)
+    count = input.shape[dim[0]] * input.shape[dim[1]]
+    scale = count**-0.5 if norm == "ortho" else 1.0 / count
+    return transform(input, norm=unscaled, dim=dim) * scale
+
+
 def fft_2d(
     input: Tensor,
     norm: Literal["backward", "forward", "ortho"] = "backward",
@@ -56,11 +89,13 @@ def fft_2d(
 ) -> Tensor:
     if fft_shift is True:
         return fftshift(
-            fftn(ifftshift(input, dim=(-1, -2)), norm=norm, dim=(-1, -2)),
+            _transform_2d(
+                ifftshift(input, dim=(-1, -2)), norm, (-1, -2), inverse=False
+            ),
             dim=(-1, -2),
         )
     else:
-        return fftn(input, norm=norm, dim=(-1, -2))
+        return _transform_2d(input, norm, (-1, -2), inverse=False)
 
 
 def ifft_2d(
@@ -70,11 +105,13 @@ def ifft_2d(
 ) -> Tensor:
     if fft_shift is True:
         return fftshift(
-            ifftn(ifftshift(input, dim=(-1, -2)), norm=norm, dim=(-1, -2)),
+            _transform_2d(
+                ifftshift(input, dim=(-1, -2)), norm, (-1, -2), inverse=True
+            ),
             dim=(-1, -2),
         )
     else:
-        return ifftn(input, norm=norm, dim=(-1, -2))
+        return _transform_2d(input, norm, (-1, -2), inverse=True)
 
 
 class FastFourierTransform(FourierBase):
