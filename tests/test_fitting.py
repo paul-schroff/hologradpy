@@ -1,5 +1,5 @@
-"""Tests for the Gaussian beam: drawing it, fitting it, also to the pixels kept by a mask,
-and the uncertainty of its quantities.
+"""Tests for the Gaussian beam: drawing it, fitting it, also to the pixels kept by a
+mask, and the uncertainty of its quantities.
 """
 
 from __future__ import annotations

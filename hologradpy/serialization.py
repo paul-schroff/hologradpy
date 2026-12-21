@@ -32,11 +32,11 @@ from __future__ import annotations
 import contextlib
 import os
 import typing
-from collections.abc import Generator
+from collections.abc import Generator, Mapping, Sequence
 from dataclasses import MISSING, fields, is_dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, TypeVar
+from typing import Any, Callable, TypeAlias, TypeVar
 
 import asdf
 import numpy as np
@@ -101,6 +101,28 @@ def _name_and_version(tag: str) -> tuple[str, int]:
     return name, int(semver.split(".")[0])
 
 
+# The node types that asdf's Converter.from_yaml_tree declares.
+_YamlNode: TypeAlias = Mapping[Any, Any] | Sequence[Any] | str
+
+
+def _as_mapping(node: _YamlNode, tag: str) -> Mapping[Any, Any]:
+    """Narrow ``node`` to the mapping that every converter of this module writes.
+
+    Args:
+        node: The node of ``tag``, as asdf passes it to ``from_yaml_tree``.
+        tag: The tag of the node, for the error message.
+
+    Returns:
+        Mapping[Any, Any]: ``node`` itself.
+
+    Raises:
+        TypeError: when the node is a sequence or a string.
+    """
+    if not isinstance(node, Mapping):
+        raise TypeError(f"Expected a mapping under {tag}, got a {type(node).__name__}.")
+    return node
+
+
 class RecordConverter(Converter):
     """One converter for every registered dataclass.
 
@@ -136,7 +158,10 @@ class RecordConverter(Converter):
             field.name: _to_yaml(getattr(obj, field.name)) for field in fields(obj)
         }
 
-    def from_yaml_tree(self, node: dict, tag: str, ctx: SerializationContext) -> Any:
+    def from_yaml_tree(
+        self, node: _YamlNode, tag: str, ctx: SerializationContext
+    ) -> Any:
+        node = _as_mapping(node, tag)
         name, version = _name_and_version(tag)
         if name not in RECORD_TYPES:
             raise TypeError(
@@ -186,8 +211,9 @@ class TensorConverter(Converter):
         return {"data": obj.detach().cpu().numpy()}
 
     def from_yaml_tree(
-        self, node: dict, tag: str, ctx: SerializationContext
+        self, node: _YamlNode, tag: str, ctx: SerializationContext
     ) -> torch.Tensor:
+        node = _as_mapping(node, tag)
         return torch.from_numpy(np.asarray(node["data"]))
 
 
@@ -227,8 +253,9 @@ class ComplexAmplitudeConverter(Converter):
         return tree
 
     def from_yaml_tree(
-        self, node: dict, tag: str, ctx: SerializationContext
+        self, node: _YamlNode, tag: str, ctx: SerializationContext
     ) -> ComplexAmplitude:
+        node = _as_mapping(node, tag)
         data = torch.from_numpy(np.asarray(node["data"]))
         wavelength = torch.from_numpy(np.asarray(node["wavelength"]))
         if tag.endswith("-1.0.0") and data.ndim > 3:
@@ -361,6 +388,19 @@ def registered_as(name: str, cls: type[Record]) -> Generator[None, None, None]:
         install_extension()
 
 
+@contextlib.contextmanager
+def converter_errors_raised() -> Generator[None, None, None]:
+    """Let a converter that fails raise its own error while a file is read.
+
+    A record that misses a required field, with no ``_migrate`` to add it, is one
+    such error. By default, asdf 6 reports the error as a warning and returns the node
+    unconverted.
+    """
+    with asdf.config_context() as config:
+        config.warn_on_failed_conversion = False
+        yield
+
+
 def check_record_recognized(record: Any, source: str | os.PathLike) -> None:
     """Raise if ASDF handed back a raw tagged tree in place of a record.
 
@@ -443,14 +483,16 @@ class SaveableRecord(Record):
             RecordType: The record the file holds.
 
         Raises:
-            TypeError: when the file holds a record of an unrelated class, or one
-                that no class is registered for.
+            TypeError: when the file holds a record of an unrelated class, one that no
+                class is registered for, or an older version that misses a required
+                field, with no ``_migrate`` to add it.
         """
         path = Path(filename)
-        # memmap=False so the arrays outlive the closed file, which a small record can
-        # afford and a caller expects.
-        with asdf.open(str(path), lazy_load=False, memmap=False) as file:
-            record = file["record"]
+        with converter_errors_raised():
+            # memmap=False so the arrays outlive the closed file, which a small record
+            # can afford and a caller expects.
+            with asdf.open(str(path), lazy_load=False, memmap=False) as file:
+                record = file["record"]
 
         check_record_recognized(record, path)
 

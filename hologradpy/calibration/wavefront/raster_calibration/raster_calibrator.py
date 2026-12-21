@@ -495,7 +495,8 @@ class RasterCalibrator(WavefrontCalibratorBase):
                     offset_y = spot.shift_y - spot_center_y
                     peak = spot.intensity
                     inside_window = (
-                        x_min <= spot.shift_x <= x_max and y_min <= spot.shift_y <= y_max
+                        x_min <= spot.shift_x <= x_max
+                        and y_min <= spot.shift_y <= y_max
                     )
                     if not inside_window or peak < _CORNER_MIN_SNR * noise_sigma:
                         # Safeguard against bad fit

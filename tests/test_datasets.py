@@ -18,7 +18,7 @@ from hologradpy.datasets import (
     CaptureStore,
     RetrievalStepStore,
 )
-from hologradpy.serialization import SaveableRecord, record_type
+from hologradpy.serialization import SaveableRecord, record_type, registered_as
 
 
 @record_type("test_capture")
@@ -97,6 +97,31 @@ def test_the_record_travels_in_the_same_file(tmp_path) -> None:
 
     assert isinstance(record, _Capture)
     assert record.note == "a capture"
+
+
+def test_a_record_that_misses_a_migration_says_so(tmp_path) -> None:
+    """The store raises the converter's own error, as SaveableRecord.load does. By
+    default, asdf 6 reports it as a warning and leaves the record unconverted.
+    """
+    path = tmp_path / "capture.asdf"
+
+    @record_type("test_capture_rename")
+    @dataclass
+    class Version1(SaveableRecord):
+        old_name: str
+
+    CaptureStore.write(path, Version1(old_name="value"), camera_images=_frames(1))
+
+    @dataclass
+    class Unmigrated(SaveableRecord):
+        new_name: str
+
+    Unmigrated.RECORD_TYPE = "test_capture_rename"
+    Unmigrated.RECORD_VERSION = 2
+
+    with registered_as("test_capture_rename", Unmigrated):
+        with pytest.raises(TypeError, match="_migrate for version 1"):
+            CaptureStore.open(path)
 
 
 def test_length_comes_from_the_file(tmp_path) -> None:

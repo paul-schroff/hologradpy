@@ -87,6 +87,7 @@ napoleon_google_docstring = True
 napoleon_numpy_docstring = False
 napoleon_include_init_with_doc = True
 napoleon_use_rtype = True
+napoleon_use_ivar = True
 
 # ---- Type hints ----------------------------------------------------------------------
 autodoc_typehints = "description"

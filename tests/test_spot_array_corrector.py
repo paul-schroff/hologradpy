@@ -602,7 +602,9 @@ def test_the_record_survives_a_round_trip(wgs_run, tmp_path):
     )
     assert loaded.non_uniformity == pytest.approx(wgs_run.non_uniformity)
     assert loaded.best_iteration == wgs_run.best_iteration
-    np.testing.assert_allclose(loaded.retrievals[-1].phase, wgs_run.retrievals[-1].phase)
+    np.testing.assert_allclose(
+        loaded.retrievals[-1].phase, wgs_run.retrievals[-1].phase
+    )
 
 
 def test_the_corrector_scales_and_moves_a_linear_superposition():

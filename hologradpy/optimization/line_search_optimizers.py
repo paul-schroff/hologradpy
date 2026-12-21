@@ -391,7 +391,7 @@ class NonlinearConjugateGradient(LineSearchOptimizer):
     """The nonlinear conjugate gradient method CG_DESCENT of Hager and Zhang (2005).
 
     The first direction is the negative gradient, ``d_0 = -g_0``. Every later direction
-    is ``d_{k+1} = -g_{k+1} + beta_k d_k``, with ``y_k = g_{k+1} - g_k`` and
+    is ``d_{k+1} = -g_{k+1} + beta_k d_k``, with ``y_k = g_{k+1} - g_k`` and::
 
         beta_k = max(beta^N_k, -1 / (|d_k| min(0.01, |g_k|)))
         beta^N_k = (y_k - 2 d_k |y_k|^2 / (d_k^T y_k))^T g_{k+1} / (d_k^T y_k)

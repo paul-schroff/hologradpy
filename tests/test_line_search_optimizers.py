@@ -340,28 +340,45 @@ def test_an_iteration_callback_that_returns_true_stops_the_search(optimizer_clas
     assert len(costs) == 2
 
 
+# The minimizers of the float32 searches lie a third of the way between two integers,
+# between two float32 values.
+MINIMIZERS_BETWEEN_FLOATS = torch.arange(SIZE, dtype=torch.float64) + 1.0 / 3.0
+
+
+def _quadratic_between_floats(x: torch.Tensor) -> torch.Tensor:
+    """The cost of the float32 searches, evaluated in float64. Its scale keeps the
+    gradient at the nearest float32 values above the tolerance.
+    """
+    return 1e6 * ((x.double() - MINIMIZERS_BETWEEN_FLOATS) ** 2).sum()
+
+
 @pytest.mark.parametrize("optimizer_class", OPTIMIZERS)
 def test_a_float32_search_stops_once_its_line_search_reaches_the_parameter_resolution(
     optimizer_class,
 ):
-    """The minimizers lie a third of the way between two integers, between two float32
-    values, and the cost is evaluated in float64. Its scale keeps the gradient at the
-    nearest float32 values above the tolerance. The search ends once the bracket of a
-    line search is narrower than the resolution of the parameters, at the lowest cost
-    that line search evaluated.
+    """The gradient stays above the tolerance at every float32 point, so the search
+    ends once the bracket of a line search is narrower than the resolution of the
+    parameters, at the lowest cost that line search evaluated.
     """
-    minimizers = torch.arange(SIZE, dtype=torch.float64) + 1.0 / 3.0
-
-    def cost(x: torch.Tensor) -> torch.Tensor:
-        return 1e6 * ((x.double() - minimizers) ** 2).sum()
-
+    cost = _quadratic_between_floats
     search = _Search(optimizer_class, cost, torch.zeros(SIZE)).run()
 
     assert search.optimizer.stop_reason == "line search"
     last_line_search = search.costs[search.iterate_evaluations[-1] :]
     assert float(cost(search.parameter.detach())) == min(last_line_search)
-    error = (search.parameter.detach().double() - minimizers).abs()
-    resolution = torch.finfo(torch.float32).eps * minimizers
+
+
+def test_a_float32_conjugate_gradient_search_reaches_the_resolution():
+    """Every parameter ends within the float32 resolution of its minimizer. L-BFGS
+    reaches the resolution as well, and then takes steps that the approximate Wolfe
+    conditions accept within the cost error, so the float32 values it stops at depend
+    on the rounding of the platform.
+    """
+    cost = _quadratic_between_floats
+    search = _Search(NonlinearConjugateGradient, cost, torch.zeros(SIZE)).run()
+
+    error = (search.parameter.detach().double() - MINIMIZERS_BETWEEN_FLOATS).abs()
+    resolution = torch.finfo(torch.float32).eps * MINIMIZERS_BETWEEN_FLOATS
     assert bool((error <= resolution).all())
 
 

@@ -166,8 +166,8 @@ def _mapping_centered_on(
     scale: float = 1.0,
 ) -> CameraMapping:
     """A mapping without rotation that sends the zeroth order at
-    ``zeroth_order_position``, ``(column, row)``, to the centre of an output plane of the
-    sensor's size, sampled at ``pixel_pitch``, the camera's. ``scale`` is the model
+    ``zeroth_order_position``, ``(column, row)``, to the centre of an output plane of
+    the sensor's size, sampled at ``pixel_pitch``, the camera's. ``scale`` is the model
     pixels per camera pixel, about the zeroth order. The spot has a waist of
     ``waist`` metres.
     """

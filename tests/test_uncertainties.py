@@ -76,7 +76,9 @@ def test_a_value_that_repeats_propagates_across_its_wrap() -> None:
 
 
 def test_the_standard_deviation_of_a_quantity_derived_from_a_fit() -> None:
-    """The zero crossing of a line, -intercept / slope, against its known propagation."""
+    """The zero crossing of a line, -intercept / slope, against its known
+    propagation.
+    """
     covariance = np.array([[0.04, 0.01], [0.01, 0.09]])
     line = Line(np.array([2.0, 3.0]), covariance)
 

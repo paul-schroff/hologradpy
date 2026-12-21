@@ -29,6 +29,7 @@ from ..serialization import (
     SaveableRecord,
     attach_source_path,
     check_record_recognized,
+    converter_errors_raised,
 )
 
 if TYPE_CHECKING:
@@ -128,8 +129,14 @@ class _SampleStore:
 
         Memory-mapped and lazily loaded, so opening a large set costs no more than
         reading its header and one sample costs one frame.
+
+        Raises:
+            TypeError: when the file holds an older record that misses a required
+                field, with no ``_migrate`` to add it.
         """
-        return cls(path, file=asdf.open(str(Path(path)), lazy_load=True, memmap=True))
+        with converter_errors_raised():
+            file = asdf.open(str(Path(path)), lazy_load=True, memmap=True)
+        return cls(path, file=file)
 
     def __len__(self) -> int:
         """How many samples the file holds."""
