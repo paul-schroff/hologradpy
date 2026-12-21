@@ -7,6 +7,10 @@ src="https://readthedocs.org/projects/hologradpy/badge/?version=latest"></a>
 src="https://img.shields.io/badge/python-3.10%2B-blue"></a>
 <a href="https://github.com/paul-schroff/hologradpy/actions/workflows/ci.yml"><img alt="CI"
 src="https://github.com/paul-schroff/hologradpy/actions/workflows/ci.yml/badge.svg"></a>
+<a href="https://github.com/astral-sh/ruff"><img alt="Ruff"
+src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json"></a>
+<a href="https://github.com/astral-sh/ty"><img alt="ty"
+src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ty/main/assets/badge/v0.json"></a>
 
 <a href="https://hologradpy.readthedocs.io/projects/examples/en/latest/auto_examples/phase_retrieval/top_hat_beam_shaping.html"><picture><img
 src="docs/_static/top_hat_beam_shaping.gif"
