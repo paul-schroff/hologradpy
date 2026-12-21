@@ -35,13 +35,13 @@ class TargetPlacementData(VisualizationData):
 
     Produced by
     :meth:`~hologradpy.holography.camera_feedback.FeedbackCorrectorBase.placement_data`
-    once the camera mapping is known, which is the earliest the answer exists: the
-    patch is positioned relative to the zeroth order, and only the mapping knows where
-    that is.
+    once the camera mapping is known, which is the earliest the answer exists:
+    the patch is positioned relative to the zeroth order, and only the mapping
+    knows where that is.
 
-    All pixel positions are ``(column, row)`` on the sensor, and ``patch_shape`` is
-    ``(height, width)``. ``target_position`` is the request that produced them, as
-    ``(x, y)`` metres in the focal plane.
+    All pixel positions are ``(column, row)`` on the sensor, and
+    ``patch_shape`` is ``(height, width)``. ``target_position`` is the request
+    that produced them, as ``(x, y)`` metres in the focal plane.
     """
 
     target: NDArray
@@ -57,8 +57,9 @@ class TargetPlacementData(VisualizationData):
     def _migrate(cls, version: int, stored: dict) -> dict:
         """Convert placement data saved by an older version.
 
-        Version 1 kept its pixel positions as ``(row, column)``. The zeroth order, the
-        target centre and the addressable corners are swapped into ``(column, row)``.
+        Version 1 kept its pixel positions as ``(row, column)``. The zeroth
+        order, the target centre and the addressable corners are swapped into
+        ``(column, row)``.
         """
         if version < 2:
             for key in ("zeroth_order", "target_center"):
@@ -72,8 +73,8 @@ class TargetPlacementData(VisualizationData):
     def is_addressable(self) -> bool:
         """True when the whole patch is inside the region the SLM can reach.
 
-        A patch beyond it cannot be produced at all: the grating that would put light
-        there aliases past the SLM's Nyquist frequency.
+        A patch beyond it cannot be produced at all: the grating that would put
+        light there aliases past the SLM's Nyquist frequency.
         """
         return self.overshoot <= 0.0
 
@@ -90,7 +91,9 @@ class TargetPlacementVisualizer(BaseVisualizer):
     def default_layout(self) -> PlotLayout:
         height, width = np.asarray(self.data.target).shape
         layout = PlotLayout(column_width=7.0, margins=(0.9, 0.15, 0.5, 0.5))
-        layout.add_row([GridCell("placement", aspect=height / width, colorbar=True)])
+        layout.add_row(
+            [GridCell("placement", aspect=height / width, colorbar=True)]
+        )
         return layout
 
     def panels(self) -> dict[str, Panel]:
@@ -106,39 +109,59 @@ class TargetPlacementVisualizer(BaseVisualizer):
         zeroth_column, zeroth_row = data.zeroth_order
         patch_height, patch_width = data.patch_shape
 
-        # Returned at the end: compose() only fills a cell's colorbar when the panel
-        # hands back a mappable.
+        # Returned at the end: compose() only fills a cell's colorbar when the
+        # panel hands back a mappable.
         mappable = self.draw_image(axs, target, cmap=INTENSITY_CMAP, title="")
         # draw_image clears the ticks, which suits a bare image. Here the pixel
-        # coordinates are the point, since the whole panel is about where things sit.
-        axs.tick_params(left=True, bottom=True, labelleft=True, labelbottom=True)
+        # coordinates are the point, since the whole panel is about where
+        # things sit.
+        axs.tick_params(
+            left=True, bottom=True, labelleft=True, labelbottom=True
+        )
         axs.set_xticks(np.linspace(0, width - 1, 5).astype(int))
         axs.set_yticks(np.linspace(0, height - 1, 5).astype(int))
 
         axs.add_patch(
             Rectangle(
-                (center_column - patch_width / 2, center_row - patch_height / 2),
-                patch_width, patch_height,
-                fill=False, edgecolor="tab:cyan", linewidth=1.2, label="target patch",
+                (
+                    center_column - patch_width / 2,
+                    center_row - patch_height / 2,
+                ),
+                patch_width,
+                patch_height,
+                fill=False,
+                edgecolor="tab:cyan",
+                linewidth=1.2,
+                label="target patch",
             )
         )
-        axs.plot(center_column, center_row, "+", color="tab:cyan", markersize=10)
         axs.plot(
-            zeroth_column, zeroth_row, "o", markerfacecolor="none",
-            color="tab:red", markersize=9, label="zeroth order",
+            center_column, center_row, "+", color="tab:cyan", markersize=10
         )
-        # A rectangle, since the x and y grating frequencies are limited independently
-        # and the corners are reachable too. It is a rectangle in the focal plane, so it
-        # is turned on the sensor.
+        axs.plot(
+            zeroth_column,
+            zeroth_row,
+            "o",
+            markerfacecolor="none",
+            color="tab:red",
+            markersize=9,
+            label="zeroth order",
+        )
+        # A rectangle, since the x and y grating frequencies are limited
+        # independently and the corners are reachable too. It is a rectangle in
+        # the focal plane, so it is turned on the sensor.
         axs.add_patch(
             Polygon(
                 np.asarray(data.addressable_corners),
-                closed=True, fill=False, edgecolor="tab:red", linestyle="--",
+                closed=True,
+                fill=False,
+                edgecolor="tab:red",
+                linestyle="--",
                 label="addressable (Nyquist) limit",
             )
         )
-        # The addressable region is usually far larger than the sensor, so the view
-        # stays on the sensor rather than letting it set the scale.
+        # The addressable region is usually far larger than the sensor, so the
+        # view stays on the sensor rather than letting it set the scale.
         axs.set_xlim(-0.5, width - 0.5)
         axs.set_ylim(height - 0.5, -0.5)
 
@@ -146,12 +169,15 @@ class TargetPlacementVisualizer(BaseVisualizer):
         verdict = (
             "within the addressable region"
             if data.is_addressable
-            else f"REACHES PAST the addressable limit by {data.overshoot * 1e6:.0f} um"
+            else (
+                f"REACHES PAST the addressable limit by "
+                f"{data.overshoot * 1e6:.0f} um"
+            )
         )
         axs.set_title(
-            f"target at ({offset_x * 1e6:+.0f}, {offset_y * 1e6:+.0f}) um from the "
-            f"zeroth order\ncenter (column {center_column:.0f}, row {center_row:.0f}), "
-            f"{verdict}"
+            f"target at ({offset_x * 1e6:+.0f}, {offset_y * 1e6:+.0f}) um "
+            f"from the zeroth order\ncenter (column {center_column:.0f}, row "
+            f"{center_row:.0f}), {verdict}"
         )
         axs.set_xlabel("camera column (+x)")
         axs.set_ylabel("camera row (-y)")
@@ -160,7 +186,9 @@ class TargetPlacementVisualizer(BaseVisualizer):
 
 
 class CameraFeedbackVisualizer(BaseVisualizer):
-    """Render a feedback run: what was asked for, what was measured, and the gap."""
+    """Render a feedback run: what was asked for, what was measured, and the
+    gap.
+    """
 
     def __init__(self, data: CameraFeedbackData, iteration: int = -1) -> None:
         self.data = data
@@ -179,21 +207,26 @@ class CameraFeedbackVisualizer(BaseVisualizer):
         )
 
     def _measured(self, iteration: int | None = None) -> NDArray:
-        """A measured frame, cropped to the region and on the target's scale."""
+        """A measured frame, cropped to the region and on the target's
+        scale.
+        """
         index = self.iteration if iteration is None else iteration
-        measured = np.asarray(self.data.measured_images[index], dtype=np.float64)
+        measured = np.asarray(
+            self.data.measured_images[index], dtype=np.float64
+        )
         return normalize(measured, self._cropped_region())
 
     def best_iteration(self) -> int:
-        """The iteration that came out best on the run's first metric, from zero.
+        """The iteration that came out best on the run's first metric, from
+        zero.
 
-        The loop need not end on its best result: too high a gain for the last few
-        corrections makes it overshoot, so the final frame can be worse than an earlier
-        one.
+        The loop need not end on its best result: too high a gain for the last
+        few corrections makes it overshoot, so the final frame can be worse
+        than an earlier one.
 
-        Keyed on the run's first metric, in the direction it recorded, so a figure of
-        merit works as well as an error. Falls back to the iteration being shown when
-        the run recorded nothing.
+        Keyed on the run's first metric, in the direction it recorded, so a
+        figure of merit works as well as an error. Falls back to the iteration
+        being shown when the run recorded nothing.
         """
         primary = self._primary_metric()
         if primary is None:
@@ -201,12 +234,16 @@ class CameraFeedbackVisualizer(BaseVisualizer):
         return self._best_index(*primary)
 
     def _primary_metric_name(self) -> str:
-        """The primary metric's name for a title, or a generic word if there is none."""
+        """The primary metric's name for a title, or a generic word if there is
+        none.
+        """
         primary = self._primary_metric()
         return primary[0] if primary is not None else "metric"
 
     def _primary_metric(self) -> tuple[str, list[float]] | None:
-        """The first metric the run recorded any values for, name and history."""
+        """The first metric the run recorded any values for, name and
+        history.
+        """
         for name, history in self.data.metrics.items():
             if history:
                 return name, history
@@ -215,9 +252,10 @@ class CameraFeedbackVisualizer(BaseVisualizer):
     def _best_index(self, name: str, history: list[float]) -> int:
         """Where a metric reached its best value.
 
-        Which end counts as best belongs to the metric: rmse wants its minimum, psnr and
-        efficiency their maximum. Read from the direction the run recorded, and assumed
-        to be the minimum for a name the record carries no flag for.
+        Which end counts as best belongs to the metric: rmse wants its minimum,
+        psnr and efficiency their maximum. Read from the direction the run
+        recorded, and assumed to be the minimum for a name the record carries
+        no flag for.
         """
         values = np.asarray(history, dtype=float)
         if self.data.lower_is_better.get(name, True):
@@ -227,17 +265,19 @@ class CameraFeedbackVisualizer(BaseVisualizer):
     def _difference(self, iteration: int | None = None) -> NDArray:
         """Measured minus target over the signal region.
 
-        Masked as well as cropped, since a region need not fill its own bounding box.
+        Masked as well as cropped, since a region need not fill its own
+        bounding box.
         """
         inside = self._cropped_region()
         difference = self._measured(iteration) - self._cropped_target()
         return np.where(inside, difference, np.nan)
 
-    # --- Shared layout settings ------------------------------------------------
+    # --- Shared layout settings ----------------------------------------------
 
     @staticmethod
     def _layout() -> PlotLayout:
-        """An empty layout with this figure's margins, for one row or for all four.
+        """An empty layout with this figure's margins, for one row or for all
+        four.
 
         Wide left and bottom margins so the convergence row's axis labels fit.
         """
@@ -249,7 +289,8 @@ class CameraFeedbackVisualizer(BaseVisualizer):
         return f"metric:{name}"
 
     def _inside_fraction(self, image: NDArray) -> str:
-        """How much of an image's light lands inside the signal region, as a title tag.
+        """How much of an image's light lands inside the signal region, as a
+        title tag.
 
         The number that says whether a starting guess is usable.
         """
@@ -260,24 +301,29 @@ class CameraFeedbackVisualizer(BaseVisualizer):
         fraction = float(np.nansum(image[inside])) / total
         return f" (fraction inside the region {fraction:.3f})"
 
-    # --- Row 1: what was asked for, and where the search started ------------------
+    # --- Row 1: what was asked for, and where the search started -------------
 
     def _target_cells(self) -> list[GridCell]:
         camera_aspect = self._aspect(self.data.target)
         cells = [GridCell("target", aspect=camera_aspect, colorbar=True)]
         if self.data.initial_guess is not None:
-            cells.append(GridCell("initial", aspect=camera_aspect, colorbar=True))
+            cells.append(
+                GridCell("initial", aspect=camera_aspect, colorbar=True)
+            )
         return cells
 
     def _target_panels(self) -> dict[str, Panel]:
         target = np.asarray(self.data.target)
-        panels = {"target": self._image_panel(target, "target on the camera grid")}
+        panels = {
+            "target": self._image_panel(target, "target on the camera grid")
+        }
         if self.data.initial_guess is None:
             return panels
 
         guess = np.asarray(self.data.initial_guess)
-        # Its own color scale: the guess is the model's prediction in physical units
-        # and the target a normalized profile. What is compared is where the light sits.
+        # Its own color scale: the guess is the model's prediction in physical
+        # units and the target a normalized profile. What is compared is where
+        # the light sits.
         panels["initial"] = self._image_panel(
             guess, f"initial guess{self._inside_fraction(guess)}"
         )
@@ -287,18 +333,24 @@ class CameraFeedbackVisualizer(BaseVisualizer):
         return self._layout().add_row(self._target_cells())
 
     def render_target(self, **kwargs) -> Figure:
-        """Draw the target beside the potential the starting phase alone produces."""
+        """Draw the target beside the potential the starting phase alone
+        produces.
+        """
         return self.render(
-            layout=self._target_layout(), panels=self._target_panels(), **kwargs
+            layout=self._target_layout(),
+            panels=self._target_panels(),
+            **kwargs,
         )
 
-    # --- Row 2: the hologram and the frame it produced ----------------------------
+    # --- Row 2: the hologram and the frame it produced -----------------------
 
     def _hologram_cells(self) -> list[GridCell]:
         cells = [
             GridCell(
                 "phase",
-                aspect=self._aspect(self.data.retrievals[self.iteration].phase),
+                aspect=self._aspect(
+                    self.data.retrievals[self.iteration].phase
+                ),
                 colorbar=True,
             )
         ]
@@ -316,16 +368,19 @@ class CameraFeedbackVisualizer(BaseVisualizer):
         panels = {
             # Wrapped, because that is what the SLM displays.
             "phase": self._image_panel(
-                np.asarray(self.data.retrievals[self.iteration].phase) % (2 * np.pi),
+                np.asarray(self.data.retrievals[self.iteration].phase)
+                % (2 * np.pi),
                 f"SLM phase [rad], iteration {self._number()}",
                 cmap=PHASE_CMAP,
             )
         }
         if self.data.final_camera_image is not None:
-            # The whole sensor in counts, which is where light outside the signal
+            # The whole sensor in counts, which is where light outside the
+            # signal
             # region shows up.
             panels["camera"] = self._image_panel(
-                np.asarray(self.data.final_camera_image), "camera image [counts]"
+                np.asarray(self.data.final_camera_image),
+                "camera image [counts]",
             )
         return panels
 
@@ -335,10 +390,12 @@ class CameraFeedbackVisualizer(BaseVisualizer):
     def render_hologram(self, **kwargs) -> Figure:
         """Draw the hologram and the camera frame it produced, side by side."""
         return self.render(
-            layout=self._hologram_layout(), panels=self._hologram_panels(), **kwargs
+            layout=self._hologram_layout(),
+            panels=self._hologram_panels(),
+            **kwargs,
         )
 
-    # --- Row 3: the signal region, before and after -------------------------------
+    # --- Row 3: the signal region, before and after --------------------------
 
     def _region_cells(self) -> list[GridCell]:
         aspect = self._aspect(self._difference())
@@ -382,12 +439,16 @@ class CameraFeedbackVisualizer(BaseVisualizer):
         return self._layout().add_row(self._region_cells())
 
     def render_signal_region(self, **kwargs) -> Figure:
-        """Draw the signal region before and after feedback, and what is left over."""
+        """Draw the signal region before and after feedback, and what is left
+        over.
+        """
         return self.render(
-            layout=self._region_layout(), panels=self._region_panels(), **kwargs
+            layout=self._region_layout(),
+            panels=self._region_panels(),
+            **kwargs,
         )
 
-    # --- Row 4: convergence -------------------------------------------------------
+    # --- Row 4: convergence --------------------------------------------------
 
     def _convergence_cells(self) -> list[GridCell]:
         return [
@@ -412,7 +473,7 @@ class CameraFeedbackVisualizer(BaseVisualizer):
             **kwargs,
         )
 
-    # --- All four together --------------------------------------------------------
+    # --- All four together ---------------------------------------------------
 
     def default_layout(self) -> PlotLayout:
         layout = self._layout()
@@ -434,11 +495,13 @@ class CameraFeedbackVisualizer(BaseVisualizer):
         }
 
     def _number(self) -> int:
-        """The iteration being shown, counting from one, whichever way it was asked
-        for.
+        """The iteration being shown, counting from one, whichever way it was
+        asked for.
         """
-        return self.iteration + 1 if self.iteration >= 0 else (
-            self.data.number_of_iterations + self.iteration + 1
+        return (
+            self.iteration + 1
+            if self.iteration >= 0
+            else (self.data.number_of_iterations + self.iteration + 1)
         )
 
     def _image_panel(
@@ -483,7 +546,9 @@ class CameraFeedbackVisualizer(BaseVisualizer):
                 title=label,
             )
             best = self._best_index(label, history)
-            axs.plot(best + 1, history[best], "*", color="tab:red", markersize=14)
+            axs.plot(
+                best + 1, history[best], "*", color="tab:red", markersize=14
+            )
 
         return panel
 

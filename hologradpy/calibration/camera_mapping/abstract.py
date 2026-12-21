@@ -19,8 +19,9 @@ from .visualizer import CameraMappingVisualizationData
 
 
 class CameraMapper:
-    """Measures a :class:`~.CameraMapping`, the map from camera pixels to the pixels of
-    the output plane of a model with its focal-plane partial affine held at identity.
+    """Measures a :class:`~.CameraMapping`, the map from camera pixels to the
+    pixels of the output plane of a model with its focal-plane partial affine
+    held at identity.
     """
 
     # The name of the mappings this mapper measures.
@@ -45,24 +46,27 @@ class CameraMapper:
     def _model_window_centered_on(
         self, point: tuple[float, float]
     ) -> Generator[tuple[float, float], None, None]:
-        """Centre the model's output window on a focal-plane point for the duration of
-        a ``with`` block.
+        """Centre the model's output window on a focal-plane point for the
+        duration of a ``with`` block.
 
         The block holds the focal-plane partial affine at identity
         (:meth:`~hologradpy.optics.systems.SLMFourierLensModel.bypass_partial_affine`).
-        Subtracting ``point`` from its shift moves the image, so ``point`` renders in
-        the middle of the window. The partial affine is restored on exit.
+        Subtracting ``point`` from its shift moves the image, so ``point``
+        renders in the middle of the window. The partial affine is restored on
+        exit.
 
-        - If the model has no focal-plane partial affine, the window stays on the zeroth
-          order. A plain FFT model has none, and its window spans the whole plane.
+        - If the model has no focal-plane partial affine, the window stays on
+          the zeroth order. A plain FFT model has none, and its window spans
+          the whole plane.
 
         Args:
-            point: The ``(x, y)`` focal-plane position in metres, from the zeroth order.
+            point: The ``(x, y)`` focal-plane position in metres, from the
+                zeroth order.
 
         Yields:
-            tuple[float, float]: The ``(column, row)`` output pixels to add to a
-            position in the window. The sum is the position in the plane's own frame,
-            centred on the zeroth order.
+            tuple[float, float]: The ``(column, row)`` output pixels to add to
+            a position in the window. The sum is the position in the plane's
+            own frame, centred on the zeroth order.
         """
         with self.slm_camera_model.build().bypass_partial_affine():
             partial_affine = self.slm_camera_model.focal_plane_partial_affine
@@ -94,15 +98,15 @@ class CameraMapper:
         visualization_data: CameraMappingVisualizationData,
         excluded_points: list[tuple[float, float]] | None = None,
     ) -> CameraMapping:
-        """The mapping of a measurement, with its reprojection error, the time, the
-        camera and the output plane of the model.
+        """The mapping of a measurement, with its reprojection error, the time,
+        the camera and the output plane of the model.
 
         Args:
             affine: The fitted camera -> model transform.
-            detected_points: The ``(column, row)`` camera points that the transform was
-                fitted to.
-            calculated_points: The ``(column, row)`` model points that they correspond
-                to.
+            detected_points: The ``(column, row)`` camera points that the
+                transform was fitted to.
+            calculated_points: The ``(column, row)`` model points that they
+                correspond to.
             spot_fit: The fitted focal spot.
             visualization_data: The frames of the measurement.
             excluded_points: The camera detections left out of the fit.

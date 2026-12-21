@@ -17,16 +17,18 @@ from ..utils import ArrayOrTensor
 def normalize(
     image: ArrayOrTensor, roi: torch.Tensor | NDArray, threshold: float = 0.5
 ) -> ArrayOrTensor:
-    """Normalizes an image by the mean of its bright pixels in a region of interest.
+    """Normalizes an image by the mean of its bright pixels in a region of
+    interest.
 
-    Only pixels brighter than ``threshold * max(roi * image)`` are averaged, so the
-    result does not depend on how much dark area the region happens to include.
+    Only pixels brighter than ``threshold * max(roi * image)`` are averaged, so
+    the result does not depend on how much dark area the region happens to
+    include.
 
     Args:
         image: Input image.
         roi: Binary mask containing the region of interest.
-        threshold: Pixel value threshold as a fraction of the brightest pixel in the
-            region. Defaults to 0.5.
+        threshold: Pixel value threshold as a fraction of the brightest pixel
+            in the region. Defaults to 0.5.
 
     Returns:
         ArrayOrTensor: Normalized image, the same shape as ``image``.
@@ -56,29 +58,31 @@ def fidelity(
         measured_phase: Measured phase pattern.
 
     Returns:
-        ArrayOrTensor: Fidelity in ``[0, 1]``, as a scalar of the input backend.
+        ArrayOrTensor: Fidelity in ``[0, 1]``, as a scalar of the input
+        backend.
     """
     xp = array_namespace(
-        signal_region, 
-        target_amplitude, 
-        target_phase, 
-        measured_amplitude, 
-        measured_phase
+        signal_region,
+        target_amplitude,
+        target_phase,
+        measured_amplitude,
+        measured_phase,
     )
 
     target_complex_amplitude = (
-        (target_amplitude * xp.exp(1j * target_phase)) * signal_region
-    )
+        target_amplitude * xp.exp(1j * target_phase)
+    ) * signal_region
     measured_complex_amplitude = (
-        (measured_amplitude * xp.exp(1j * measured_phase)) * signal_region
-    )
+        measured_amplitude * xp.exp(1j * measured_phase)
+    ) * signal_region
 
     fidelity = (
         xp.sum(target_complex_amplitude * xp.conj(measured_complex_amplitude))
         / (
-            xp.sum(xp.abs(target_complex_amplitude) ** 2) 
+            xp.sum(xp.abs(target_complex_amplitude) ** 2)
             * xp.sum(xp.abs(measured_complex_amplitude) ** 2)
-        ) ** 0.5
+        )
+        ** 0.5
     )
     return xp.abs(fidelity) ** 2
 
@@ -89,19 +93,20 @@ def rmse(
     measured_intensity: ArrayOrTensor,
     threshold: float = 0.5,
 ) -> ArrayOrTensor:
-    """Normalized root-mean-squared error between two images in a region of interest.
+    """Normalized root-mean-squared error between two images in a region of
+    interest.
 
-    Only pixels brighter than ``threshold * max(target_intensity * signal)`` are
-    considered, to avoid small values in the denominator blowing up the error. Both
-    images are normalized to unit sum over those pixels first, which makes the answer
-    independent of exposure.
+    Only pixels brighter than ``threshold * max(target_intensity * signal)``
+    are considered, to avoid small values in the denominator blowing up the
+    error. Both images are normalized to unit sum over those pixels first,
+    which makes the answer independent of exposure.
 
     Args:
         signal: Binary mask containing the region of interest.
         target_intensity: Target intensity pattern.
         measured_intensity: Measured intensity pattern.
-        threshold: Brightness threshold as a fraction of the target's peak inside the
-            region. Defaults to 0.5, which is half the peak.
+        threshold: Brightness threshold as a fraction of the target's peak
+            inside the region. Defaults to 0.5, which is half the peak.
 
     Returns:
         ArrayOrTensor: Normalized RMS error, as a scalar of the input backend.
@@ -111,7 +116,9 @@ def rmse(
     target_intensity_masked = target_intensity * signal
     measured_intensity_masked = measured_intensity * signal
 
-    metric_mask = target_intensity_masked > threshold * xp.max(target_intensity_masked)
+    metric_mask = target_intensity_masked > threshold * xp.max(
+        target_intensity_masked
+    )
 
     target_bright = target_intensity_masked[metric_mask]
     measured_bright = measured_intensity_masked[metric_mask]
@@ -119,15 +126,18 @@ def rmse(
     target_normalized = target_bright / xp.sum(target_bright)
     measured_normalized = measured_bright / xp.sum(measured_bright)
 
-    relative_error = (measured_normalized - target_normalized) / target_normalized
+    relative_error = (
+        measured_normalized - target_normalized
+    ) / target_normalized
     return xp.sqrt(xp.mean(relative_error**2))
 
 
 def rmse_phase(phase: ArrayOrTensor) -> ArrayOrTensor:
     """Root-mean-squared error of a phase pattern about its own mean.
 
-    Requires *unwrapped* phase. Use :func:`wavefront_rms` for a wrapped phase, or
-    unwrap first with :func:`hologradpy.analysis.unwrapping.unwrap_2d_poisson`.
+    Requires *unwrapped* phase. Use :func:`wavefront_rms` for a wrapped phase,
+    or unwrap first with
+    :func:`hologradpy.analysis.unwrapping.unwrap_2d_poisson`.
 
     Args:
         phase: Unwrapped phase pattern.
@@ -141,14 +151,14 @@ def rmse_phase(phase: ArrayOrTensor) -> ArrayOrTensor:
 
 
 def psnr(
-    signal_region: torch.Tensor | NDArray, 
-    target_intensity: ArrayOrTensor, 
-    measured_intensity: ArrayOrTensor
+    signal_region: torch.Tensor | NDArray,
+    target_intensity: ArrayOrTensor,
+    measured_intensity: ArrayOrTensor,
 ) -> ArrayOrTensor:
     """Peak signal-to-noise ratio between two images in a region of interest.
 
-    Follows https://doi.org/10.1364/OE.24.006249. Both images are normalized to unit sum
-    over the region first, so the result does not depend on exposure.
+    Follows https://doi.org/10.1364/OE.24.006249. Both images are normalized to
+    unit sum over the region first, so the result does not depend on exposure.
 
     Args:
         signal_region: Binary mask containing the region of interest.
@@ -156,8 +166,8 @@ def psnr(
         measured_intensity: Intensity pattern of the light potential.
 
     Returns:
-        ArrayOrTensor: Peak signal-to-noise ratio in dB, as a scalar of the input
-            backend.
+        ArrayOrTensor: Peak signal-to-noise ratio in dB, as a scalar of the
+        input backend.
     """
     xp = array_namespace(signal_region, target_intensity, measured_intensity)
 
@@ -165,18 +175,18 @@ def psnr(
     target_intensity_signal = target_intensity[signal_region]
     measured_intensity_signal = measured_intensity[signal_region]
 
-    target_intensity_normalized = (
-        target_intensity_signal / xp.sum(target_intensity_signal)
+    target_intensity_normalized = target_intensity_signal / xp.sum(
+        target_intensity_signal
     )
-    measured_intensity_normalized = (
-        measured_intensity_signal / xp.sum(measured_intensity_signal)
+    measured_intensity_normalized = measured_intensity_signal / xp.sum(
+        measured_intensity_signal
     )
 
-    mean_squared_error = (
-        xp.mean((measured_intensity_normalized - target_intensity_normalized) ** 2)
+    mean_squared_error = xp.mean(
+        (measured_intensity_normalized - target_intensity_normalized) ** 2
     )
-    return (
-        20 * xp.log10(xp.max(target_intensity_normalized) / xp.sqrt(mean_squared_error))
+    return 20 * xp.log10(
+        xp.max(target_intensity_normalized) / xp.sqrt(mean_squared_error)
     )
 
 
@@ -192,27 +202,36 @@ def efficiency(
         measured_intensity: Intensity pattern of the light potential.
 
     Returns:
-        ArrayOrTensor: Efficiency in ``[0, 1]``, as a scalar of the input backend.
+        ArrayOrTensor: Efficiency in ``[0, 1]``, as a scalar of the input
+        backend.
     """
     xp = array_namespace(signal_region, measured_intensity)
 
-    return xp.sum(measured_intensity * signal_region) / xp.sum(measured_intensity)
+    return xp.sum(measured_intensity * signal_region) / xp.sum(
+        measured_intensity
+    )
 
 
 @dataclass(frozen=True)
 class IntensityMetric:
-    """A metric comparing a light potential against a target within a ``signal_region``.
+    """A metric comparing a light potential against a target within a
+    ``signal_region``.
 
     Args:
         name: Label for the metric.
-        function: Takes ``(signal_region, target_intensity, measured_intensity)`` and
+        function: Takes
+            ``(signal_region, target_intensity, measured_intensity)`` and
             returns a scalar.
         lower_is_better: Flag indicating which direction is better.
     """
 
     name: str
     function: Callable[
-        [torch.Tensor | NDArray, torch.Tensor | NDArray, torch.Tensor | NDArray],
+        [
+            torch.Tensor | NDArray,
+            torch.Tensor | NDArray,
+            torch.Tensor | NDArray,
+        ],
         SupportsFloat,
     ]
     lower_is_better: bool = True
@@ -240,13 +259,17 @@ class WavefrontMetric:
 
     Args:
         name: Label for the metric.
-        function: Takes ``(recovered_phase, reference_phase, mask)`` and returns a
-            scalar.
+        function: Takes ``(recovered_phase, reference_phase, mask)`` and
+            returns a scalar.
     """
 
     name: str
     function: Callable[
-        [torch.Tensor | NDArray, torch.Tensor | NDArray, torch.Tensor | NDArray],
+        [
+            torch.Tensor | NDArray,
+            torch.Tensor | NDArray,
+            torch.Tensor | NDArray,
+        ],
         SupportsFloat,
     ]
 
@@ -262,7 +285,9 @@ class WavefrontMetric:
 DEFAULT_WAVEFRONT_METRICS: tuple[WavefrontMetric, ...] = (
     WavefrontMetric(
         "residual_phase_rms",
-        lambda recovered, reference, mask: wavefront_rms(reference - recovered, mask),
+        lambda recovered, reference, mask: wavefront_rms(
+            reference - recovered, mask
+        ),
     ),
     WavefrontMetric(
         "residual_fraction",
@@ -318,14 +343,14 @@ def remove_linear_phase(
 ) -> ArrayOrTensor:
     """Divides the mean linear phase ramp out of a complex phasor.
 
-    A ramp across a pupil shifts the focal spot without degrading it. The slope is
-    estimated as the mean phase step between neighbouring pixels, taken as
-    ``angle(z[n + 1] * conj(z[n]))``. That step stays far below pi even when the
-    accumulated phase spans many multiples of 2 pi, so the estimate is immune to
-    wrapping.
+    A ramp across a pupil shifts the focal spot without degrading it. The slope
+    is estimated as the mean phase step between neighbouring pixels, taken as
+    ``angle(z[n + 1] * conj(z[n]))``. That step stays far below pi even when
+    the accumulated phase spans many multiples of 2 pi, so the estimate is
+    immune to wrapping.
 
-    Iterated a few times, since removing most of the ramp makes the estimate of what is
-    left more accurate.
+    Iterated a few times, since removing most of the ramp makes the estimate of
+    what is left more accurate.
 
     Args:
         phasor: Complex array, e.g. ``exp(1j * phase)``.
@@ -346,8 +371,12 @@ def remove_linear_phase(
     for _ in range(iterations):
         interior_x = mask[:, 1:] & mask[:, :-1]
         interior_y = mask[1:, :] & mask[:-1, :]
-        step_x = xp.mean(xp.angle(field[:, 1:] * xp.conj(field[:, :-1]))[interior_x])
-        step_y = xp.mean(xp.angle(field[1:, :] * xp.conj(field[:-1, :]))[interior_y])
+        step_x = xp.mean(
+            xp.angle(field[:, 1:] * xp.conj(field[:, :-1]))[interior_x]
+        )
+        step_y = xp.mean(
+            xp.angle(field[1:, :] * xp.conj(field[:-1, :]))[interior_y]
+        )
         field = field * xp.exp(-1j * (step_x * columns + step_y * rows))
 
     return field
@@ -360,14 +389,14 @@ def strehl_amplitude(
 ) -> float:
     """Fraction of the field amplitude surviving a phase error.
 
-    Computes ``abs(mean(exp(1j * phase_difference)))``, the amplitude ratio. The Strehl
-    ratio as usually defined compares peak *intensities*, so it is the square of this
-    value. Square this value before comparing against a Strehl quoted elsewhere. The
-    name says amplitude for exactly that reason.
+    Computes ``abs(mean(exp(1j * phase_difference)))``, the amplitude ratio.
+    The Strehl ratio as usually defined compares peak *intensities*, so it is
+    the square of this value. Square this value before comparing against a
+    Strehl quoted elsewhere. The name says amplitude for exactly that reason.
 
-    Works on a phasor throughout, so the phase may be wrapped: a 2 pi offset leaves
-    ``exp(1j * phase)`` unchanged. Piston needs no special handling either, since a
-    global phase does not change a magnitude.
+    Works on a phasor throughout, so the phase may be wrapped: a 2 pi offset
+    leaves ``exp(1j * phase)`` unchanged. Piston needs no special handling
+    either, since a global phase does not change a magnitude.
 
     Args:
         phase_difference: Phase error, wrapped or unwrapped.
@@ -376,8 +405,9 @@ def strehl_amplitude(
             aberrating it. Defaults to True.
 
     Returns:
-        float: Amplitude ratio in ``(0, 1]``, whose square is the intensity Strehl
-        ratio. Floored at 1e-12 so the logarithm in :func:`wavefront_rms` stays finite.
+        float: Amplitude ratio in ``(0, 1]``, whose square is the intensity
+        Strehl ratio. Floored at 1e-12 so the logarithm in
+        :func:`wavefront_rms` stays finite.
     """
     xp = array_namespace(phase_difference, mask)
 
@@ -413,23 +443,26 @@ def wavefront_residual(
     mask: torch.Tensor | NDArray,
     allow_sign_flip: bool = True,
 ) -> float:
-    """Aberration left after applying a recovered wavefront, over what was there.
+    """Aberration left after applying a recovered wavefront, over what was
+    there.
 
     Args:
         recovered_phase: Recovered wavefront phase, wrapped or unwrapped.
         target_phase: Phase that was present, wrapped or unwrapped.
         mask: Binary mask selecting the illuminated region.
-        allow_sign_flip: Take whichever global sign leaves less behind. Intensity-only
-            sensing recovers a wavefront up to a conjugate, since
-            ``abs(FT(f)) == abs(FT(conj(f)))``, so the sign is not observable. Defaults
-            to True.
+        allow_sign_flip: Take whichever global sign leaves less behind.
+            Intensity-only sensing recovers a wavefront up to a conjugate,
+            since ``abs(FT(f)) == abs(FT(conj(f)))``, so the sign is not
+            observable. Defaults to True.
 
     Returns:
-        float: Residual aberration over the original, 1.0 meaning no improvement.
+        float: Residual aberration over the original, 1.0 meaning no
+        improvement.
     """
     signs = (1.0, -1.0) if allow_sign_flip else (1.0,)
     corrected = min(
-        wavefront_rms(target_phase - sign * recovered_phase, mask) for sign in signs
+        wavefront_rms(target_phase - sign * recovered_phase, mask)
+        for sign in signs
     )
     return corrected / wavefront_rms(target_phase, mask)
 
@@ -467,8 +500,8 @@ def efficiency_metric(
         incident_power: Power entering the lens, from
             :meth:`~hologradpy.optics.systems.SLMFourierLensModel.incident_power`.
         pixel_area: Area of one output pixel, from ``output_pixel_area()``.
-        in_signal_region: Measure over the signal region only, rather than the whole
-            frame.
+        in_signal_region: Measure over the signal region only, rather than the
+            whole frame.
         name: Label.
 
     Returns:
@@ -476,7 +509,9 @@ def efficiency_metric(
     """
     reference = float(incident_power)
     area = float(pixel_area)
-    label = name or ("signal efficiency" if in_signal_region else "window efficiency")
+    label = name or (
+        "signal efficiency" if in_signal_region else "window efficiency"
+    )
 
     def measure(signal_region, target_intensity, measured_intensity):
         region = signal_region if in_signal_region else None

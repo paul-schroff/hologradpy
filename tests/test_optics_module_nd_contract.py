@@ -124,8 +124,9 @@ def test_batch_independence(module_name: str, rank: str) -> None:
 def test_components_are_independent(module_name: str, rank: str) -> None:
     """Every registered module acts on each field component on its own.
 
-    None of them mixes components, so a field vector through one module must equal three
-    scalar fields through it. The component axis can therefore be folded into the batch.
+    None of them mixes components, so a field vector through one module must
+    equal three scalar fields through it. The component axis can therefore be
+    folded into the batch.
     """
     shape, n_wavelengths = RANK_CASES[rank]
     field = make_field(shape, n_wavelengths)
@@ -301,7 +302,9 @@ def test_initialize_from_geometry_matches_forward_init(
     via_forward(make_field((2, 16, 16), 2))
 
     assert via_geometry.resolution_out == via_forward.resolution_out
-    torch.testing.assert_close(via_geometry.pixel_size_out, via_forward.pixel_size_out)
+    torch.testing.assert_close(
+        via_geometry.pixel_size_out, via_forward.pixel_size_out
+    )
 
 
 # Square propagators whose output plane matches the input plane (same

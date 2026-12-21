@@ -1,4 +1,6 @@
-"""Super-Gaussian crosstalk kernels, built from their spatial-frequency profile."""
+"""Super-Gaussian crosstalk kernels, built from their spatial-frequency
+profile.
+"""
 
 from __future__ import annotations
 
@@ -17,8 +19,8 @@ class SuperGaussianCrosstalk(ConvolutionalCrosstalk):
 
     ``K = |F^-1{exp(-(|kx| ** q + |ky| ** q) / sigma ** q)}|``.
 
-    ``width`` is in cycles per SLM pixel and ``order`` is dimensionless, so neither
-    depends on the pixel pitch.
+    ``width`` is in cycles per SLM pixel and ``order`` is dimensionless, so
+    neither depends on the pixel pitch.
     """
 
     # Registered in __init__.
@@ -36,31 +38,38 @@ class SuperGaussianCrosstalk(ConvolutionalCrosstalk):
         Args:
             upscale_factor: Sub-pixels across one SLM pixel.
             extent: Reach of the fringing field, in SLM pixels.
-            order: Super-Gaussian order ``q``. Two is a Gaussian. Defaults to the
-                fitted value of the paper.
-            width: Super-Gaussian width ``sigma``, in cycles per SLM pixel. Defaults
-                to the fitted value of the paper.
+            order: Super-Gaussian order ``q``. Two is a Gaussian. Defaults to
+                the fitted value of the paper.
+            width: Super-Gaussian width ``sigma``, in cycles per SLM pixel.
+                Defaults to the fitted value of the paper.
             learnable: Whether the two take gradients.
         """
         super().__init__(upscale_factor=upscale_factor, extent=extent)
 
-        self.order = Parameter(torch.tensor(float(order)), requires_grad=learnable)
-        self.width = Parameter(torch.tensor(float(width)), requires_grad=learnable)
-        self.register_buffer("frequency", _frequency_grid(self.kernel_size, extent))
+        self.order = Parameter(
+            torch.tensor(float(order)), requires_grad=learnable
+        )
+        self.width = Parameter(
+            torch.tensor(float(width)), requires_grad=learnable
+        )
+        self.register_buffer(
+            "frequency", _frequency_grid(self.kernel_size, extent)
+        )
 
     def kernel(self: SuperGaussianCrosstalk) -> Tensor:
         rows, columns = self.frequency
-        profile = _super_gaussian(rows, self.order, self.width) * _super_gaussian(
-            columns, self.order, self.width
-        )
+        profile = _super_gaussian(
+            rows, self.order, self.width
+        ) * _super_gaussian(columns, self.order, self.width)
         return normalized(_to_real_space(profile))
 
 
 class PiecewiseSuperGaussianCrosstalk(ConvolutionalCrosstalk):
     """A super-Gaussian with its own order and width per half-axis.
 
-    Four kernels are built, one per quadrant, from the order and width belonging to the
-    two half-axes that quadrant spans, and each is masked to its quadrant.
+    Four kernels are built, one per quadrant, from the order and width
+    belonging to the two half-axes that quadrant spans, and each is masked to
+    its quadrant.
     """
 
     # Registered in __init__.
@@ -85,8 +94,8 @@ class PiecewiseSuperGaussianCrosstalk(ConvolutionalCrosstalk):
                 ``(smaller, larger)`` row index.
             order_columns: Order along the columns, for the halves of
                 ``(smaller, larger)`` column index.
-            width_rows: Width along the rows in cycles per SLM pixel, for the halves
-                of ``(smaller, larger)`` row index.
+            width_rows: Width along the rows in cycles per SLM pixel, for the
+                halves of ``(smaller, larger)`` row index.
             width_columns: Width along the columns, for the halves of
                 ``(smaller, larger)`` column index.
             learnable: Whether the eight parameters take gradients.
@@ -105,7 +114,9 @@ class PiecewiseSuperGaussianCrosstalk(ConvolutionalCrosstalk):
             ),
             requires_grad=learnable,
         )
-        self.register_buffer("frequency", _frequency_grid(self.kernel_size, extent))
+        self.register_buffer(
+            "frequency", _frequency_grid(self.kernel_size, extent)
+        )
         self.register_buffer("quadrants", _quadrant_masks(self.kernel_size))
 
     def kernel(self: PiecewiseSuperGaussianCrosstalk) -> Tensor:
@@ -117,7 +128,9 @@ class PiecewiseSuperGaussianCrosstalk(ConvolutionalCrosstalk):
                 profile = _super_gaussian(
                     rows, self.orders[0, row_side], self.widths[0, row_side]
                 ) * _super_gaussian(
-                    columns, self.orders[1, column_side], self.widths[1, column_side]
+                    columns,
+                    self.orders[1, column_side],
+                    self.widths[1, column_side],
                 )
                 mask = self.quadrants[row_side * 2 + column_side]
                 combined = combined + _to_real_space(profile) * mask
@@ -140,12 +153,16 @@ def _super_gaussian(frequency: Tensor, order: Tensor, width: Tensor) -> Tensor:
 
 
 def _to_real_space(profile: Tensor) -> Tensor:
-    """The magnitude of a centered frequency profile, transformed and re-centered."""
+    """The magnitude of a centered frequency profile, transformed and
+    re-centered.
+    """
     return torch.fft.fftshift(torch.fft.ifft2(profile)).abs()
 
 
 def _quadrant_masks(size: int) -> Tensor:
-    """Four masks splitting a kernel into quadrants, in the order used by the loop."""
+    """Four masks splitting a kernel into quadrants, in the order used by the
+    loop.
+    """
     half = size // 2 + 1
     masks = torch.zeros(4, size, size)
     masks[0, :half, :half] = 1.0

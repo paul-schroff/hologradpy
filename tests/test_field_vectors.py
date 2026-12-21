@@ -1,11 +1,12 @@
-"""Building a field vector, taking it apart, and carrying it through a whole model.
+"""Building a field vector, taking it apart, and carrying it through a whole
+model.
 
-The component axis exists so that a vector field can travel the same path a scalar one
-does. What these pin is that the two agree: a field vector through a model is the three
-scalar runs it is made of, and the sensor reads their sum.
+The component axis exists so that a vector field can travel the same path a
+scalar one does. What these pin is that the two agree: a field vector through a
+model is the three scalar runs it is made of, and the sensor reads their sum.
 
-The costs that measure a field against a target amplitude and phase refuse one, since a
-target has one of each and a field vector has three.
+The costs that measure a field against a target amplitude and phase refuse one,
+since a target has one of each and a field vector has three.
 """
 
 from __future__ import annotations
@@ -49,16 +50,17 @@ def _geometry(number_of_components: int = SCALAR) -> FieldGeometry:
 
 def _scalar_field(value: complex = 1.0) -> ComplexAmplitude:
     return ComplexAmplitude.from_geometry(
-        _geometry(), data=torch.full(SLM_RESOLUTION, value, dtype=torch.complex64)
+        _geometry(),
+        data=torch.full(SLM_RESOLUTION, value, dtype=torch.complex64),
     )
 
 
-# --- building and taking apart ------------------------------------------------------
+# --- building and taking apart -----------------------------------------------
 
 
 def test_a_polarized_scalar_field_keeps_its_power() -> None:
-    """A unit Jones vector divides the amplitude between the components, so what the
-    field carries in total is unchanged.
+    """A unit Jones vector divides the amplitude between the components, so
+    what the field carries in total is unchanged.
     """
     scalar = _scalar_field()
 
@@ -71,7 +73,7 @@ def test_a_polarized_scalar_field_keeps_its_power() -> None:
     torch.testing.assert_close(diagonal.power(), scalar.power())
 
 
-def test_a_polarized_field_puts_the_amplitude_where_the_jones_vector_says() -> None:
+def test_a_polarized_field_splits_its_amplitude_by_the_jones_vector() -> None:
     scalar = _scalar_field()
 
     vector = scalar.with_polarization((0.0, 1.0, 0.0))
@@ -94,9 +96,10 @@ def test_a_field_vector_is_built_from_three_scalar_fields() -> None:
 
 
 def test_stacking_adds_an_axis_where_joining_fills_one() -> None:
-    """Three scalar fields can be put together two ways, and they mean different things.
-    Stacking adds an axis, giving a batch of three scalar fields, one per element.
-    Joining fills the component axis they already have, giving one field vector.
+    """Three scalar fields can be put together two ways, and they mean
+    different things. Stacking adds an axis, giving a batch of three scalar
+    fields, one per element. Joining fills the component axis they already
+    have, giving one field vector.
     """
     parts = [_scalar_field(1.0), _scalar_field(2.0), _scalar_field(3.0)]
 
@@ -126,7 +129,7 @@ def test_a_component_out_of_range_says_so() -> None:
         _scalar_field().component(2)
 
 
-# --- through a whole model ----------------------------------------------------------
+# --- through a whole model ---------------------------------------------------
 
 
 def _fourier_model(number_of_components: int = SCALAR) -> SLMFFT:
@@ -156,8 +159,8 @@ MODEL_FACTORIES = {"SLMFFT": _fourier_model, "SLMCZT": _chirp_z_model}
 def _showing(model, phase: torch.Tensor | None = None):
     """``model`` with ``phase`` on its SLM.
 
-    The virtual SLM builds its levels on the first pass, so one runs before the phase
-    can be set.
+    The virtual SLM builds its levels on the first pass, so one runs before the
+    phase can be set.
     """
     model()
     if phase is not None:
@@ -172,8 +175,8 @@ def _ramp() -> torch.Tensor:
 
 @pytest.mark.parametrize("name", list(MODEL_FACTORIES))
 def test_a_field_vector_through_a_model_is_its_three_scalar_runs(name) -> None:
-    """The acceptance test for the component axis. Nothing in the chain mixes the
-    components, so the vector run has to reproduce each scalar one exactly.
+    """The acceptance test for the component axis. Nothing in the chain mixes
+    the components, so the vector run has to reproduce each scalar one exactly.
     """
     jones = (0.6, 0.0, 0.8)
     phase = _ramp()
@@ -194,10 +197,10 @@ def test_a_field_vector_through_a_model_is_its_three_scalar_runs(name) -> None:
         )
 
 
-def test_the_sensor_reads_a_field_vector_as_the_sum_of_its_components() -> None:
+def test_the_sensor_adds_the_frames_of_the_field_components() -> None:
     model = _showing(_fourier_model(), _ramp())
-    # A deep well, so that nothing clips. Saturation is the one step of the sensor that
-    # is not linear, and the components only add below it.
+    # A deep well, so that nothing clips. Saturation is the one step of the
+    # sensor that is not linear, and the components only add below it.
     sensor = CameraSensor(0.5, 1e12, 1e-3, add_noise=False, quantize=False)
 
     scalar = model()
@@ -214,8 +217,8 @@ def test_the_sensor_reads_a_field_vector_as_the_sum_of_its_components() -> None:
 
 
 def test_a_declared_component_count_reaches_the_modules() -> None:
-    """A geometry carrying three components builds a vector input field, and every
-    module reports what it passes on.
+    """A geometry carrying three components builds a vector input field, and
+    every module reports what it passes on.
     """
     model = _fourier_model(number_of_components=VECTOR)
 
@@ -227,7 +230,7 @@ def test_a_declared_component_count_reaches_the_modules() -> None:
         assert module.number_of_components_out == VECTOR
 
 
-# --- the costs that measure against a scalar target ---------------------------------
+# --- the costs that measure against a scalar target --------------------------
 
 
 def _image_plane_vector() -> ComplexAmplitude:
@@ -247,18 +250,22 @@ COSTS_ON_AMPLITUDE_AND_PHASE = {
 
 
 @pytest.mark.parametrize("name", list(COSTS_ON_AMPLITUDE_AND_PHASE))
-def test_a_cost_measuring_amplitude_and_phase_refuses_a_field_vector(name) -> None:
+def test_a_cost_measuring_amplitude_and_phase_refuses_a_field_vector(
+    name,
+) -> None:
     field = _image_plane_vector()
     mask = torch.ones(field.resolution)
-    cost = COSTS_ON_AMPLITUDE_AND_PHASE[name](mask, torch.ones(field.resolution))
+    cost = COSTS_ON_AMPLITUDE_AND_PHASE[name](
+        mask, torch.ones(field.resolution)
+    )
 
     with pytest.raises(ValueError, match="field vector"):
         cost(field)
 
 
 def test_an_intensity_cost_accepts_a_field_vector() -> None:
-    """An intensity cost measures the irradiance, which sums the components, so a field
-    vector needs no special case.
+    """An intensity cost measures the irradiance, which sums the components, so
+    a field vector needs no special case.
     """
     field = _image_plane_vector()
     mask = torch.ones(field.resolution)

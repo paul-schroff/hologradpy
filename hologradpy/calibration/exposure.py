@@ -2,8 +2,9 @@
 
 The general exposure operations are
 :meth:`~hologradpy.hardware.camera.Camera.get_averaged_image` and
-:meth:`~hologradpy.hardware.camera.Camera.autoexpose`. The spot search here depends on
-the calibration-level spot detection, so it is kept with the calibrators.
+:meth:`~hologradpy.hardware.camera.Camera.autoexpose`. The spot search here
+depends on the calibration-level spot detection, so it is kept with the
+calibrators.
 """
 
 from __future__ import annotations
@@ -21,14 +22,14 @@ def capture_autoexposed_frame(
     camera: Camera, roi: ROI, set_fraction: float
 ) -> NDArray[np.float64]:
     """One frame, captured after autoexposing on ``roi``
-    (:meth:`~hologradpy.hardware.camera.Camera.autoexpose`). The camera's exposure,
-    gain and region of interest are put back afterwards.
+    (:meth:`~hologradpy.hardware.camera.Camera.autoexpose`). The camera's
+    exposure, gain and region of interest are put back afterwards.
 
     Args:
         camera: The camera to capture from.
         roi: The region the autoexposure measures.
-        set_fraction: The fraction of full scale the brightest pixel of ``roi`` is
-            exposed to.
+        set_fraction: The fraction of full scale the brightest pixel of ``roi``
+            is exposed to.
 
     Returns:
         NDArray: The frame.
@@ -46,32 +47,36 @@ def expose_until_spot(
     dark_threshold_fraction: float = 0.05,
     saturation_step_fraction: float = 0.05,
 ) -> NDArray | None:
-    """Capture at the current tilt and step the exposure until a spot is detected.
+    """Capture at the current tilt and step the exposure until a spot is
+    detected.
 
     The equivalent exposure
-    (:meth:`~hologradpy.hardware.camera.Camera.get_equivalent_exposure`) is multiplied
-    by ``saturation_step_fraction`` after an overexposed frame and divided by it after
-    a dark frame. The peak leaves out the excluded pixels
-    (:attr:`~hologradpy.hardware.camera.Camera.excluded_pixels`). Each new exposure is
-    set through :meth:`~hologradpy.hardware.camera.Camera.set_equivalent_exposure`, so
-    the gain rises beyond the gain onset. A new exposure is set only when another
+    (:meth:`~hologradpy.hardware.camera.Camera.get_equivalent_exposure`) is
+    multiplied by ``saturation_step_fraction`` after an overexposed frame and
+    divided by it after a dark frame. The peak leaves out the excluded pixels
+    (:attr:`~hologradpy.hardware.camera.Camera.excluded_pixels`). Each new
+    exposure is set through
+    :meth:`~hologradpy.hardware.camera.Camera.set_equivalent_exposure`, so the
+    gain rises beyond the gain onset. A new exposure is set only when another
     capture follows, so the camera is left at the exposure of the last capture.
 
     Args:
         camera: The camera to capture from, or a driver that
             :func:`~hologradpy.hardware.as_native.as_camera` wraps.
-        spot_radius: The diffraction-limited focal-spot radius (1/e^2 intensity) in
-            metres.
+        spot_radius: The diffraction-limited focal-spot radius (1/e^2
+            intensity) in metres.
         max_steps: The largest number of captures. Defaults to 4.
-        dark_threshold_fraction: A frame counts as dark when its peak lies below this
-            fraction of full scale. Defaults to 0.05.
-        saturation_step_fraction: The factor of each exposure step. Defaults to 0.05.
+        dark_threshold_fraction: A frame counts as dark when its peak lies
+            below this fraction of full scale. Defaults to 0.05.
+        saturation_step_fraction: The factor of each exposure step. Defaults to
+            0.05.
 
     Returns:
         NDArray | None: The frame in which
-        :func:`~hologradpy.calibration.spot_detection.detect_spot` found a spot, or None
-        when a frame is exposed within range but holds no spot, when the exposure is at
-        a search bound and has to pass it, or when the captures run out.
+        :func:`~hologradpy.calibration.spot_detection.detect_spot` found a
+        spot, or None when a frame is exposed within range but holds no spot,
+        when the exposure is at a search bound and has to pass it, or when the
+        captures run out.
     """
     camera = as_camera(camera)
     full_scale = float(camera.max_pixel_value)

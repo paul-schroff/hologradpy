@@ -6,6 +6,7 @@ learns per-wavelength Zernike coefficients, builds distinct phases per
 wavelength, and backpropagates to the coefficients. It applies a pure phase
 (no SLM modulo wrapping), so it should conserve power.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -24,9 +25,7 @@ NUMBER_OF_COEFFICIENTS = (
 
 
 def test_learns_per_wavelength_coefficients() -> None:
-    module = ZernikePhase(
-        number_of_radial_orders=ZERNIKE_RADIAL_ORDERS
-    )
+    module = ZernikePhase(number_of_radial_orders=ZERNIKE_RADIAL_ORDERS)
     module(make_field((2, 16, 16), 2))
 
     params = dict(module.named_parameters())
@@ -70,9 +69,7 @@ def test_pure_phase_conserves_power() -> None:
 
 
 def test_gradient_flows_to_coefficients() -> None:
-    module = ZernikePhase(
-        number_of_radial_orders=ZERNIKE_RADIAL_ORDERS
-    )
+    module = ZernikePhase(number_of_radial_orders=ZERNIKE_RADIAL_ORDERS)
     output = module(make_field((2, 16, 16), 2))
 
     (output.abs() ** 2).sum().backward()

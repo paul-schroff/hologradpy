@@ -15,8 +15,8 @@ def integrate_along_path(
 ) -> Tensor:
     """Integrate a 2D vector field along an L-shaped path out from the origin.
 
-    The grid is laid out as :func:`~hologradpy.grids.get_spatial_grid` lays it out, so
-    y increases with decreasing row index.
+    The grid is laid out as :func:`~hologradpy.grids.get_spatial_grid` lays it
+    out, so y increases with decreasing row index.
 
     Args:
         field_x: X component on an ``(..., height, width)`` grid.
@@ -24,8 +24,8 @@ def integrate_along_path(
         pixel_size: The ``(y, x)`` pitch in metres.
 
     Returns:
-        Tensor: The integral at every sample, same shape as the input, zero at the
-            origin sample.
+        Tensor: The integral at every sample, same shape as the input, zero at
+        the origin sample.
     """
     height, width = field_x.shape[-2:]
 
@@ -49,10 +49,12 @@ def integrate_along_path(
 def gradient(
     potential: Tensor, pixel_size: tuple[float, float]
 ) -> tuple[Tensor, Tensor]:
-    """Gradient of a scalar field by central differences, one-sided at the edges.
+    """Gradient of a scalar field by central differences, one-sided at the
+    edges.
 
-    The companion of :func:`integrate_along_path`, mainly so that a round trip can be
-    tested. The grid is laid out as :func:`integrate_along_path` takes it.
+    The companion of :func:`integrate_along_path`, mainly so that a round trip
+    can be tested. The grid is laid out as :func:`integrate_along_path` takes
+    it.
 
     Args:
         potential: An ``(..., height, width)`` scalar field.
@@ -77,9 +79,9 @@ def forward_difference(field: Tensor) -> tuple[Tensor, Tensor]:
         field: An ``(..., height, width)`` scalar field.
 
     Returns:
-        tuple[Tensor, Tensor]: The ``(column, row)`` differences, along the last axis
-            and the one before it. They are the width and the height respectively that
-            are one shorter.
+        tuple[Tensor, Tensor]: The ``(column, row)`` differences, along the
+        last axis and the one before it. They are the width and the height
+        respectively that are one shorter.
     """
     return torch.diff(field, dim=-1), torch.diff(field, dim=-2)
 
@@ -87,12 +89,14 @@ def forward_difference(field: Tensor) -> tuple[Tensor, Tensor]:
 def mean_curvature(
     surface: Tensor, pixel_size: tuple[float, float] = (1.0, 1.0)
 ) -> Tensor:
-    """Mean curvature of a scalar field read as a surface, by finite differences.
+    """Mean curvature of a scalar field read as a surface, by finite
+    differences.
 
     Args:
-        surface: An ``(..., height, width)`` scalar field, its value read as a height.
-        pixel_size: Sample spacing ``(y, x)``, in the same units as the height so the
-            result is a reciprocal length.
+        surface: An ``(..., height, width)`` scalar field, its value read as a
+            height.
+        pixel_size: Sample spacing ``(y, x)``, in the same units as the height
+            so the result is a reciprocal length.
 
     Returns:
         Tensor: The mean curvature at each sample, same shape as the input.

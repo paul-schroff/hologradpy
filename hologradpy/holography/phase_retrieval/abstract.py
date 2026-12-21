@@ -64,8 +64,8 @@ class PhaseRetrievalData(SaveableRecord):
         return PhaseRetrievalVisualizer(self)
 
     def lean(self) -> PhaseRetrievalData:
-        """A copy dropping the target and the signal region to avoid storing them
-        multiple times in a feedback run. Mirrors
+        """A copy dropping the target and the signal region to avoid storing
+        them multiple times in a feedback run. Mirrors
         :meth:`~hologradpy.calibration.camera_mapping.CameraMapping.lean`.
         """
         return replace(
@@ -75,19 +75,21 @@ class PhaseRetrievalData(SaveableRecord):
     def _directory(self, directory: str | os.PathLike | None) -> Path:
         """Where the files written beside this record live.
 
-        ``directory`` wins when given. Otherwise the record's own location is used, so a
-        record and its steps that were moved together still find each other.
+        ``directory`` wins when given. Otherwise the record's own location is
+        used, so a record and its steps that were moved together still find
+        each other.
 
         Raises:
-            FileNotFoundError: The record was built in memory, so it has no location of
-                its own and has to be told one.
+            FileNotFoundError: The record was built in memory, so it has no
+                location of its own and has to be told one.
         """
         if directory is not None:
             return Path(directory)
         if self.source_directory is None:
             raise FileNotFoundError(
-                "This record was not loaded from a file, so there is nowhere to look "
-                "for the files written beside it. Pass the directory they went to."
+                "This record was not loaded from a file, so there is nowhere "
+                "to look for the files written beside it. Pass the directory "
+                "they went to."
             )
         return self.source_directory
 
@@ -96,17 +98,18 @@ class PhaseRetrievalData(SaveableRecord):
     ) -> NDArray:
         """Load the learnable parameter at ``iteration``.
 
-        A fraction of full scale, which :meth:`replay` puts back on a model. Use
-        ``virtual_slm.phase_response.phase_at`` to convert to phase.
+        A fraction of full scale, which :meth:`replay` puts back on a model.
+        Use ``virtual_slm.phase_response.phase_at`` to convert to phase.
 
         Args:
             iteration: One of :attr:`step_iterations`.
-            directory: Where the recorded steps live. Defaults to the directory this
-                record was loaded from, which is where they were written.
+            directory: Where the recorded steps live. Defaults to the directory
+                this record was loaded from, which is where they were written.
 
         Raises:
             KeyError: No step was recorded at that iteration.
-            FileNotFoundError: There is nowhere to look, or nothing there to read.
+            FileNotFoundError: There is nowhere to look, or nothing there to
+                read.
         """
         self._check_step(iteration)
         index = self.step_iterations.index(iteration)
@@ -125,27 +128,29 @@ class PhaseRetrievalData(SaveableRecord):
 
         Args:
             iteration: One of :attr:`step_iterations`.
-            directory: Where the recorded steps and the checkpoint live. Defaults to the
-                directory this record was loaded from.
+            directory: Where the recorded steps and the checkpoint live.
+                Defaults to the directory this record was loaded from.
             model: A model to replay through. Defaults to rebuilding one from
-                :attr:`model_checkpoint`. The phase it holds is restored afterwards, so
-                replaying does not disturb a live search.
+                :attr:`model_checkpoint`. The phase it holds is restored
+                afterwards, so replaying does not disturb a live search.
 
         Returns:
             The search parameter and the intensity the model predicts from it.
 
         Raises:
-            KeyError: No step was recorded at that iteration, or the model holds no
+            KeyError: No step was recorded at that iteration, or the model
+                holds no
                 :class:`~hologradpy.optics.modules.virtual_slms.VirtualSLM`.
             ValueError: No model was passed and the record names no checkpoint.
-            FileNotFoundError: There is nowhere to look, or nothing there to read.
+            FileNotFoundError: There is nowhere to look, or nothing there to
+                read.
         """
         self._check_step(iteration)
         if model is None:
             if self.model_checkpoint is None:
                 raise ValueError(
-                    "This record names no model checkpoint, so the prediction cannot "
-                    "be rebuilt. Pass a model to replay through."
+                    "This record names no model checkpoint, so the prediction "
+                    "cannot be rebuilt. Pass a model to replay through."
                 )
             model = load_optical_system(
                 self._directory(directory) / self.model_checkpoint
@@ -153,8 +158,8 @@ class PhaseRetrievalData(SaveableRecord):
 
         fraction = self.load_step(iteration, directory)
 
-        # The parameter goes back exactly as it was, so a step holds it and not the
-        # phase.
+        # The parameter goes back exactly as it was, so a step holds it and not
+        # the phase.
         virtual_slm = model.get(VirtualSLM)
         with virtual_slm.preserve_levels(), torch.no_grad():
             virtual_slm.levels.data = torch.as_tensor(
@@ -165,30 +170,34 @@ class PhaseRetrievalData(SaveableRecord):
     def _check_step(self, iteration: int) -> None:
         if iteration not in self.step_iterations:
             raise KeyError(
-                f"No step recorded for iteration {iteration}. Recorded iterations are "
-                f"{self.step_iterations}."
+                f"No step recorded for iteration {iteration}. Recorded "
+                f"iterations are {self.step_iterations}."
             )
 
 
 class PhaseRetrieverBase:
     """Something that finds an SLM phase and can report what it produces.
 
-    Holds the optical model, a run to record into, a timer, and :meth:`retrieve`, which
-    wraps a search up as a saveable record.
+    Holds the optical model, a run to record into, a timer, and
+    :meth:`retrieve`, which wraps a search up as a saveable record.
     """
+
     _target: torch.Tensor | None = None
     signal_region: torch.Tensor | None = None
     _loss_function: Callable | None = None
 
     def __init__(self, slm_camera_model: SLMFourierLensModel) -> None:
         self.slm_camera_model: SLMFourierLensModel = slm_camera_model
-        # The modules make their state lazily, so a model that has not run yet is built
-        # here. A starting phase can then be set, and the SLM field read.
+        # The modules make their state lazily, so a model that has not run yet
+        # is built here. A starting phase can then be set, and the SLM field
+        # read.
         slm_camera_model.build()
         self.device: torch.device = slm_camera_model.device
 
         self.run: RetrievalRun = RetrievalRun()
-        self.timer: Timer = Timer(use_cuda=self.device.type == "cuda", verbose=False)
+        self.timer: Timer = Timer(
+            use_cuda=self.device.type == "cuda", verbose=False
+        )
         self.iteration: int = 0
 
     @property
@@ -205,7 +214,8 @@ class PhaseRetrieverBase:
         """
         if self._target is None:
             raise RuntimeError(
-                f"The {type(self).__name__} has no target. Set one with set_target()."
+                f"The {type(self).__name__} has no target. Set one with "
+                f"set_target()."
             )
         return self._target
 
@@ -217,7 +227,8 @@ class PhaseRetrieverBase:
         verbose: bool,
         progress_bar: ProgressBar | None,
     ) -> Generator[ProgressBar, None, None]:
-        """A progress bar attached to :attr:`run` for the duration of a ``with`` block.
+        """A progress bar attached to :attr:`run` for the duration of a
+        ``with`` block.
 
         Args:
             number_of_iterations: The steps of the bar.
@@ -230,7 +241,9 @@ class PhaseRetrieverBase:
         """
         if progress_bar is None:
             bar_context = ProgressBar(
-                total=number_of_iterations, description=description, verbose=verbose
+                total=number_of_iterations,
+                description=description,
+                verbose=verbose,
             )
         else:
             progress_bar.reset(total=number_of_iterations)
@@ -252,12 +265,14 @@ class PhaseRetrieverBase:
     ) -> torch.Tensor:
         """Work out the phase, put it on the model, and return it.
 
-        A subclass takes its own options as keyword arguments, and :meth:`run` passes
-        on the ones it is given.
+        A subclass takes its own options as keyword arguments, and :meth:`run`
+        passes on the ones it is given.
 
         Args:
-            number_of_iterations: What an iteration means depends on the subclass.
-            run: The run to record into. A fresh one is made when none is given.
+            number_of_iterations: What an iteration means depends on the
+                subclass.
+            run: The run to record into. A fresh one is made when none is
+                given.
             verbose: Show a progress bar when one is not supplied.
             progress_bar: A bar to borrow, reset and handed back untouched.
 
@@ -300,12 +315,12 @@ class PhaseRetrieverBase:
         Args:
             number_of_iterations: Passed to :meth:`retrieve_phase`.
             name: Label stored on the record.
-            metrics: How the predicted potential is compared against the target, once at
-                the end. Defaults to rmse and psnr.
+            metrics: How the predicted potential is compared against the
+                target, once at the end. Defaults to rmse and psnr.
             step_stride: Record the retrieval's parameter every nth optimizer
                 iteration. Defaults to None, which records nothing.
-            step_directory: Where to save the recorded steps and model checkpoint. 
-                Required when a stride is given.
+            step_directory: Where to save the recorded steps and model
+                checkpoint. Required when a stride is given.
             model_checkpoint: Filename for that checkpoint, written into
                 ``step_directory``. Defaults to ``model_checkpoint.pt``.
             metadata: Anything else worth keeping with the result.
@@ -344,14 +359,18 @@ class PhaseRetrieverBase:
 
         target = None if self._target is None else gpu_to_numpy(self._target)
         signal_region = (
-            None if self.signal_region is None else gpu_to_numpy(self.signal_region)
+            None
+            if self.signal_region is None
+            else gpu_to_numpy(self.signal_region)
         )
         retrieved_intensity, retrieved_phase = self.predicted_field()
         constrained_phase = getattr(self._loss_function, "target_phase", None)
         metric_values = (
             {}
             if target is None or signal_region is None
-            else evaluate_metrics(metrics, signal_region, target, retrieved_intensity)
+            else evaluate_metrics(
+                metrics, signal_region, target, retrieved_intensity
+            )
         )
 
         return PhaseRetrievalData(
@@ -402,7 +421,8 @@ DEFAULT_LEARNING_RATE = 0.03
 
 
 class GradientPhaseRetriever(PhaseRetrieverBase):
-    """A retriever that reaches a target by minimizing a cost with an optimizer.
+    """A retriever that reaches a target by minimizing a cost with an
+    optimizer.
 
     Holds an intensity target, the signal region, and an optimizer.
     """
@@ -442,14 +462,16 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
 
         Args:
             target: Target intensity, on the model's output grid.
-            signal_region: Region the cost is evaluated in. Defaults to the region set
-                before, or the whole output plane if none was.
+            signal_region: Region the cost is evaluated in. Defaults to the
+                region set before, or the whole output plane if none was.
         """
         self._target = target.detach()
         if signal_region is not None:
             self.signal_region = signal_region.detach()
         elif self.signal_region is None:
-            self.signal_region = torch.ones_like(self._target, dtype=torch.bool)
+            self.signal_region = torch.ones_like(
+                self._target, dtype=torch.bool
+            )
 
         self._loss_function = self.default_loss_function()
 
@@ -465,8 +487,8 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
         signal_region = self.signal_region
         if signal_region is None:
             raise RuntimeError(
-                f"The {type(self).__name__} has no signal region. Set one with "
-                "set_target()."
+                f"The {type(self).__name__} has no signal region. Set one "
+                "with set_target()."
             )
         if self.loss_factory is not None:
             return self.loss_factory(self.target, signal_region)
@@ -478,13 +500,14 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
 
     def set_loss_factory(
         self,
-        loss_factory: Callable[[torch.Tensor, torch.Tensor], LossFunction] | None,
+        loss_factory: Callable[[torch.Tensor, torch.Tensor], LossFunction]
+        | None,
     ) -> None:
         """Evaluates the target with a custom cost function.
 
         Args:
-            loss_factory: Takes ``(target, signal_region)`` and returns the cost, or
-                None to go back to the default intensity cost.
+            loss_factory: Takes ``(target, signal_region)`` and returns the
+                cost, or None to go back to the default intensity cost.
         """
         self.loss_factory = loss_factory
         if self._target is not None and self.signal_region is not None:
@@ -494,9 +517,9 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
         """Update the cost function.
 
         Args:
-            loss_function: The cost, taking ``(predicted_field, target)``. For example
-                a :class:`~hologradpy.loss_functions.LossFidelity` to constrain the
-                image-plane phase as well as the intensity.
+            loss_function: The cost, taking ``(predicted_field, target)``. For
+                example a :class:`~hologradpy.loss_functions.LossFidelity` to
+                constrain the image-plane phase as well as the intensity.
         """
         self._loss_function = loss_function
 
@@ -510,22 +533,22 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
         """
         if self._loss_function is None:
             raise RuntimeError(
-                f"The {type(self).__name__} has no cost function. Set a target with "
-                "set_target(), or a cost with set_loss_function()."
+                f"The {type(self).__name__} has no cost function. Set a "
+                "target with set_target(), or a cost with set_loss_function()."
             )
         return self._loss_function
 
     def _parameter_name(self) -> str:
-        """What this optimization varies, or a clear error message if no subclass ever
-        specified it.
+        """What this optimization varies, or a clear error message if no
+        subclass ever specified it.
         """
         name = getattr(self, "PARAMETER_NAME", None)
         if name is None:
             raise NotImplementedError(
                 f"{type(self).__name__} does not say what it optimizes. "
-                "GradientPhaseRetriever is a base class: set PARAMETER_NAME on a "
-                "subclass, or use PixelwisePhaseRetriever to vary the SLM phase pixel "
-                "by pixel."
+                "GradientPhaseRetriever is a base class: set PARAMETER_NAME "
+                "on a subclass, or use PixelwisePhaseRetriever to vary the "
+                "SLM phase pixel by pixel."
             )
         return name
 
@@ -556,13 +579,17 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
         if first_order is not None:
             self.optimizer = first_order(
                 parameters,
-                lr=DEFAULT_LEARNING_RATE if learning_rate is None else learning_rate,
+                lr=DEFAULT_LEARNING_RATE
+                if learning_rate is None
+                else learning_rate,
             )
             return
 
         line_search = LINE_SEARCH_OPTIMIZERS.get(method)
         if line_search is None:
-            methods = sorted({*LINE_SEARCH_OPTIMIZERS, *FIRST_ORDER_OPTIMIZERS})
+            methods = sorted(
+                {*LINE_SEARCH_OPTIMIZERS, *FIRST_ORDER_OPTIMIZERS}
+            )
             raise ValueError(
                 f"Unknown optimizer method {method!r}. The methods are "
                 f"{', '.join(methods)}."
@@ -577,14 +604,14 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
         )
 
     def optimizer_options(self) -> dict:
-        """Extra keyword arguments for a line-search optimizer, for a search that needs
-        them.
+        """Extra keyword arguments for a line-search optimizer, for a search
+        that needs them.
         """
         return {}
 
     def record_evaluation(self, loss: float) -> None:
-        """Note one evaluation of the cost in the run, with the field it was evaluated
-        on.
+        """Note one evaluation of the cost in the run, with the field it was
+        evaluated on.
 
         Args:
             loss: The cost.
@@ -592,20 +619,20 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
         self.run.record_loss(loss, self._evaluated_field)
 
     def record_iteration(self, loss: float) -> None:
-        """Count one optimizer iteration, which is where the bar advances and a step is
-        due.
+        """Count one optimizer iteration, which is where the bar advances and a
+        step is due.
 
         Args:
-            loss: The cost at the new parameters. :meth:`record_evaluation` has noted
-                it already.
+            loss: The cost at the new parameters. :meth:`record_evaluation` has
+                noted it already.
         """
         self.iteration += 1
         self.run.record_iteration(self.iteration, self.slm_camera_model)
 
     def step_first_order(self, number_of_iterations: int) -> None:
-        """Drive a torch.optim optimizer, which takes one step per call. The optimized
-        parameter's values are kept while they are finite, and the search stops early
-        once the cost or the parameter is not finite.
+        """Drive a torch.optim optimizer, which takes one step per call. The
+        optimized parameter's values are kept while they are finite, and the
+        search stops early once the cost or the parameter is not finite.
 
         Args:
             number_of_iterations: How many steps to take.
@@ -622,7 +649,9 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
                 break
 
     def closure(self) -> torch.Tensor:
-        """The cost at the current parameters, with its gradient left in them."""
+        """The cost at the current parameters, with its gradient left in
+        them.
+        """
         self.optimizer.zero_grad()
         field = self.slm_camera_model()
         loss = self.loss_function(field)
@@ -666,10 +695,12 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
             number_of_iterations: Maximum optimizer iterations.
             parameter_name: What to optimize. Defaults to this retriever's
                 :attr:`PARAMETER_NAME`.
-            method: Optimizer method. Defaults to this retriever's :attr:`METHOD`.
+            method: Optimizer method. Defaults to this retriever's
+                :attr:`METHOD`.
             learning_rate: Step size, for a first-order method.
             verbose: Show a progress bar when one is not supplied.
-            progress_bar: A bar to borrow. Reset here and handed back untouched.
+            progress_bar: A bar to borrow. Reset here and handed back
+                untouched.
             run: The run to record into. A new one is made when none is given.
 
         Returns:
@@ -677,7 +708,8 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
 
         Warns:
             UserWarning: The search met a non-finite cost or gradient, or left
-                non-finite values. It ends at the last finite values it reached.
+                non-finite values. It ends at the last finite values it
+                reached.
         """
         self.timer.start()
         self.run = run if run is not None else RetrievalRun()
@@ -707,16 +739,16 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
             and optimizer.stop_reason == "non-finite"
         ):
             warnings.warn(
-                f"The {chosen} search met a non-finite cost or gradient in {name}. It "
-                "stopped at the last finite values it reached.",
+                f"The {chosen} search met a non-finite cost or gradient in "
+                f"{name}. It stopped at the last finite values it reached.",
                 stacklevel=2,
             )
         elif not torch.isfinite(self.parameter).all():
             with torch.no_grad():
                 self.parameter.copy_(self.finite_values)
             warnings.warn(
-                f"The {chosen} search left non-finite values in {name}. The last "
-                "finite values it reached are restored.",
+                f"The {chosen} search left non-finite values in {name}. The "
+                "last finite values it reached are restored.",
                 stacklevel=2,
             )
         self.timer.stop()
@@ -724,4 +756,3 @@ class GradientPhaseRetriever(PhaseRetrieverBase):
         if self.device.type == "cuda":
             torch.cuda.empty_cache()
         return self.slm_camera_model.virtual_slm.get_phase().detach()
-

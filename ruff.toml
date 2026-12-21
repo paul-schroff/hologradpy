@@ -1,4 +1,4 @@
-line-length = 88
+line-length = 79
 
 [lint]
 # The rules are listed by name, so they stay the same when Ruff changes its defaults.

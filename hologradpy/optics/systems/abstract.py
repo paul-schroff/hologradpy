@@ -27,7 +27,9 @@ from ..modules.slm_fields import SLMField
 from ..modules.hardware_models import PointingInstability
 from ..modules.recording import RecordingMixin
 from ..modules.learnable_partial_affine import LearnablePartialAffine
-from ..modules.propagators.partial_affine_fourier_lens import PartialAffineFourierLens
+from ..modules.propagators.partial_affine_fourier_lens import (
+    PartialAffineFourierLens,
+)
 from ...grids import get_spatial_grid
 from ...profiles.phase import linear_phase
 
@@ -61,24 +63,26 @@ class OpticalSystem(nn.Module):
         super().__init_subclass__(**kwargs)
         OpticalSystem._subclasses[cls.__name__] = cls
 
-    def __init__(self, input_geometry: FieldGeometry, **modules: OpticsModule) -> None:
+    def __init__(
+        self, input_geometry: FieldGeometry, **modules: OpticsModule
+    ) -> None:
         super().__init__()
         self.input_geometry = input_geometry
 
-        # A tiny non-persistent buffer tracks the module's device: it moves with
-        # ``.to(device)`` via ``nn.Module._apply`` (a plain Tensor, so no
+        # A tiny non-persistent buffer tracks the module's device: it moves
+        # with ``.to(device)`` via ``nn.Module._apply`` (a plain Tensor, so no
         # subclass-as-buffer edge cases) and stays out of ``state_dict``.
         self.register_buffer(
             "_device_probe",
             torch.empty(0, device=input_geometry.pixel_size.device),
             persistent=False,
         )
-        # ``init_field`` is rebuilt lazily (see the property) and cached until the
-        # device changes, so it stays correct after ``.to(device)`` without being
-        # rebuilt on every forward.
+        # ``init_field`` is rebuilt lazily (see the property) and cached until
+        # the device changes, so it stays correct after ``.to(device)`` without
+        # being rebuilt on every forward.
         self._init_field_cache: ComplexAmplitude | None = None
-        # The rectangle forward crops the output to. restrict_output_to sets it when the
-        # last layer is not a PartialAffineFourierLens.
+        # The rectangle forward crops the output to. restrict_output_to sets it
+        # when the last layer is not a PartialAffineFourierLens.
         self._cropped_output_roi: ROI | None = None
 
         self._order: list[str] = []
@@ -88,16 +92,18 @@ class OpticalSystem(nn.Module):
 
     @property
     def device(self) -> torch.device:
-        """The device this system currently lives on (follows ``.to(device)``)."""
+        """The device this system currently lives on (follows
+        ``.to(device)``).
+        """
         return self._device_probe.device
 
     def _apply(self, fn, *args, **kwargs) -> OpticalSystem:
-        """Move or cast :attr:`input_geometry` with the modules on any ``.to()`` /
-        ``.cuda()`` / dtype change.
+        """Move or cast :attr:`input_geometry` with the modules on any
+        ``.to()`` / ``.cuda()`` / dtype change.
 
-        ``nn.Module`` moves only parameters and buffers, and the geometry is a plain
-        attribute, so it is moved here. Anything built on it, such as the SLM-plane
-        grid, then follows it to the new device.
+        ``nn.Module`` moves only parameters and buffers, and the geometry is a
+        plain attribute, so it is moved here. Anything built on it, such as the
+        SLM-plane grid, then follows it to the new device.
         """
         system = super()._apply(fn, *args, **kwargs)
         geometry = self.input_geometry
@@ -106,7 +112,9 @@ class OpticalSystem(nn.Module):
             wavelength=fn(geometry.wavelength),
             pixel_size=fn(geometry.pixel_size),
             origin=None if geometry.origin is None else fn(geometry.origin),
-            rotation=None if geometry.rotation is None else fn(geometry.rotation),
+            rotation=None
+            if geometry.rotation is None
+            else fn(geometry.rotation),
         )
         return system
 
@@ -139,15 +147,16 @@ class OpticalSystem(nn.Module):
 
     def _reject_if_name_taken(self, name: str) -> None:
         """Reject a layer name that is already used or collides with a reserved
-        ``nn.Module`` attribute/method (e.g. ``forward``, ``training``, ``to``),
-        which would otherwise silently shadow it.
+        ``nn.Module`` attribute/method (e.g. ``forward``, ``training``,
+        ``to``), which would otherwise silently shadow it.
         """
         if name in self._order:
             raise ValueError(f"Layer '{name}' already exists")
         if hasattr(self, name):
             raise ValueError(
                 f"Layer name '{name}' collides with a reserved attribute of "
-                f"{type(self).__name__} (e.g. an nn.Module method); pick another."
+                f"{type(self).__name__} (e.g. an nn.Module method); pick "
+                "another."
             )
 
     def add(self, name: str, module: OpticsModule) -> None:
@@ -208,8 +217,8 @@ class OpticalSystem(nn.Module):
 
     @property
     def output_roi(self) -> ROI | None:
-        """The rectangle of the output plane the system computes, or None for the whole
-        plane (:meth:`restrict_output_to`).
+        """The rectangle of the output plane the system computes, or None for
+        the whole plane (:meth:`restrict_output_to`).
         """
         if self._cropped_output_roi is not None:
             return self._cropped_output_roi
@@ -219,16 +228,18 @@ class OpticalSystem(nn.Module):
         return None
 
     @contextmanager
-    def restrict_output_to(self, roi: ROI) -> Generator[OpticalSystem, None, None]:
-        """Compute only ``roi`` of the output plane for the duration of a ``with``
-        block.
+    def restrict_output_to(
+        self, roi: ROI
+    ) -> Generator[OpticalSystem, None, None]:
+        """Compute only ``roi`` of the output plane for the duration of a
+        ``with`` block.
 
         If the last layer is a chirp-z or a NUFFT lens
         (:class:`~hologradpy.optics.modules.propagators.partial_affine_fourier_lens.PartialAffineFourierLens`),
-        it computes the rectangle alone, so a pass costs less the smaller the rectangle.
-        Any other system computes the whole plane and crops its output to the
-        rectangle. What the system computed before the block is computed again on exit,
-        also after an exception.
+        it computes the rectangle alone, so a pass costs less the smaller the
+        rectangle. Any other system computes the whole plane and crops its
+        output to the rectangle. What the system computed before the block is
+        computed again on exit, also after an exception.
 
         Args:
             roi: The rectangle, in pixels of the output plane.
@@ -253,8 +264,8 @@ class OpticalSystem(nn.Module):
                 self._cropped_output_roi = held_roi
 
     def build(self) -> Self:
-        """Build the modules that make their state lazily, with one forward pass of
-        the input field without a gradient.
+        """Build the modules that make their state lazily, with one forward
+        pass of the input field without a gradient.
 
         Returns:
             OpticalSystem: This system.
@@ -276,7 +287,9 @@ class OpticalSystem(nn.Module):
         raise KeyError(f"No module of type {module_type.__name__}")
 
     def has(self, module_type: type[OpticsModule]) -> bool:
-        return any(isinstance(getattr(self, n), module_type) for n in self._order)
+        return any(
+            isinstance(getattr(self, n), module_type) for n in self._order
+        )
 
     def record(self, enabled: bool = True) -> None:
         """Toggle recording on every layer that supports it (see
@@ -290,8 +303,8 @@ class OpticalSystem(nn.Module):
 
     @contextmanager
     def record_samples(self) -> Generator[OpticalSystem, None, None]:
-        """Record every layer's declared values for the duration of the ``with``
-        block (recording is turned off again on exit). Read them from
+        """Record every layer's declared values for the duration of the
+        ``with`` block (recording is turned off again on exit). Read them from
         :attr:`history`.
         """
         self.record(True)
@@ -302,8 +315,9 @@ class OpticalSystem(nn.Module):
 
     @property
     def history(self) -> dict[str, dict[str, Tensor]]:
-        """Per-layer recording, ``{layer_name: {value_name: (n, ...) tensor}}``,
-        including only layers that recorded something.
+        """Per-layer recording,
+        ``{layer_name: {value_name: (n, ...) tensor}}``, including only layers
+        that recorded something.
         """
         result: dict[str, dict[str, Tensor]] = {}
         for name in self._order:
@@ -330,22 +344,24 @@ class OpticalSystem(nn.Module):
         "type", "power", "efficiency"}, ...]}``.
 
         Notes:
-            - Power is absolute (watts) only when the input field / ``SLMField``
-              beam carries an absolute power and the FFT lens is ``power_normalized``.
-              The diagonal-stage (phase/amplitude) efficiencies are scale-invariant
-              ratios and meaningful regardless.
-            - For a ``power_normalized`` FFT system the ``fourier_lens`` stage is
-              ~1.0 by Parseval. The **camera-FOV capture fraction** is NOT the
-              ``affine_transform`` stage efficiency: that resampling conserves the
-              discrete L2 norm ``sum|E|^2`` (via ``1/sqrt(scale.prod())``), which
-              equals physical power ``sum|E|^2 * pixel_area`` only when the pixel
-              size is unchanged. When the affine changes the pixel size (FFT plane
-              -> camera) the physical power scales by ``(pixel_out/pixel_in)**2``,
-              so the stage ratio is ``1/scale**2``, not the capture fraction. A
-              NUFFT lens likewise only computes the camera window. The physical
-              capture fraction comes from integrating ``|E_fft|^2`` over the FOV
-              at the FFT-plane pixel size, cropping the power-normalized FFT
-              plane. See the NUFFT power diagnosis.
+            - Power is absolute (watts) only when the input field /
+              ``SLMField`` beam carries an absolute power and the FFT lens is
+              ``power_normalized``. The diagonal-stage (phase/amplitude)
+              efficiencies are scale-invariant ratios and meaningful
+              regardless.
+            - For a ``power_normalized`` FFT system the ``fourier_lens`` stage
+              is ~1.0 by Parseval. The **camera-FOV capture fraction** is NOT
+              the ``affine_transform`` stage efficiency: that resampling
+              conserves the discrete L2 norm ``sum|E|^2`` (via
+              ``1/sqrt(scale.prod())``), which equals physical power
+              ``sum|E|^2 * pixel_area`` only when the pixel size is unchanged.
+              When the affine changes the pixel size (FFT plane -> camera) the
+              physical power scales by ``(pixel_out/pixel_in)**2``, so the
+              stage ratio is ``1/scale**2``, not the capture fraction. A NUFFT
+              lens likewise only computes the camera window. The physical
+              capture fraction comes from integrating ``|E_fft|^2`` over the
+              FOV at the FFT-plane pixel size, cropping the power-normalized
+              FFT plane. See the NUFFT power diagnosis.
         """
         field = self.init_field if input_field is None else input_field
         input_power = field.power().detach()
@@ -397,8 +413,8 @@ class OpticalSystem(nn.Module):
         if name not in self._order:
             known = ", ".join(self._order) or "none"
             raise KeyError(
-                f"{module} is not a layer of this {type(self).__name__}. Its layers "
-                f"are: {known}."
+                f"{module} is not a layer of this {type(self).__name__}. Its "
+                f"layers are: {known}."
             )
 
         field = self.init_field if input_field is None else input_field
@@ -413,9 +429,10 @@ class OpticalSystem(nn.Module):
         """Return reconstructible keyword arguments for this system.
 
         The ``@capture_init`` decorator records the arguments of the concrete
-        constructor into ``self._init_kwargs``, all of which are plain, picklable
-        values. A constructor argument named after a layer takes the current module of
-        that layer, so the rebuilt system keeps any layer replaced after construction.
+        constructor into ``self._init_kwargs``, all of which are plain,
+        picklable values. A constructor argument named after a layer takes the
+        current module of that layer, so the rebuilt system keeps any layer
+        replaced after construction.
         """
         spec = getattr(self, "_init_kwargs", None)
         if spec is None:
@@ -446,7 +463,9 @@ class OpticalSystem(nn.Module):
         ]
 
     def save(self, filename: str) -> None:
-        """Save the model parameters and the constructor metadata to a checkpoint."""
+        """Save the model parameters and the constructor metadata to a
+        checkpoint.
+        """
         self.build()
 
         checkpoint = OpticalSystemCheckpoint(
@@ -485,10 +504,15 @@ class OpticalSystem(nn.Module):
                 raise KeyError("Checkpoint missing required key 'state_dict'.")
 
             checkpoint_class_name = checkpoint.get("class_name")
-            spec = dict(checkpoint.get("spec", checkpoint.get("init_kwargs", {})))
+            spec = dict(
+                checkpoint.get("spec", checkpoint.get("init_kwargs", {}))
+            )
             state_dict = checkpoint["state_dict"]
 
-        if checkpoint_class_name is not None and checkpoint_class_name != cls.__name__:
+        if (
+            checkpoint_class_name is not None
+            and checkpoint_class_name != cls.__name__
+        ):
             raise ValueError(
                 f"Checkpoint was saved from '{checkpoint_class_name}', "
                 f"but '{cls.__name__}.load' was called."
@@ -531,7 +555,9 @@ def load_optical_system(
     Raises:
         KeyError: The checkpoint names a class this build does not have.
     """
-    checkpoint = torch.load(filename, map_location=map_location, weights_only=False)
+    checkpoint = torch.load(
+        filename, map_location=map_location, weights_only=False
+    )
     if isinstance(checkpoint, OpticalSystemCheckpoint):
         class_name = checkpoint.class_name
     else:
@@ -541,8 +567,8 @@ def load_optical_system(
     if system is None:
         known = ", ".join(sorted(OpticalSystem._subclasses)) or "none"
         raise KeyError(
-            f"{filename} was written by '{class_name}', which is not a known optical "
-            f"system. Known systems are: {known}."
+            f"{filename} was written by '{class_name}', which is not a known "
+            f"optical system. Known systems are: {known}."
         )
     return system.load(str(filename), map_location=map_location, **kwargs)
 
@@ -555,16 +581,17 @@ def slm_stages(
     """The SLM-plane stages, in the order a system runs them.
 
     The beam comes first and the displayed phase second. The two are diagonal
-    multiplies and commute, and this order lets ``slm_field`` keep one free parameter
-    per real SLM pixel while ``virtual_slm`` works on the sub-pixel grid its crosstalk
-    model needs. The :class:`GridAdapter` between them carries the beam onto that grid,
-    and is a pass-through with no crosstalk fitted.
+    multiplies and commute, and this order lets ``slm_field`` keep one free
+    parameter per real SLM pixel while ``virtual_slm`` works on the sub-pixel
+    grid its crosstalk model needs. The :class:`GridAdapter` between them
+    carries the beam onto that grid, and is a pass-through with no crosstalk
+    fitted.
 
     Args:
         virtual_slm: The SLM stage, which says how fine the grid has to be.
         slm_field: The measured SLM-plane beam.
-        grid_cache: Hold the resampled beam, worth switching on once the beam is
-            measured and frozen. See :class:`GridAdapter`.
+        grid_cache: Hold the resampled beam, worth switching on once the beam
+            is measured and frozen. See :class:`GridAdapter`.
     """
     return {
         "slm_field": slm_field,
@@ -581,9 +608,10 @@ def upscaled_padding(
 ) -> tuple[int, int] | None:
     """``padded_resolution`` grown by the sub-pixel factor of the SLM stage.
 
-    A Fourier lens maps ``pixel_size_in * padded_resolution`` onto its focal plane, so
-    growing the padding by the same factor the pixel shrinks by leaves the focal-plane
-    sampling, the camera mapping and any fitted affine exactly where they were.
+    A Fourier lens maps ``pixel_size_in * padded_resolution`` onto its focal
+    plane, so growing the padding by the same factor the pixel shrinks by
+    leaves the focal-plane sampling, the camera mapping and any fitted affine
+    exactly where they were.
     """
     if padded_resolution is None:
         return None
@@ -593,7 +621,9 @@ def upscaled_padding(
 
 
 class SLMFourierLensModel(OpticalSystem):
-    """A differentiable model of an SLM imaged onto a camera through a Fourier lens."""
+    """A differentiable model of an SLM imaged onto a camera through a Fourier
+    lens.
+    """
 
     virtual_slm: VirtualSLMBase
     slm_field: SLMField
@@ -610,11 +640,13 @@ class SLMFourierLensModel(OpticalSystem):
     ) -> None:
         """Build the named SLM -> Fourier-lens chain.
 
-        If ``pointing_focal_shift_std`` is given, a :class:`PointingInstability` is
-        built from it via :meth:`PointingInstability.from_focal_shift` (using this
-        model's ``focal_length``) and inserted immediately after the ``SLMField``
-        stage, so the SLM-plane field carries a freshly sampled beam-pointing tilt on
-        every forward pass. ``pointing_seed`` seeds that sampling for reproducibility.
+        If ``pointing_focal_shift_std`` is given, a
+        :class:`PointingInstability` is built from it via
+        :meth:`PointingInstability.from_focal_shift` (using this model's
+        ``focal_length``) and inserted immediately after the ``SLMField``
+        stage, so the SLM-plane field carries a freshly sampled beam-pointing
+        tilt on every forward pass. ``pointing_seed`` seeds that sampling for
+        reproducibility.
         """
         super().__init__(input_geometry, **modules)
         if pointing_focal_shift_std is not None:
@@ -628,20 +660,20 @@ class SLMFourierLensModel(OpticalSystem):
                 focal_length,
                 seed=pointing_seed,
             )
-            # Matched on the SLMField base, not a concrete subclass: the slot holds
-            # whichever parameterization the caller supplied, and pointing applies
-            # to all of them.
+            # Matched on the SLMField base, not a concrete subclass: the slot
+            # holds whichever parameterization the caller supplied, and
+            # pointing applies to all of them.
             self.insert_after(SLMField, "pointing_instability", pointing)
 
     @property
     def focal_plane_partial_affine(self) -> LearnablePartialAffine | None:
-        """The learnable partial affine that places the focal plane on the output plane,
-        the camera grid, or None for a model without one.
+        """The learnable partial affine that places the focal plane on the
+        output plane, the camera grid, or None for a model without one.
 
-        It runs from the model to the camera, and ``camera_angle`` and ``camera_shift``
-        seed it. It is the partial affine of the first layer that holds one, the Fourier
-        lens or the field warp. A plain FFT model has none and cannot be calibrated from
-        a mapping.
+        It runs from the model to the camera, and ``camera_angle`` and
+        ``camera_shift`` seed it. It is the partial affine of the first layer
+        that holds one, the Fourier lens or the field warp. A plain FFT model
+        has none and cannot be calibrated from a mapping.
         """
         for layer in self.layers().values():
             partial_affine = getattr(layer, "focal_plane_partial_affine", None)
@@ -650,19 +682,22 @@ class SLMFourierLensModel(OpticalSystem):
         return None
 
     @contextmanager
-    def bypass_partial_affine(self) -> Generator[SLMFourierLensModel, None, None]:
-        """Hold the focal-plane partial affine at identity for the duration of a
-        ``with`` block, so the model runs as if it had none.
+    def bypass_partial_affine(
+        self,
+    ) -> Generator[SLMFourierLensModel, None, None]:
+        """Hold the focal-plane partial affine at identity for the duration of
+        a ``with`` block, so the model runs as if it had none.
 
-        A camera mapping describes the camera against the model without its partial
-        affine, whose zeroth order sits at the centre of the output plane. The camera
-        mappers measure inside this block, so a mapping comes out the same whatever
-        values the partial affine holds. The values are restored on exit, also after an
-        exception, and blocks nest. A model without a focal-plane partial affine is
-        left as it is.
+        A camera mapping describes the camera against the model without its
+        partial affine, whose zeroth order sits at the centre of the output
+        plane. The camera mappers measure inside this block, so a mapping comes
+        out the same whatever values the partial affine holds. The values are
+        restored on exit, also after an exception, and blocks nest. A model
+        without a focal-plane partial affine is left as it is.
 
         Yields:
-            SLMFourierLensModel: This model, with its partial affine at identity.
+            SLMFourierLensModel: This model, with its partial affine at
+            identity.
         """
         partial_affine = self.focal_plane_partial_affine
         if partial_affine is None:
@@ -676,17 +711,20 @@ class SLMFourierLensModel(OpticalSystem):
             partial_affine.load_state_dict(held_state)
 
     def calibrate_from_mapping(self, mapping: CameraMapping) -> None:
-        """Calibrate the focal-plane partial affine from a fitted camera ``mapping``.
+        """Calibrate the focal-plane partial affine from a fitted camera
+        ``mapping``.
 
-        The mapping runs from camera pixels to the output plane of the model with its
-        partial affine held at identity. Its :attr:`~.CameraMapping.partial_affine`, the
-        camera -> model similarity, is inverted into :attr:`focal_plane_partial_affine`,
-        the model -> camera partial affine, starting from identity. On a model with the
-        whole sensor as its output plane, the partial affine then holds the mapping's
-        :attr:`~.CameraMapping.camera_angle`, its :attr:`~.CameraMapping.camera_shift`
-        in output pixels and its :attr:`~.CameraMapping.camera_zoom`. The previous
-        values are discarded, including the ``camera_angle`` and ``camera_shift`` seeds.
-        The result depends on the mapping alone, so a repeat with the same mapping sets
+        The mapping runs from camera pixels to the output plane of the model
+        with its partial affine held at identity. Its
+        :attr:`~.CameraMapping.partial_affine`, the camera -> model similarity,
+        is inverted into :attr:`focal_plane_partial_affine`, the model ->
+        camera partial affine, starting from identity. On a model with the
+        whole sensor as its output plane, the partial affine then holds the
+        mapping's :attr:`~.CameraMapping.camera_angle`, its
+        :attr:`~.CameraMapping.camera_shift` in output pixels and its
+        :attr:`~.CameraMapping.camera_zoom`. The previous values are discarded,
+        including the ``camera_angle`` and ``camera_shift`` seeds. The result
+        depends on the mapping alone, so a repeat with the same mapping sets
         the same values.
 
         Args:
@@ -695,16 +733,16 @@ class SLMFourierLensModel(OpticalSystem):
         Raises:
             TypeError: If the model has no focal-plane partial affine.
             ValueError: If the mapping is mirrored
-                (:attr:`~.CameraMapping.is_mirrored`), since a partial affine holds no
-                mirror.
+                (:attr:`~.CameraMapping.is_mirrored`), since a partial affine
+                holds no mirror.
             ValueError: If the mapping records an output plane other than this
                 model's, since it was then measured against another model.
         """
         partial_affine = self.focal_plane_partial_affine
         if partial_affine is None:
             raise TypeError(
-                f"{type(self).__name__} has no focal-plane partial affine to calibrate "
-                "from a mapping."
+                f"{type(self).__name__} has no focal-plane partial affine to "
+                "calibrate from a mapping."
             )
         mapping.check_unmirrored()
         if self[-1].initialized:
@@ -713,32 +751,35 @@ class SLMFourierLensModel(OpticalSystem):
 
     @property
     def output_plane(self) -> tuple[tuple[float, float], tuple[int, int]]:
-        """The pitch ``(y, x)`` in metres and the resolution ``(height, width)`` of the
-        plane the model outputs, read from its last module. The camera mappers map the
-        camera against this plane.
+        """The pitch ``(y, x)`` in metres and the resolution
+        ``(height, width)`` of the plane the model outputs, read from its last
+        module. The camera mappers map the camera against this plane.
 
-        The model has to have run once, since its modules size their planes on the
-        first forward pass.
+        The model has to have run once, since its modules size their planes on
+        the first forward pass.
         """
         output = self[-1]
         pitch = torch.as_tensor(output.pixel_size_out).reshape(-1, 2)[0]
-        return (float(pitch[0]), float(pitch[1])), as_resolution(output.resolution_out)
+        return (float(pitch[0]), float(pitch[1])), as_resolution(
+            output.resolution_out
+        )
 
     @property
     def focal_length(self) -> float:
         """Focal length of the Fourier lens, in metres.
 
-        Read off the lens rather than stored separately, so it cannot disagree with the
-        optics it describes. Callers that need it (a calibration sizing its patterns,
-        say) should take it from here rather than carrying a second copy.
+        Read off the lens rather than stored separately, so it cannot disagree
+        with the optics it describes. Callers that need it (a calibration
+        sizing its patterns, say) should take it from here rather than carrying
+        a second copy.
         """
         return float(self.fourier_lens.focal_length)
 
     def addressable_half_extent(self) -> tuple[float, float]:
-        """Half-extent ``(x, y)`` of the focal-plane region the SLM can address, in
-        metres: the first-order deflection of a grating at the SLM Nyquist frequency,
-        ``wavelength * focal_length / (2 * pitch)`` per axis. Focal spots cannot be
-        placed beyond it (the grating would alias).
+        """Half-extent ``(x, y)`` of the focal-plane region the SLM can
+        address, in metres: the first-order deflection of a grating at the SLM
+        Nyquist frequency, ``wavelength * focal_length / (2 * pitch)`` per
+        axis. Focal spots cannot be placed beyond it (the grating would alias).
         """
         return addressable_half_extent(
             float(self.input_geometry.wavelength),
@@ -746,26 +787,34 @@ class SLMFourierLensModel(OpticalSystem):
             self.input_geometry.pixel_size,
         )
 
-    def focal_plane_positions(self, x: Tensor, y: Tensor) -> tuple[Tensor, Tensor]:
-        """Return where points of the output plane lie in the focal plane, ``(x, y)`` in
-        metres from the zeroth order.
+    def focal_plane_positions(
+        self, x: Tensor, y: Tensor
+    ) -> tuple[Tensor, Tensor]:
+        """Return where points of the output plane lie in the focal plane,
+        ``(x, y)`` in metres from the zeroth order.
 
         ``x`` and ``y`` are in the output plane's own coordinates, as
-        ``get_spatial_grid_output`` gives them. The method runs the model's current
-        focal-plane partial affine backwards. It subtracts the shift, in metres, divides
-        the result by the zoom and turns it by minus the angle. A positive angle rotates
-        counterclockwise. Right after :meth:`calibrate_from_mapping`, on a model with
-        the whole sensor as its output plane, the positions agree with
+        ``get_spatial_grid_output`` gives them. The method runs the model's
+        current focal-plane partial affine backwards. It subtracts the shift,
+        in metres, divides the result by the zoom and turns it by minus the
+        angle. A positive angle rotates counterclockwise. Right after
+        :meth:`calibrate_from_mapping`, on a model with the whole sensor as its
+        output plane, the positions agree with
         :meth:`~.CameraMapping.sensor_to_image_plane` of the same mapping.
 
-        - If the model has no focal-plane partial affine, return ``x`` and ``y``.
+        - If the model has no focal-plane partial affine, return ``x`` and
+          ``y``.
         """
         partial_affine = self.focal_plane_partial_affine
         if partial_affine is None:
             return x, y
-        pixel_size_out = torch.as_tensor(self[-1].pixel_size_out).reshape(-1, 2)[0]
+        pixel_size_out = torch.as_tensor(self[-1].pixel_size_out).reshape(
+            -1, 2
+        )[0]
         pitch_y, pitch_x = (float(pitch) for pitch in pixel_size_out)
-        shift_x, shift_y = (float(shift) for shift in partial_affine.shift.detach())
+        shift_x, shift_y = (
+            float(shift) for shift in partial_affine.shift.detach()
+        )
         scale_factor = partial_affine.scale_factor.detach()
         scale_x, scale_y = (float(scale) for scale in scale_factor)
         angle = math.radians(float(partial_affine.angle.detach()))
@@ -777,19 +826,19 @@ class SLMFourierLensModel(OpticalSystem):
         )
 
     def focal_field(self, positions: Tensor | ArrayLike) -> Tensor:
-        """Return the field that the Fourier lens makes at focal-plane positions, as
-        :func:`~hologradpy.fourier_optics.focal_field` gives it.
+        """Return the field that the Fourier lens makes at focal-plane
+        positions, as :func:`~hologradpy.fourier_optics.focal_field` gives it.
 
-        The method runs the model once, without gradients, and takes the field that
-        enters the lens.
+        The method runs the model once, without gradients, and takes the field
+        that enters the lens.
 
         Args:
-            positions: ``(N, 2)`` focal-plane positions, ``(x, y)`` in metres from the
-                zeroth order.
+            positions: ``(N, 2)`` focal-plane positions, ``(x, y)`` in metres
+                from the zeroth order.
 
         Returns:
-            Tensor: The ``(N,)`` complex128 field at the positions, on the model's
-            device.
+            Tensor: The ``(N,)`` complex128 field at the positions, on the
+            model's device.
         """
         entering = []
         hook = self.fourier_lens.register_forward_pre_hook(
@@ -811,17 +860,19 @@ class SLMFourierLensModel(OpticalSystem):
         )
 
     def steering_phase(self, tilt: tuple[float, float]) -> Tensor:
-        """The linear phase on the SLM's grid that moves the focal spot by ``tilt``.
+        """The linear phase on the SLM's grid that moves the focal spot by
+        ``tilt``.
 
         Args:
-            tilt: The displacement ``(x, y)`` of the spot in the focal plane, in metres
-                from the zeroth order, before the focal-plane partial affine places it
-                on the camera. :meth:`~.CameraMapping.tilt_to_sensor_center` gives the
-                tilt to the sensor's centre pixel.
+            tilt: The displacement ``(x, y)`` of the spot in the focal plane,
+                in metres from the zeroth order, before the focal-plane partial
+                affine places it on the camera.
+                :meth:`~.CameraMapping.tilt_to_sensor_center` gives the tilt to
+                the sensor's centre pixel.
 
         Returns:
-            Tensor: The phase in radians in double precision, in the shape of the SLM
-            and on its device.
+            Tensor: The phase in radians in double precision, in the shape of
+            the SLM and on its device.
         """
         geometry = self.input_geometry
         grid = get_spatial_grid(
@@ -837,7 +888,8 @@ class SLMFourierLensModel(OpticalSystem):
         )
 
     def incident_power(self) -> float:
-        """Power entering the Fourier lens, the reference an efficiency divides by.
+        """Power entering the Fourier lens, the reference an efficiency divides
+        by.
 
         Returns:
             float: The power arriving at the lens.

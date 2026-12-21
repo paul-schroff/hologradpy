@@ -1,20 +1,20 @@
 """Every hand-written ``adjoint()`` really is the conjugate transpose.
 
 ``adjoint`` is used by algorithms that do not go through autograd, so no
-gradient test can reach it: ``gradcheck`` exercises the *backward* that autograd
-derives from ``forward``, never the method written by hand. The check that does
-reach it is the defining identity of the adjoint,
+gradient test can reach it: ``gradcheck`` exercises the *backward* that
+autograd derives from ``forward``, never the method written by hand. The check
+that does reach it is the defining identity of the adjoint,
 
     <A x, y> == <x, A* y>
 
-with the complex inner product ``<a, b> = sum(conj(a) * b)``. ``x`` lives on the
-module's input grid and ``y`` on its output grid, which for a resampling
+with the complex inner product ``<a, b> = sum(conj(a) * b)``. ``x`` lives on
+the module's input grid and ``y`` on its output grid, which for a resampling
 propagator are different.
 
 This is a value test, not a gradient test: it deliberately says nothing about
-the conjugation handling inside ``__torch_dispatch__``, because the modules that
-call ``.conj()`` do so on plain tensors, where the dispatcher materialises the
-conjugate bit for them.
+the conjugation handling inside ``__torch_dispatch__``, because the modules
+that call ``.conj()`` do so on plain tensors, where the dispatcher materialises
+the conjugate bit for them.
 """
 
 from __future__ import annotations
@@ -57,7 +57,9 @@ WAVELENGTH = torch.tensor(800e-9, dtype=torch.float64)
 EXACT_TOLERANCE = 1e-9
 
 ADJOINT_FACTORIES: dict[str, callable] = {
-    "AngularSpectrum": lambda: AngularSpectrumMethod(propagation_distance=1e-3),
+    "AngularSpectrum": lambda: AngularSpectrumMethod(
+        propagation_distance=1e-3
+    ),
     "DoubletLens": lambda: DoubletLens(
         refractive_index_flint=1.6,
         refractive_index_crown=1.5,
@@ -70,8 +72,9 @@ ADJOINT_FACTORIES: dict[str, callable] = {
         resolution_out=RESOLUTION,
         pixel_size_out=(5e-6, 5e-6),
     ),
-    # Padding puts a zero pad in the forward and its transpose, a crop, in the adjoint.
-    # Get either the offset or the pairing wrong and the two stop being transposes.
+    # Padding puts a zero pad in the forward and its transpose, a crop, in the
+    # adjoint. Get either the offset or the pairing wrong and the two stop
+    # being transposes.
     "FourierLensCZTPadded": lambda: FourierLensCZT(
         focal_length=0.1,
         resolution_out=RESOLUTION,
@@ -85,8 +88,8 @@ ADJOINT_FACTORIES: dict[str, callable] = {
         resolution_out=RESOLUTION,
         pixel_size_out=(5e-6, 5e-6),
     ),
-    # An output plane of another size than the input, so the adjoint has to return a
-    # field on the input plane.
+    # An output plane of another size than the input, so the adjoint has to
+    # return a field on the input plane.
     "FourierLensNUFFTResampled": lambda: FourierLensNUFFT(
         focal_length=0.1,
         resolution_out=(6, 10),

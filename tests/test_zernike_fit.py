@@ -5,6 +5,7 @@ that best reconstruct a measured phase. The defining property is round-trip
 consistency: ``fit(get_phase(c)) == c``, including for batched inputs and
 per-sample (per-wavelength) masks.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -85,8 +86,8 @@ def test_get_phase_rejects_wrong_coefficient_count() -> None:
 
 
 def test_a_disk_centre_moves_the_disk_right_and_up() -> None:
-    """A centre of (3, 2) pixels moves the disk 3 columns right and 2 rows up, since y
-    points up.
+    """A centre of (3, 2) pixels moves the disk 3 columns right and 2 rows up,
+    since y points up.
     """
     centred = Zernike((40, 52), unit_disk_radius=12, number_of_radial_orders=4)
     moved = Zernike(

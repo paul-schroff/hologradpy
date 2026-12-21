@@ -1,9 +1,9 @@
-"""The phase response of an SLM, as a straight line or as a table of one phase per
-level.
+"""The phase response of an SLM, as a straight line or as a table of one phase
+per level.
 
-A table read off a straight line displays the levels the line does, for every phase
-and at every bit depth. The table's checks and its sign convention are pinned here as
-well.
+A table read off a straight line displays the levels the line does, for every
+phase and at every bit depth. The table's checks and its sign convention are
+pinned here as well.
 """
 
 from __future__ import annotations
@@ -27,9 +27,13 @@ def _line_and_table(
     bitdepth: int, full_scale_cycles: float
 ) -> tuple[LinearResponse, LookupResponse]:
     """A straight line and the table read off it, one entry per level."""
-    line = LinearResponse(bitdepth=bitdepth, full_scale_cycles=full_scale_cycles)
+    line = LinearResponse(
+        bitdepth=bitdepth, full_scale_cycles=full_scale_cycles
+    )
     levels = np.arange(line.number_of_levels)
-    return line, LookupResponse(bitdepth=bitdepth, phases=line.to_phase(levels))
+    return line, LookupResponse(
+        bitdepth=bitdepth, phases=line.to_phase(levels)
+    )
 
 
 def _curved_delays(bitdepth: int, span: float) -> np.ndarray:
@@ -38,7 +42,7 @@ def _curved_delays(bitdepth: int, span: float) -> np.ndarray:
     return span * (0.5 - 0.5 * np.cos(np.pi * levels / levels[-1]))
 
 
-# --- A table of a line behaves as the line --------------------------------------------
+# --- A table of a line behaves as the line -----------------------------------
 
 
 @pytest.mark.parametrize("bitdepth", [8, 12])
@@ -55,11 +59,15 @@ def test_a_table_of_a_line_displays_the_levels_the_line_does(
         ]
     )
 
-    assert np.array_equal(table.display_levels(phases), line.display_levels(phases))
+    assert np.array_equal(
+        table.display_levels(phases), line.display_levels(phases)
+    )
     np.testing.assert_allclose(
         table.to_levels(phases), line.to_levels(phases), atol=1e-9, rtol=0
     )
-    assert table.full_scale_cycles == pytest.approx(full_scale_cycles, rel=1e-12)
+    assert table.full_scale_cycles == pytest.approx(
+        full_scale_cycles, rel=1e-12
+    )
 
 
 def test_which_way_the_delay_runs_changes_no_level() -> None:
@@ -76,13 +84,16 @@ def test_which_way_the_delay_runs_changes_no_level() -> None:
         ),
         (
             LookupResponse(bitdepth=8, phases=table),
-            LookupResponse(bitdepth=8, phases=table, delay_rises_with_level=True),
+            LookupResponse(
+                bitdepth=8, phases=table, delay_rises_with_level=True
+            ),
         ),
     ):
         assert not plain.delay_rises_with_level
         assert reversed_response.delay_rises_with_level
         np.testing.assert_array_equal(
-            plain.display_levels(phases), reversed_response.display_levels(phases)
+            plain.display_levels(phases),
+            reversed_response.display_levels(phases),
         )
 
 
@@ -107,7 +118,9 @@ def test_positive_phases_wrap_onto_their_levels() -> None:
 def test_a_table_of_a_line_reads_back_the_line(
     bitdepth: int, full_scale_cycles: float
 ) -> None:
-    """The table continues past full scale as the line does, in NumPy and in torch."""
+    """The table continues past full scale as the line does, in NumPy and in
+    torch.
+    """
     line, table = _line_and_table(bitdepth, full_scale_cycles)
     fractions = np.concatenate(
         [
@@ -125,7 +138,10 @@ def test_a_table_of_a_line_reads_back_the_line(
         table.phase_at(as_tensor), line.phase_at(as_tensor), atol=1e-12, rtol=0
     )
     np.testing.assert_allclose(
-        table.wrap_fraction(edges), line.wrap_fraction(edges), atol=1e-12, rtol=0
+        table.wrap_fraction(edges),
+        line.wrap_fraction(edges),
+        atol=1e-12,
+        rtol=0,
     )
 
 
@@ -138,7 +154,9 @@ def test_a_table_at_one_cycle_wraps_past_its_end() -> None:
 
 
 @pytest.mark.parametrize("full_scale_cycles", [0.6, 1.0, 1.5])
-def test_the_gradient_crosses_the_end_of_the_table(full_scale_cycles: float) -> None:
+def test_the_gradient_crosses_the_end_of_the_table(
+    full_scale_cycles: float,
+) -> None:
     """Past the last entry the table keeps the slope of the line, so a fit that
     optimizes levels directly never stalls there.
     """
@@ -156,12 +174,13 @@ def test_the_gradient_crosses_the_end_of_the_table(full_scale_cycles: float) -> 
 
 
 def test_a_curved_table_inverts_to_the_phase_it_was_asked_for() -> None:
-    """Through a curved table past a full cycle, the phase comes back wrapped and with
-    unit gradient.
+    """Through a curved table past a full cycle, the phase comes back wrapped
+    and with unit gradient.
     """
     table = LookupResponse.from_phase_delays(8, _curved_delays(8, 2.4 * np.pi))
     phase = torch.as_tensor(
-        np.random.default_rng(2).uniform(-np.pi, np.pi, 2000), dtype=torch.float64
+        np.random.default_rng(2).uniform(-np.pi, np.pi, 2000),
+        dtype=torch.float64,
     ).requires_grad_()
 
     round_trip = table.phase_at(table.fraction_at(phase))
@@ -177,14 +196,16 @@ def test_a_curved_table_inverts_to_the_phase_it_was_asked_for() -> None:
 def test_torch_and_numpy_give_the_same_levels(
     bitdepth: int, full_scale_cycles: float
 ) -> None:
-    """Exactly in float64. In float32 a table and its line can round a phase on a
-    half-level boundary one level apart.
+    """Exactly in float64. In float32 a table and its line can round a phase on
+    a half-level boundary one level apart.
     """
     line, table = _line_and_table(bitdepth, full_scale_cycles)
     phases = np.random.default_rng(3).uniform(-30.0, 30.0, 20_000)
     in_float32 = torch.as_tensor(phases, dtype=torch.float32)
 
-    in_float64 = table.display_levels(torch.as_tensor(phases, dtype=torch.float64))
+    in_float64 = table.display_levels(
+        torch.as_tensor(phases, dtype=torch.float64)
+    )
     assert np.array_equal(in_float64.numpy(), table.display_levels(phases))
 
     difference = np.abs(
@@ -197,7 +218,9 @@ def test_torch_and_numpy_give_the_same_levels(
 
 @pytest.mark.parametrize("two_pi_level", [256, 255, 213])
 def test_a_vendor_delay_table_reads_as_the_line(two_pi_level: int) -> None:
-    """A vendor table gives the delay of every level, reaching two pi at one level."""
+    """A vendor table gives the delay of every level, reaching two pi at one
+    level.
+    """
     table = LookupResponse.from_phase_delays(
         8, 2 * np.pi * np.arange(256) / two_pi_level
     )
@@ -205,21 +228,25 @@ def test_a_vendor_delay_table_reads_as_the_line(two_pi_level: int) -> None:
     phases = np.random.default_rng(4).uniform(-30.0, 30.0, 100_000)
 
     assert table.full_scale_cycles == pytest.approx(256 / two_pi_level)
-    assert np.array_equal(table.display_levels(phases), line.display_levels(phases))
+    assert np.array_equal(
+        table.display_levels(phases), line.display_levels(phases)
+    )
 
 
 def test_an_unreachable_phase_is_clipped_to_the_last_level() -> None:
-    """At 0.6 of a cycle, the delays between the last level and a full cycle are out of
-    reach, and each is clipped to the delay of the last level.
+    """At 0.6 of a cycle, the delays between the last level and a full cycle
+    are out of reach, and each is clipped to the delay of the last level.
     """
     line, table = _line_and_table(8, 0.6)
     phases = np.array([-1.4 * np.pi, -1.9 * np.pi, 0.3 * np.pi, 0.01])
 
     for response in (line, table):
-        np.testing.assert_array_equal(response.to_levels(phases), [255, 255, 255, 255])
+        np.testing.assert_array_equal(
+            response.to_levels(phases), [255, 255, 255, 255]
+        )
 
 
-# --- The table's checks ---------------------------------------------------------------
+# --- The table's checks ------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -241,8 +268,8 @@ def test_a_table_the_response_cannot_use_is_refused(
 
 
 def test_a_table_is_taken_relative_to_level_zero() -> None:
-    """A constant offset changes no hologram, so the table is shifted to start at
-    zero.
+    """A constant offset changes no hologram, so the table is shifted to start
+    at zero.
     """
     table = LookupResponse.from_phase_delays(8, _curved_delays(8, 1.9 * np.pi))
     shifted = LookupResponse(bitdepth=8, phases=table.phases + 1.3)
@@ -250,7 +277,9 @@ def test_a_table_is_taken_relative_to_level_zero() -> None:
 
     assert shifted.phases[0] == 0.0
     np.testing.assert_allclose(shifted.phases, table.phases, atol=1e-12)
-    assert np.array_equal(shifted.display_levels(phases), table.display_levels(phases))
+    assert np.array_equal(
+        shifted.display_levels(phases), table.display_levels(phases)
+    )
 
 
 def test_a_tensor_table_is_read_in() -> None:

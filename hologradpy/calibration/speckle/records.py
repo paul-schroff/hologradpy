@@ -18,7 +18,10 @@ from ...serialization import SaveableRecord, record_type
 @record_type("speckle_capture")
 @dataclass(frozen=True)
 class SpeckleCaptureData(SaveableRecord):
-    """Everything about a captured speckle dataset except the samples themselves."""
+    """Everything about a captured speckle dataset except the samples
+    themselves.
+    """
+
     timestamp: datetime
     phase_pattern_type: str
     slm_data: SLMData

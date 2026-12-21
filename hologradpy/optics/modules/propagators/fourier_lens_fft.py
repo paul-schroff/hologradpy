@@ -22,8 +22,8 @@ from ...complex_amplitude import (
     require_field,
 )
 
-# The number of samples above which an FFT sized from pixel_size_out warns of its
-# memory and time, 4096 x 4096.
+# The number of samples above which an FFT sized from pixel_size_out warns of
+# its memory and time, 4096 x 4096.
 FFT_SAMPLES_WARNING = 4096 * 4096
 
 
@@ -44,12 +44,13 @@ class FourierLensFFT(OpticsModule):
                 "Specify either pixel_size_out or padded_resolution, not both."
             )
 
-
         self.register_buffer(
             "focal_length", torch.tensor(focal_length, dtype=torch.float32)
         )
         self.focal_length: Tensor
-        self._padded_resolution_init: tuple[int, int] | None = padded_resolution
+        self._padded_resolution_init: tuple[int, int] | None = (
+            padded_resolution
+        )
 
         # Scale the transform by the physical Fourier-optics prefactor so a
         # lossless lens conserves optical power. On by default.
@@ -60,9 +61,10 @@ class FourierLensFFT(OpticsModule):
     def lazy_init(self, complex_amplitude: ComplexAmplitude) -> None:
         self.focal_length = self.focal_length.to(complex_amplitude.device)
 
-        # The output geometry is computed from the input, and set on _resolution_out
-        # and _pixel_size_out directly. Without pixel_size_out, the padded resolution
-        # is the one given, or twice the input resolution.
+        # The output geometry is computed from the input, and set on
+        # _resolution_out and _pixel_size_out directly. Without pixel_size_out,
+        # the padded resolution is the one given, or twice the input
+        # resolution.
         if self._pixel_size_out_init is None:
             self._padded_resolution = torch.tensor(
                 resolve_padded_resolution(
@@ -85,7 +87,8 @@ class FourierLensFFT(OpticsModule):
                 dtype=torch.float32,
             )
 
-            # The padded resolution comes from the first wavelength and pixel size.
+            # The padded resolution comes from the first wavelength and pixel
+            # size.
             self._padded_resolution = self._get_padded_resolution(
                 complex_amplitude.wavelength[0],
                 self.focal_length,
@@ -93,7 +96,10 @@ class FourierLensFFT(OpticsModule):
                 requested_pixel_size_out,
             )
             smallest = torch.tensor(
-                [2 * math.ceil(length / 2) for length in complex_amplitude.resolution],
+                [
+                    2 * math.ceil(length / 2)
+                    for length in complex_amplitude.resolution
+                ],
                 device=complex_amplitude.device,
                 dtype=torch.int64,
             )
@@ -104,19 +110,23 @@ class FourierLensFFT(OpticsModule):
                     self.pixel_size_in[0],
                     smallest,
                 )
+                rounded = tuple(
+                    float(f"{value:.4g}") for value in coarsest.tolist()
+                )
                 raise ValueError(
-                    f"The output pitch {self._pixel_size_out_init} m needs an FFT of "
-                    f"{tuple(self._padded_resolution.tolist())} samples, fewer than "
-                    f"the input's {tuple(complex_amplitude.resolution)}. The coarsest "
-                    "pitch this input reaches is "
-                    f"{tuple(float(f'{value:.4g}') for value in coarsest.tolist())} m."
+                    f"The output pitch {self._pixel_size_out_init} m needs an "
+                    f"FFT of {tuple(self._padded_resolution.tolist())} "
+                    "samples, fewer than the input's "
+                    f"{tuple(complex_amplitude.resolution)}. The coarsest "
+                    f"pitch this input reaches is {rounded} m."
                 )
             if int(self._padded_resolution.prod()) > FFT_SAMPLES_WARNING:
                 warnings.warn(
-                    f"The output pitch {self._pixel_size_out_init} m sizes the FFT at "
-                    f"{tuple(self._padded_resolution.tolist())} samples, more than "
-                    "4096 x 4096. Pass a coarser pixel_size_out, or a "
-                    "padded_resolution, to limit its memory and time.",
+                    f"The output pitch {self._pixel_size_out_init} m sizes "
+                    f"the FFT at {tuple(self._padded_resolution.tolist())} "
+                    "samples, more than 4096 x 4096. Pass a coarser "
+                    "pixel_size_out, or a padded_resolution, to limit its "
+                    "memory and time.",
                     stacklevel=2,
                 )
 
@@ -129,9 +139,9 @@ class FourierLensFFT(OpticsModule):
 
         self._resolution_out = tuple(self._padded_resolution.tolist())
 
-        # Compose the resolution-preserving FFT on the padded grid. ``self.kwargs``
-        # carries any ``norm`` / ``fft_shift`` (defaults match ``fft_2d``), so
-        # this is behavior-preserving.
+        # Compose the resolution-preserving FFT on the padded grid.
+        # ``self.kwargs`` carries any ``norm`` / ``fft_shift`` (defaults match
+        # ``fft_2d``), so this is behavior-preserving.
         self._transform = FastFourierTransform(
             self._resolution_out,
             device=complex_amplitude.device,
@@ -181,7 +191,9 @@ class FourierLensFFT(OpticsModule):
         area = pixel_area(pixel_size_in)
         wavelength = self.input_geometry.wavelength.to(torch.float64)
         focal_length = self.focal_length.to(torch.float64)
-        prefactor = fourier_lens_power_prefactor(area, wavelength, focal_length)
+        prefactor = fourier_lens_power_prefactor(
+            area, wavelength, focal_length
+        )
         prefactor = prefactor.to(pixel_size_in.dtype).reshape(-1, 1, 1)
         return broadcast_wavelength_operand(prefactor, field_ndim)
 
@@ -206,21 +218,24 @@ class FourierLensFFT(OpticsModule):
     def adjoint(self, complex_amplitude: ComplexAmplitude) -> ComplexAmplitude:
         """Conjugate transpose of :meth:`forward`, which is not its inverse.
 
-        The forward is ``c * F(pad(x))``, so the adjoint is ``c * crop(F^H(y))``:
-        cropping is the adjoint of the zero-padding, and ``F^H`` is the transform's own
-        :attr:`~hologradpy.fourier_transforms.FastFourierTransform.adjoint_scale` times
-        its ``adjoint``. Taken from the transform, since the factor follows the ``norm``
-        this lens forwards to it through ``**kwargs``.
+        The forward is ``c * F(pad(x))``, so the adjoint is
+        ``c * crop(F^H(y))``: cropping is the adjoint of the zero-padding, and
+        ``F^H`` is the transform's own
+        :attr:`~hologradpy.fourier_transforms.FastFourierTransform.adjoint_scale`
+        times its ``adjoint``. Taken from the transform, since the factor
+        follows the ``norm`` this lens forwards to it through ``**kwargs``.
         """
         padded_complex_amplitude = self._transform.adjoint(complex_amplitude)
 
-        out = require_field(to_canvas(padded_complex_amplitude, self.resolution_in))
+        out = require_field(
+            to_canvas(padded_complex_amplitude, self.resolution_in)
+        )
 
         out = out.with_geometry(
             wavelength=complex_amplitude.wavelength,
             pixel_size=self.pixel_size_in,
         )
-        
+
         out = require_field(out * self._transform.adjoint_scale)
 
         if self.power_normalized:

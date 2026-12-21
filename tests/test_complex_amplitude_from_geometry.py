@@ -52,7 +52,11 @@ def test_default_multi_wavelength_adds_wavelength_axis() -> None:
     geometry = _multi_geometry()
     field = ComplexAmplitude.from_geometry(geometry)
 
-    assert field.shape == (1, geometry.number_of_wavelengths, *geometry.resolution)
+    assert field.shape == (
+        1,
+        geometry.number_of_wavelengths,
+        *geometry.resolution,
+    )
 
 
 def test_a_geometry_declaring_components_builds_a_field_vector() -> None:
@@ -74,7 +78,9 @@ def test_explicit_data_is_wrapped_with_geometry() -> None:
     field = ComplexAmplitude.from_geometry(geometry, data=data)
 
     assert torch.equal(field._data, data.reshape(1, 1, 8, 10))
-    torch.testing.assert_close(field.wavelength, geometry.wavelength.reshape(-1))
+    torch.testing.assert_close(
+        field.wavelength, geometry.wavelength.reshape(-1)
+    )
     assert field.resolution == geometry.resolution
 
 

@@ -1,14 +1,17 @@
-"""The optimal-transport retriever, and the physics that turns a map into a phase.
+"""The optimal-transport retriever, and the physics that turns a map into a
+phase.
 
-The physics tests propagate the phase and measure what arrives, rather than comparing
-phases, because a phase is only defined up to a constant and up to how it wraps. Two
-measurements pin the map between them: the radius of a Gaussian target fixes the
-quadratic part, and the position of a shifted target fixes the linear part. Both are
-needed: a sign error inverts the image, so it reaches the right size and the wrong
-position, while a spurious lens reaches the right position and the wrong size.
+The physics tests propagate the phase and measure what arrives, rather than
+comparing phases, because a phase is only defined up to a constant and up to
+how it wraps. Two measurements pin the map between them: the radius of a
+Gaussian target fixes the quadratic part, and the position of a shifted target
+fixes the linear part. Both are needed: a sign error inverts the image, so it
+reaches the right size and the wrong position, while a spurious lens reaches
+the right position and the wrong size.
 
-The contract tests pin that the phase reaches the model, so ``retrieve()`` reports the
-hologram that was just found rather than the one that was there before.
+The contract tests pin that the phase reaches the model, so ``retrieve()``
+reports the hologram that was just found rather than the one that was there
+before.
 """
 
 from __future__ import annotations
@@ -37,17 +40,17 @@ SLM_RESOLUTION = (128, 128)
 SLM_PIXEL_SIZE = (50e-6, 50e-6)
 CAMERA_RESOLUTION = (64, 64)
 CAMERA_PIXEL_SIZE = (14e-6, 14e-6)
-# Measured: the transport keeps improving as this falls until the kernel underflows,
-# which on a photograph is just below 1e-3.
+# Measured: the transport keeps improving as this falls until the kernel
+# underflows, which on a photograph is just below 1e-3.
 REGULARIZATION = 1e-3
 
 
 def _model(camera_shift: tuple[float, float] = (0.0, 0.0)) -> SLMCZT:
-    """A small model, with its zeroth order at ``camera_shift`` from the centre of the
-    output window.
+    """A small model, with its zeroth order at ``camera_shift`` from the centre
+    of the output window.
 
-    The camera pitch is set independently of the SLM's, so the lattice the transport
-    needs cannot be the model's own grid and has to be built.
+    The camera pitch is set independently of the SLM's, so the lattice the
+    transport needs cannot be the model's own grid and has to be built.
     """
     geometry = FieldGeometry(
         resolution=SLM_RESOLUTION,
@@ -57,8 +60,7 @@ def _model(camera_shift: tuple[float, float] = (0.0, 0.0)) -> SLMCZT:
     grid_x, grid_y = geometry.get_spatial_grid()
     beam = ComplexAmplitude.from_geometry(
         geometry,
-        data=gaussian_beam_intensity(grid_x, grid_y, BEAM_RADIUS).sqrt()
-        + 0j,
+        data=gaussian_beam_intensity(grid_x, grid_y, BEAM_RADIUS).sqrt() + 0j,
     )
     model = SLMCZT(
         input_geometry=geometry,
@@ -79,7 +81,11 @@ def _gaussian_target(
 ) -> torch.Tensor:
     camera_x, camera_y = model[-1].get_spatial_grid_output()
     return gaussian_beam_intensity(
-        camera_x, camera_y, beam_radius_major=radius, shift_x=shift[0], shift_y=shift[1]
+        camera_x,
+        camera_y,
+        beam_radius_major=radius,
+        shift_x=shift[0],
+        shift_y=shift[1],
     ).to(torch.float32)
 
 
@@ -103,17 +109,18 @@ def _achieved_radius(model: SLMCZT) -> float:
     return float(2 * variance.sqrt())
 
 
-# --- physics ------------------------------------------------------------------------
+# --- physics -----------------------------------------------------------------
 
 
 def test_a_gaussian_target_is_reached_at_the_radius_asked_for():
     """The decisive test: a wrong mapping convention misses this by a factor.
 
     The transport map is ray optics, so what arrives is the ray radius and the
-    diffraction-limited spot added in quadrature. Here the limit is comparable to the
-    target, so it dominates, and asserting the ray radius alone would be asserting
-    something the physics does not offer. The same quadrature is why
-    :func:`~hologradpy.fourier_optics.beam_shaping_focal_length` takes a wavelength.
+    diffraction-limited spot added in quadrature. Here the limit is comparable
+    to the target, so it dominates, and asserting the ray radius alone would be
+    asserting something the physics does not offer. The same quadrature is why
+    :func:`~hologradpy.fourier_optics.beam_shaping_focal_length` takes a
+    wavelength.
     """
     model = _model()
     wanted = 60e-6
@@ -128,7 +135,9 @@ def test_a_gaussian_target_is_reached_at_the_radius_asked_for():
 
 
 def test_a_shifted_target_moves_the_spot_there():
-    """Pins the linear part of the map, which the quadratic tests cannot see."""
+    """Pins the linear part of the map, which the quadratic tests cannot
+    see.
+    """
     model = _model()
     shift = (120e-6, -80e-6)
     target = _gaussian_target(model, 60e-6, shift=shift)
@@ -146,8 +155,8 @@ def test_a_shifted_target_moves_the_spot_there():
 
 
 def test_a_target_on_a_window_off_the_zeroth_order_is_reached():
-    """The model's window shows the plane 300 um right and 200 um down from the zeroth
-    order. The target is drawn on that window, and the spot lands on it.
+    """The model's window shows the plane 300 um right and 200 um down from the
+    zeroth order. The target is drawn on that window, and the spot lands on it.
     """
     model = _model(camera_shift=(-300e-6, 200e-6))
     shift = (40e-6, -30e-6)
@@ -165,9 +174,9 @@ def test_a_target_on_a_window_off_the_zeroth_order_is_reached():
 
 
 def test_a_target_on_a_window_3_mm_off_the_zeroth_order_is_reached():
-    """The model's window shows the plane 2.4 mm right and 1.8 mm down from the zeroth
-    order, 3 mm away and more than three window widths. The target is drawn on that
-    window, and the spot lands on it.
+    """The model's window shows the plane 2.4 mm right and 1.8 mm down from the
+    zeroth order, 3 mm away and more than three window widths. The target is
+    drawn on that window, and the spot lands on it.
     """
     model = _model(camera_shift=(-2.4e-3, 1.8e-3))
     shift = (40e-6, -30e-6)
@@ -185,8 +194,9 @@ def test_a_target_on_a_window_3_mm_off_the_zeroth_order_is_reached():
 
 
 def test_a_target_far_off_the_axis_is_reached_at_its_radius():
-    """A target several of its own radii from the axis lands where it was asked for and
-    as wide. A pattern placed clear of the zeroth order sits this far out.
+    """A target several of its own radii from the axis lands where it was asked
+    for and as wide. A pattern placed clear of the zeroth order sits this far
+    out.
     """
     model = _model()
     wanted = 60e-6
@@ -209,9 +219,10 @@ def test_a_target_far_off_the_axis_is_reached_at_its_radius():
 
 
 def test_the_light_lands_on_the_target_through_the_camera_mapping():
-    """The model's focal-plane partial affine turns, zooms and shifts the image onto the
-    camera, and the target is given in the camera's frame. The transport aims through
-    the partial affine, so the light lands on the target.
+    """The model's focal-plane partial affine turns, zooms and shifts the image
+    onto the camera, and the target is given in the camera's frame. The
+    transport aims through the partial affine, so the light lands on the
+    target.
     """
     model = _model()
     partial_affine = model.focal_plane_partial_affine
@@ -235,13 +246,14 @@ def test_the_light_lands_on_the_target_through_the_camera_mapping():
 
 
 def _turned_model(camera_pixel_size: tuple[float, float]) -> SLMCZT:
-    """A model with the focal plane turned by 20 degrees on the camera and moved 3
-    pixels along y.
+    """A model with the focal plane turned by 20 degrees on the camera and
+    moved 3 pixels along y.
 
-    The camera is 48 pixels high and 96 wide, so its centre lies at column 48 and row
-    24, and its column and row differ. The light lands on the L only when the
-    transport turns and zooms the L about that centre. The beam of 3 mm radius makes a
-    focal spot of 33 um radius, so an L with bars 5 camera pixels wide keeps its shape.
+    The camera is 48 pixels high and 96 wide, so its centre lies at column 48
+    and row 24, and its column and row differ. The light lands on the L only
+    when the transport turns and zooms the L about that centre. The beam of 3
+    mm radius makes a focal spot of 33 um radius, so an L with bars 5 camera
+    pixels wide keeps its shape.
     """
     geometry = FieldGeometry(
         resolution=SLM_RESOLUTION,
@@ -250,7 +262,8 @@ def _turned_model(camera_pixel_size: tuple[float, float]) -> SLMCZT:
     )
     grid_x, grid_y = geometry.get_spatial_grid()
     beam = ComplexAmplitude.from_geometry(
-        geometry, data=gaussian_beam_intensity(grid_x, grid_y, 3e-3).sqrt() + 0j
+        geometry,
+        data=gaussian_beam_intensity(grid_x, grid_y, 3e-3).sqrt() + 0j,
     )
     model = SLMCZT(
         input_geometry=geometry,
@@ -266,17 +279,21 @@ def _turned_model(camera_pixel_size: tuple[float, float]) -> SLMCZT:
     return model
 
 
-def _blurred_box(coordinate: torch.Tensor, low: float, high: float) -> torch.Tensor:
-    """1 between ``low`` and ``high`` and 0 outside, with each edge blurred by a
-    Gaussian of standard deviation 0.75, in the units of ``coordinate``.
+def _blurred_box(
+    coordinate: torch.Tensor, low: float, high: float
+) -> torch.Tensor:
+    """1 between ``low`` and ``high`` and 0 outside, with each edge blurred by
+    a Gaussian of standard deviation 0.75, in the units of ``coordinate``.
     """
     scale = math.sqrt(2) * 0.75
     return 0.5 * (
-        torch.erf((coordinate - low) / scale) - torch.erf((coordinate - high) / scale)
+        torch.erf((coordinate - low) / scale)
+        - torch.erf((coordinate - high) / scale)
     )
 
 
-# The (y, x) pitch of the camera and the (x, y) zoom of the partial affine, per case.
+# The (y, x) pitch of the camera and the (x, y) zoom of the partial affine, per
+# case.
 TURNED_CAMERAS = {
     "equal pitches": ((20e-6, 20e-6), (1.0, 1.0)),
     "unequal pitches": ((20e-6, 14e-6), (1.0, 1.0)),
@@ -284,18 +301,23 @@ TURNED_CAMERAS = {
 }
 
 
-@pytest.mark.parametrize("camera", TURNED_CAMERAS.values(), ids=list(TURNED_CAMERAS))
+@pytest.mark.parametrize(
+    "camera", TURNED_CAMERAS.values(), ids=list(TURNED_CAMERAS)
+)
 def test_an_l_through_a_camera_turned_by_20_degrees_keeps_its_shape(camera):
-    """The camera is turned by 20 degrees, and the target is an L drawn on its pixels.
-    The light lands on the L in its shape. The image correlates with the target above
-    0.9, and its centroid lies within a pixel of the target's. The target is turned in
-    metres and then zoomed along the camera's x and y, as the lens turns and zooms the
-    image, so the shape holds on unequal pitches and under an anisotropic zoom.
+    """The camera is turned by 20 degrees, and the target is an L drawn on its
+    pixels. The light lands on the L in its shape. The image correlates with
+    the target above 0.9, and its centroid lies within a pixel of the target's.
+    The target is turned in metres and then zoomed along the camera's x and y,
+    as the lens turns and zooms the image, so the shape holds on unequal
+    pitches and under an anisotropic zoom.
     """
     camera_pixel_size, scale_factor = camera
     model = _turned_model(camera_pixel_size)
     with torch.no_grad():
-        model.focal_plane_partial_affine.scale_factor.copy_(torch.tensor(scale_factor))
+        model.focal_plane_partial_affine.scale_factor.copy_(
+            torch.tensor(scale_factor)
+        )
     camera_x, camera_y = model[-1].get_spatial_grid_output()
     # Camera pixels from the centre, x right and y up.
     x = camera_x.double() / camera_pixel_size[1]
@@ -311,8 +333,12 @@ def test_an_l_through_a_camera_turned_by_20_degrees_keeps_its_shape(camera):
     with torch.no_grad():
         image = model().intensity.squeeze().detach().to(torch.float64)
     offset = math.hypot(
-        float((image * x).sum() / image.sum() - (target * x).sum() / target.sum()),
-        float((image * y).sum() / image.sum() - (target * y).sum() / target.sum()),
+        float(
+            (image * x).sum() / image.sum() - (target * x).sum() / target.sum()
+        ),
+        float(
+            (image * y).sum() / image.sum() - (target * y).sum() / target.sum()
+        ),
     )
     image, target = image - image.mean(), target - target.mean()
     correlation = (image * target).sum() / torch.sqrt(
@@ -323,14 +349,14 @@ def test_an_l_through_a_camera_turned_by_20_degrees_keeps_its_shape(camera):
     assert float(correlation) > 0.9
 
 
-# --- the contract with PhaseRetrieverBase -------------------------------------------
+# --- the contract with PhaseRetrieverBase ------------------------------------
 
 
 def test_the_phase_reaches_the_model():
     """A computed phase must be left on the model.
 
-    Otherwise retrieve() reports the hologram that was already there rather than the
-    one just found.
+    Otherwise retrieve() reports the hologram that was already there rather
+    than the one just found.
     """
     model = _model()
     target = _gaussian_target(model, 60e-6)
@@ -345,8 +371,8 @@ def test_the_phase_reaches_the_model():
 def test_retrieve_produces_a_record():
     """A record is still worth having from a retriever that scores nothing.
 
-    The transport aims at the whole target, so there is no region to measure over and
-    the record carries the phase and the timing rather than metrics.
+    The transport aims at the whole target, so there is no region to measure
+    over and the record carries the phase and the timing rather than metrics.
     """
     model = _model()
     target = _gaussian_target(model, 60e-6)
@@ -394,11 +420,15 @@ def test_a_learnable_field_leaves_no_graph_on_the_phase():
 
 
 def test_an_explicit_source_intensity_is_used():
-    """Callers with a measured beam should not be forced through the model's copy."""
+    """Callers with a measured beam should not be forced through the model's
+    copy.
+    """
     model = _model()
     target = _gaussian_target(model, 60e-6)
     grid_x, grid_y = model.virtual_slm.get_slm_grid()
-    narrow = gaussian_beam_intensity(grid_x, grid_y, beam_radius_major=BEAM_RADIUS / 2)
+    narrow = gaussian_beam_intensity(
+        grid_x, grid_y, beam_radius_major=BEAM_RADIUS / 2
+    )
 
     default_phase = _retriever(model, target).retrieve_phase().clone()
     narrow_phase = _retriever(
@@ -408,20 +438,21 @@ def test_an_explicit_source_intensity_is_used():
     assert not torch.allclose(default_phase, narrow_phase)
 
 
-# --- the separable solver, against the plan it never builds -------------------------
+# --- the separable solver, against the plan it never builds ------------------
 
 
 def test_the_separable_map_matches_the_plan_it_never_forms():
     """The one test that would catch the two axes being swapped.
 
-    The solver reads the map off products of two scalings and two one-dimensional
-    kernels, never holding the plan. That plan does exist, and on grids small enough to
-    build it the map has to agree with what it says. A weight applied on the wrong side
-    of the scaling still gives a plausible-looking map, so nothing short of forming the
-    plan pins which target axis each component belongs to.
+    The solver reads the map off products of two scalings and two
+    one-dimensional kernels, never holding the plan. That plan does exist, and
+    on grids small enough to build it the map has to agree with what it says. A
+    weight applied on the wrong side of the scaling still gives a
+    plausible-looking map, so nothing short of forming the plan pins which
+    target axis each component belongs to.
 
-    All four lengths differ, so a transpose that happens to work on a square grid is
-    caught here too.
+    All four lengths differ, so a transpose that happens to work on a square
+    grid is caught here too.
     """
     torch.manual_seed(0)
     epsilon = 5e-2
@@ -442,15 +473,24 @@ def test_the_separable_map_matches_the_plan_it_never_forms():
     )
 
     beam = source / source.sum()
-    scaling, other = _scalings(beam, target / target.sum(), kernel_y, kernel_x, 60)
-    # plan[j, k, L, M] = scaling[j, k] kernel_y[j, L] kernel_x[k, M] other[L, M]
-    plan = torch.einsum("jk,jl,km,lm->jklm", scaling, kernel_y, kernel_x, other)
+    scaling, other = _scalings(
+        beam, target / target.sum(), kernel_y, kernel_x, 60
+    )
+    # plan[j, k, L, M] = scaling[j, k] kernel_y[j, L] kernel_x[k, M] other[L,
+    # M]
+    plan = torch.einsum(
+        "jk,jl,km,lm->jklm", scaling, kernel_y, kernel_x, other
+    )
 
-    # The first moment over each target axis. Compared before dividing by the beam,
-    # which is what the solver divides by and is only the plan's marginal once the
-    # iteration has converged.
-    torch.testing.assert_close(map_y * beam, torch.einsum("jklm,l->jk", plan, target_y))
-    torch.testing.assert_close(map_x * beam, torch.einsum("jklm,m->jk", plan, target_x))
+    # The first moment over each target axis. Compared before dividing by the
+    # beam, which is what the solver divides by and is only the plan's marginal
+    # once the iteration has converged.
+    torch.testing.assert_close(
+        map_y * beam, torch.einsum("jklm,l->jk", plan, target_y)
+    )
+    torch.testing.assert_close(
+        map_x * beam, torch.einsum("jklm,m->jk", plan, target_x)
+    )
 
 
 def _scalings(beam, wanted, kernel_y, kernel_x, iterations):
@@ -464,15 +504,16 @@ def _scalings(beam, wanted, kernel_y, kernel_x, iterations):
     return scaling, other
 
 
-# --- denormal floats ----------------------------------------------------------------
+# --- denormal floats ---------------------------------------------------------
 
 
 @pytest.mark.parametrize("flushing", [False, True])
 def test_the_sweeps_hand_back_the_denormal_setting_they_found(flushing):
-    """The sweeps flush denormals, and the caller's setting comes back afterwards.
+    """The sweeps flush denormals, and the caller's setting comes back
+    afterwards.
 
-    PyTorch has no getter for the setting, so the retriever reads it off a product
-    with a denormal float. Both starting states are checked.
+    PyTorch has no getter for the setting, so the retriever reads it off a
+    product with a denormal float. Both starting states are checked.
     """
     if not torch.set_flush_denormal(flushing):
         pytest.skip("This CPU cannot flush denormal floats.")
@@ -485,18 +526,22 @@ def test_the_sweeps_hand_back_the_denormal_setting_they_found(flushing):
 
 
 def test_flushing_denormals_leaves_the_phase_unchanged(monkeypatch):
-    """Denormals only slow the sweeps down. The phase is the same without the flush."""
+    """Denormals only slow the sweeps down. The phase is the same without the
+    flush.
+    """
     model = _model()
     retriever = _retriever(model, _gaussian_target(model, 60e-6))
     flushed = retriever._transport_phase(50)
 
-    monkeypatch.setattr(optimal_transport, "_flush_denormals", contextlib.nullcontext)
+    monkeypatch.setattr(
+        optimal_transport, "_flush_denormals", contextlib.nullcontext
+    )
     unflushed = retriever._transport_phase(50)
 
     torch.testing.assert_close(flushed, unflushed)
 
 
-# --- rectangular geometry -----------------------------------------------------------
+# --- rectangular geometry ----------------------------------------------------
 
 
 def _rectangular_model() -> SLMCZT:
@@ -527,9 +572,9 @@ def _rectangular_model() -> SLMCZT:
 def test_a_rectangular_model_reaches_the_radius_asked_for():
     """Neither plane is square and they hold different numbers of samples.
 
-    The kernel is one rectangular matrix per axis, so each plane keeps its own shape.
-    Squaring either of them, or sharing one grid between them, would shear the map and
-    miss this radius.
+    The kernel is one rectangular matrix per axis, so each plane keeps its own
+    shape. Squaring either of them, or sharing one grid between them, would
+    shear the map and miss this radius.
     """
     model = _rectangular_model()
     wanted = 60e-6
@@ -543,18 +588,26 @@ def test_a_rectangular_model_reaches_the_radius_asked_for():
     axis = (
         torch.arange(image.shape[0], dtype=torch.float64) - image.shape[0] // 2
     ) * 14e-6
-    profile = (image.sum(dim=1).to(torch.float64) - image.sum(dim=1).min()).clamp(min=0)
+    profile = (
+        image.sum(dim=1).to(torch.float64) - image.sum(dim=1).min()
+    ).clamp(min=0)
     centre = (profile * axis).sum() / profile.sum()
-    radius = 2 * ((profile * (axis - centre) ** 2).sum() / profile.sum()).sqrt()
+    radius = (
+        2 * ((profile * (axis - centre) ** 2).sum() / profile.sum()).sqrt()
+    )
 
-    assert float(radius) == pytest.approx(math.hypot(wanted, focal_spot), rel=0.3)
+    assert float(radius) == pytest.approx(
+        math.hypot(wanted, focal_spot), rel=0.3
+    )
 
 
-# --- progress reporting -------------------------------------------------------------
+# --- progress reporting ------------------------------------------------------
 
 
 class _CountingBar:
-    """Stands in for a :class:`~hologradpy.utils.ProgressBar`, counting what it gets."""
+    """Stands in for a :class:`~hologradpy.utils.ProgressBar`, counting what it
+    gets.
+    """
 
     def __init__(self) -> None:
         self.resets: list[int | None] = []
@@ -570,8 +623,8 @@ class _CountingBar:
 def test_a_borrowed_progress_bar_advances_once_per_sinkhorn_sweep():
     """A caller's bar has to move.
 
-    The retriever used to accept one and quietly ignore it, so anything driving it saw
-    nothing happen through the longest part of the run.
+    The retriever used to accept one and quietly ignore it, so anything driving
+    it saw nothing happen through the longest part of the run.
     """
     model = _model()
     target = _gaussian_target(model, 60e-6)

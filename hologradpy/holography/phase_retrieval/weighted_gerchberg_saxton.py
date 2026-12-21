@@ -13,16 +13,17 @@ from .recorder import RetrievalRun
 
 
 class WeightedGerchbergSaxtonPhaseRetriever(PhaseRetrieverBase):
-    """Focal spots of set relative intensities, by adaptive weighted Gerchberg-Saxton.
+    """Focal spots of set relative intensities, by adaptive weighted
+    Gerchberg-Saxton.
 
-    The algorithm of D. Kim et al., Opt. Lett. 44, 3178 (2019). The field is evaluated
-    at the spots only, as a sum over the SLM pixels (R. Di Leonardo et al., Opt.
-    Express 15, 1913 (2007)), so each spot lands exactly at its position
-    (:func:`~hologradpy.fourier_optics.focal_field`). An iteration costs two matrix
-    products, which grow with the number of spots.
+    The algorithm of D. Kim et al., Opt. Lett. 44, 3178 (2019). The field is
+    evaluated at the spots only, as a sum over the SLM pixels (R. Di Leonardo
+    et al., Opt. Express 15, 1913 (2007)), so each spot lands exactly at its
+    position (:func:`~hologradpy.fourier_optics.focal_field`). An iteration
+    costs two matrix products, which grow with the number of spots.
 
-    The beam is the model's SLM field. Light falls on the SLM only, and the phase of the
-    beam is corrected on the SLM.
+    The beam is the model's SLM field. Light falls on the SLM only, and the
+    phase of the beam is corrected on the SLM.
     """
 
     def __init__(
@@ -35,21 +36,23 @@ class WeightedGerchbergSaxtonPhaseRetriever(PhaseRetrieverBase):
     ) -> None:
         """
         Args:
-            slm_camera_model: The model of the optical system. Its SLM field, virtual
-                SLM and focal length are used.
-            spot_array: The positions and the relative intensities of the spots, within
-                the field the SLM addresses. Every intensity is above zero.
-            init_slm_phase: The SLM phase to start from, such as the hologram being
-                corrected. Defaults to a random phase drawn with ``seed``.
-            focal_phase_iterations: For how many iterations the focal-plane phase
-                follows the field, at least 1. After them it is held while the weights
-                keep adapting. With ``init_slm_phase``, 1 holds the focal-plane phase
-                of that hologram.
+            slm_camera_model: The model of the optical system. Its SLM field,
+                virtual SLM and focal length are used.
+            spot_array: The positions and the relative intensities of the
+                spots, within the field the SLM addresses. Every intensity is
+                above zero.
+            init_slm_phase: The SLM phase to start from, such as the hologram
+                being corrected. Defaults to a random phase drawn with
+                ``seed``.
+            focal_phase_iterations: For how many iterations the focal-plane
+                phase follows the field, at least 1. After them it is held
+                while the weights keep adapting. With ``init_slm_phase``, 1
+                holds the focal-plane phase of that hologram.
             seed: Seeds the random starting phase.
 
         Raises:
-            ValueError: A spot has zero intensity or lies beyond the field the SLM
-                addresses. ``focal_phase_iterations`` is below 1.
+            ValueError: A spot has zero intensity or lies beyond the field the
+                SLM addresses. ``focal_phase_iterations`` is below 1.
         """
         super().__init__(slm_camera_model)
 
@@ -68,8 +71,8 @@ class WeightedGerchbergSaxtonPhaseRetriever(PhaseRetrieverBase):
         """The positions and the relative intensities of the spots.
 
         Raises:
-            ValueError: On setting, a spot has zero intensity or lies beyond the field
-                the SLM addresses.
+            ValueError: On setting, a spot has zero intensity or lies beyond
+                the field the SLM addresses.
         """
         return self._spot_array
 
@@ -78,10 +81,13 @@ class WeightedGerchbergSaxtonPhaseRetriever(PhaseRetrieverBase):
         dark = spot_array.intensities == 0
         if dark.any():
             raise ValueError(
-                f"Intensities {np.flatnonzero(dark).tolist()} are zero. Weighted "
-                "Gerchberg-Saxton divides by the intensity of each spot."
+                f"Intensities {np.flatnonzero(dark).tolist()} are zero. "
+                "Weighted Gerchberg-Saxton divides by the intensity of each "
+                "spot."
             )
-        spot_array.check_addressable(self.slm_camera_model.addressable_half_extent())
+        spot_array.check_addressable(
+            self.slm_camera_model.addressable_half_extent()
+        )
         self._spot_array = spot_array
 
     def retrieve_phase(
@@ -97,10 +103,12 @@ class WeightedGerchbergSaxtonPhaseRetriever(PhaseRetrieverBase):
 
         Args:
             number_of_iterations: Gerchberg-Saxton iterations.
-            run: The run to record into. A new one is made when none is given. Its loss
-                is the squared error of the spots' fractions of the light in them.
+            run: The run to record into. A new one is made when none is given.
+                Its loss is the squared error of the spots' fractions of the
+                light in them.
             verbose: Show a progress bar when one is not supplied.
-            progress_bar: A bar to borrow, reset here and handed back untouched.
+            progress_bar: A bar to borrow, reset here and handed back
+                untouched.
 
         Returns:
             torch.Tensor: The phase the SLM is now showing.
@@ -108,17 +116,21 @@ class WeightedGerchbergSaxtonPhaseRetriever(PhaseRetrieverBase):
         self.timer.start()
         self.run = run if run is not None else RetrievalRun()
         with self._show_progress(
-            number_of_iterations, "Weighted Gerchberg-Saxton", verbose, progress_bar
+            number_of_iterations,
+            "Weighted Gerchberg-Saxton",
+            verbose,
+            progress_bar,
         ):
             self._iterate(number_of_iterations)
         self.timer.stop()
         return self.slm_camera_model.virtual_slm.get_phase().detach()
 
     def _iterate(self, number_of_iterations: int) -> None:
-        """Iterate, and set the virtual SLM to the result, beam phase corrected.
+        """Iterate, and set the virtual SLM to the result, beam phase
+        corrected.
 
-        A recorded step is read off the SLM, so the SLM is also set at every iteration
-        while steps are recorded.
+        A recorded step is read off the SLM, so the SLM is also set at every
+        iteration while steps are recorded.
         """
         model = self.slm_camera_model
         with torch.no_grad():
@@ -150,14 +162,16 @@ class WeightedGerchbergSaxtonPhaseRetriever(PhaseRetrieverBase):
             )
 
         def set_slm_phase(field_phase: torch.Tensor) -> None:
-            """Set the SLM to the phase that turns the beam into a field of phase
-            ``field_phase``.
+            """Set the SLM to the phase that turns the beam into a field of
+            phase ``field_phase``.
             """
             phase = torch.remainder(field_phase - beam.angle(), 2 * torch.pi)
             model.get(VirtualSLM).set_phase(phase.to(torch.float32))
 
         weights = torch.as_tensor(
-            self.spot_array.intensities, dtype=amplitude.dtype, device=self.device
+            self.spot_array.intensities,
+            dtype=amplitude.dtype,
+            device=self.device,
         )
         weights = weights / weights.sum()
         target_amplitude = weights.sqrt()
@@ -167,30 +181,38 @@ class WeightedGerchbergSaxtonPhaseRetriever(PhaseRetrieverBase):
             field_phase = (
                 2 * torch.pi * torch.rand((height, width), generator=generator)
             )
-            field_phase = field_phase.to(device=self.device, dtype=amplitude.dtype)
+            field_phase = field_phase.to(
+                device=self.device, dtype=amplitude.dtype
+            )
         else:
             field_phase = (
                 torch.as_tensor(
-                    self.init_slm_phase, dtype=amplitude.dtype, device=self.device
+                    self.init_slm_phase,
+                    dtype=amplitude.dtype,
+                    device=self.device,
                 )
                 + beam.angle()
             )
 
         focal_phase = None
         for iteration in range(number_of_iterations):
-            spot_field = propagate_to_spots(amplitude * torch.exp(1j * field_phase))
+            spot_field = propagate_to_spots(
+                amplitude * torch.exp(1j * field_phase)
+            )
             spot_intensity = spot_field.abs() ** 2
             fractions = spot_intensity / spot_intensity.sum()
             self.run.record_loss(float(((fractions - weights) ** 2).sum()))
 
-            # Each spot's target amplitude is weighted by how far it falls short, as
-            # in Kim et al.
+            # Each spot's target amplitude is weighted by how far it falls
+            # short, as in Kim et al.
             shortfall = (spot_intensity / weights).sqrt()
             target_amplitude = target_amplitude * shortfall.mean() / shortfall
             if iteration < self.focal_phase_iterations or focal_phase is None:
                 focal_phase = torch.exp(1j * spot_field.angle())
 
-            field_phase = propagate_from_spots(target_amplitude * focal_phase).angle()
+            field_phase = propagate_from_spots(
+                target_amplitude * focal_phase
+            ).angle()
             if self.run.steps is not None:
                 set_slm_phase(field_phase)
             self.run.record_iteration(iteration + 1, model)

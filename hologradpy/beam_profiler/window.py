@@ -28,7 +28,13 @@ from .controls import _Controls
 from .fitting import _SHAPES, _Analysis, _longer_side, _sample_numbers
 from .image_view import _ImagePlots
 from .look import _LOOK, _dark_look, _taskbar_icon_filter
-from .markers import _Marker, _MarkerList, _markers_json, _read_markers, _reoriented
+from .markers import (
+    _Marker,
+    _MarkerList,
+    _markers_json,
+    _read_markers,
+    _reoriented,
+)
 from .markers_tab import _MarkersTab
 from .panel_text import _device_text, _numbers_text, _status_text
 from .settings import _read_settings, _settings_json, _WindowSettings
@@ -52,33 +58,36 @@ def profile_beam(
     fits: Mapping[str, Callable[..., ArrayLike]] | None = None,
     data_folder: str | os.PathLike | None = None,
 ) -> None:
-    """Show ``camera`` live in a window, track the beam, and return when the window is
-    closed.
+    """Show ``camera`` live in a window, track the beam, and return when the
+    window is closed.
 
     Args:
-        camera: The camera, or a mapping of names to functions that each open a camera.
-            The window opens the mapping's first camera. A driver that
+        camera: The camera, or a mapping of names to functions that each open a
+            camera. The window opens the mapping's first camera. A driver that
             :func:`~hologradpy.hardware.as_native.as_camera` wraps is accepted.
-        fits: The user's fit functions, by their names in the Fit box. Each takes x and
-            y in micrometres from the Gaussian fit's centre, then its parameters by
-            their names, and returns the counts above the background. A parameter
-            starts at its default, or at 1. For example, a ring::
+        fits: The user's fit functions, by their names in the Fit box. Each
+            takes x and y in micrometres from the Gaussian fit's centre, then
+            its parameters by their names, and returns the counts above the
+            background. A parameter starts at its default, or at 1. For
+            example, a ring::
 
                 from hologradpy.profiles.amplitude import gaussian_ring
 
                 def ring(x, y, amplitude=500.0, radius=100.0, width=20.0):
-                    return gaussian_ring(x, y, 0.0, 0.0, radius, width, amplitude)
+                    return gaussian_ring(
+                        x, y, 0.0, 0.0, radius, width, amplitude
+                    )
 
                 profile_beam(camera, fits={"Ring": ring})
 
         data_folder: The folder that the file dialogs open in, each in its own
-            subfolder: Capture image in captures, Record in timed_series, the Markers
-            tab in markers and the Settings tab in settings. A dialog makes its
-            subfolder. If None, the working folder.
+            subfolder: Capture image in captures, Record in timed_series, the
+            Markers tab in markers and the Settings tab in settings. A dialog
+            makes its subfolder. If None, the working folder.
 
     Raises:
-        ValueError: ``camera`` is an empty mapping, or a function of ``fits`` fails
-            its check, for example with a parameter named ``peak``.
+        ValueError: ``camera`` is an empty mapping, or a function of ``fits``
+            fails its check, for example with a parameter named ``peak``.
     """
     with _dark_look():
         window = _ProfilerWindow(camera, fits, data_folder)
@@ -90,11 +99,12 @@ class _AnalysedFrame:
     """A frame that the window took, with its analysis.
 
     Attributes:
-        frame: The frame, averaged over the number of frames in Frames averaged.
+        frame: The frame, averaged over the number of frames in Frames
+            averaged.
         analysis: What the fit found in the frame.
         time: When the frame was taken.
-        camera_data: The geometry of the frames shown, at the frame's exposure and
-            gain.
+        camera_data: The geometry of the frames shown, at the frame's exposure
+            and gain.
     """
 
     frame: NDArray[np.float64]
@@ -104,8 +114,9 @@ class _AnalysedFrame:
 
 
 class _ProfilerWindow:
-    """The window of :func:`profile_beam`. An exception in an update or a control closes
-    the window. :attr:`error` keeps it, and :meth:`run` raises it.
+    """The window of :func:`profile_beam`. An exception in an update or a
+    control closes the window. :attr:`error` keeps it, and :meth:`run` raises
+    it.
     """
 
     def __init__(
@@ -126,8 +137,11 @@ class _ProfilerWindow:
         self._recording: _Recording | None = None
         self._series: TimedSeries | None = None
         self._redrawn = -math.inf
-        # The folder that the file dialogs open in, with a subfolder per kind of file.
-        self._data_folder = Path.cwd() if data_folder is None else Path(data_folder)
+        # The folder that the file dialogs open in, with a subfolder per kind
+        # of file.
+        self._data_folder = (
+            Path.cwd() if data_folder is None else Path(data_folder)
+        )
         self._message = ""
 
         self._widget = QtWidgets.QWidget()
@@ -210,12 +224,12 @@ class _ProfilerWindow:
         """Show the window, and update it until it is closed.
 
         Raises:
-            Exception: The exception from an update or a control that closed the
-                window. If the clean-up fails after it, the clean-up's exception is
-                raised, with this one as its context.
+            Exception: The exception from an update or a control that closed
+                the window. If the clean-up fails after it, the clean-up's
+                exception is raised, with this one as its context.
         """
-        # A loop of its own, which ends when the window is deleted on closing, so a
-        # figure left open elsewhere doesn't keep this function waiting.
+        # A loop of its own, which ends when the window is deleted on closing,
+        # so a figure left open elsewhere doesn't keep this function waiting.
         loop = QtCore.QEventLoop()
         self._widget.destroyed.connect(loop.quit)
         self._widget.show()
@@ -241,17 +255,17 @@ class _ProfilerWindow:
                     recording, self._recording = self._recording, None
                     recording.finish()
             finally:
-                # Exited as a with block exits, so an exception from the clean-up has
-                # the exception raised above as its context.
+                # Exited as a with block exits, so an exception from the
+                # clean-up has the exception raised above as its context.
                 self._cameras.closing.__exit__(*sys.exc_info())
 
     def _guarded(self, slot: Callable[..., None]) -> Callable[..., None]:
-        """Return ``slot`` wrapped for Qt. An exception stops the updates and closes the
-        window, and :attr:`error` keeps the first one.
+        """Return ``slot`` wrapped for Qt. An exception stops the updates and
+        closes the window, and :attr:`error` keeps the first one.
 
-        - If :meth:`run` is updating the window, end its loop, and let it close the
-          window. Qt deletes a window's dialogs with the window, so the window closes
-          after any dialog open over it has returned.
+        - If :meth:`run` is updating the window, end its loop, and let it close
+          the window. Qt deletes a window's dialogs with the window, so the
+          window closes after any dialog open over it has returned.
         """
 
         def run(*args) -> None:
@@ -272,12 +286,14 @@ class _ProfilerWindow:
 
     # The update, and the drawing of the Beam profiler page.
     def _update(self) -> None:
-        """Take a new frame, fit it, take a step of the continuous autoexposure, keep a
-        sample of the recording, and draw the open page.
+        """Take a new frame, fit it, take a step of the continuous
+        autoexposure, keep a sample of the recording, and draw the open page.
 
         - If Fit beam is unticked, don't fit the frame.
         """
-        frame, camera_data = self._cameras.take_frame(self._controls.averaging.value())
+        frame, camera_data = self._cameras.take_frame(
+            self._controls.averaging.value()
+        )
         taken = datetime.now()
         clock = time.perf_counter()
         limits = self._controls.fit_limits
@@ -294,45 +310,65 @@ class _ProfilerWindow:
             self._sample(self._recording, clock, frame, analysis)
         if self._pages.currentIndex() == 0:
             self._show_frame(frame, analysis, limits.rms_width)
-        elif self._recording is not None and clock - self._redrawn >= _REDRAW_INTERVAL:
+        elif (
+            self._recording is not None
+            and clock - self._redrawn >= _REDRAW_INTERVAL
+        ):
             self._redrawn = clock
             self._show_series()
-            self._series_page.status.setText(_recording_text(self._recording, clock))
+            self._series_page.status.setText(
+                _recording_text(self._recording, clock)
+            )
 
     def _analyse_frame(
         self, frame: NDArray[np.float64], limits: _FitLimits
     ) -> _Analysis:
-        """Fit the chosen fit to ``frame`` within ``limits``, and return the analysis.
-        The fit reads the camera's geometry as the window shows it, so a closed camera's
-        last frame can be fitted again.
+        """Fit the chosen fit to ``frame`` within ``limits``, and return the
+        analysis. The fit reads the camera's geometry as the window shows it,
+        so a closed camera's last frame can be fitted again.
 
         - If Fit beam is unticked, don't fit the frame.
         """
         return self._tracker.analyse(
-            frame, self._cameras.geometry, self._controls.fit_beam.isChecked(), limits
+            frame,
+            self._cameras.geometry,
+            self._controls.fit_beam.isChecked(),
+            limits,
         )
 
     def _show_frame(
-        self, frame: NDArray[np.float64], analysis: _Analysis, rms_width: float | None
+        self,
+        frame: NDArray[np.float64],
+        analysis: _Analysis,
+        rms_width: float | None,
     ) -> None:
         """Draw the Beam profiler page: the frame, its fit and the status."""
         self._show_analysis(frame, analysis, rms_width)
         self._show_status(frame)
 
     def _show_analysis(
-        self, frame: NDArray[np.float64], analysis: _Analysis, rms_width: float | None
+        self,
+        frame: NDArray[np.float64],
+        analysis: _Analysis,
+        rms_width: float | None,
     ) -> None:
-        """Draw ``frame`` and its fit on the image, and show the fit's values in the
-        Parameters table and its numbers in the panel. Enable Mark beam if the fit found
-        a beam.
+        """Draw ``frame`` and its fit on the image, and show the fit's values
+        in the Parameters table and its numbers in the panel. Enable Mark beam
+        if the fit found a beam.
 
         - If Follow beam is ticked, centre the view on the beam.
         """
-        # A function of the user's keeps the Gaussian beam that tracks it, undrawn, as
-        # does a failed fit.
-        ellipse_drawn = analysis.fitted is not None and self._tracker.function is None
+        # A function of the user's keeps the Gaussian beam that tracks it,
+        # undrawn, as does a failed fit.
+        ellipse_drawn = (
+            analysis.fitted is not None and self._tracker.function is None
+        )
         self._image.show_frame(
-            frame, analysis, self._controls.image_options, rms_width, ellipse_drawn
+            frame,
+            analysis,
+            self._controls.image_options,
+            rms_width,
+            ellipse_drawn,
         )
         self._show_parameter_values()
         beam = analysis.beam
@@ -342,7 +378,9 @@ class _ProfilerWindow:
             self._image.centre_on(beam)
 
     def _redraw_frame(self, *_) -> None:
-        """Redraw the shown frame in the image and the inset, and span their colours."""
+        """Redraw the shown frame in the image and the inset, and span their
+        colours.
+        """
         self._image.redraw(self._controls.image_options)
 
     def _show_levels(self, *_) -> None:
@@ -352,8 +390,8 @@ class _ProfilerWindow:
     def _show_lines(self, lines: bool) -> None:
         """Show the profile ``lines``, or hide them, and draw the profiles.
 
-        - If ``lines`` is True, cross the lines at the beam's centre, or at the sensor's
-          centre without a beam.
+        - If ``lines`` is True, cross the lines at the beam's centre, or at the
+          sensor's centre without a beam.
         """
         beam = self._tracker.beam
         centre = (0.0, 0.0) if beam is None else (beam.shift_x, beam.shift_y)
@@ -366,12 +404,16 @@ class _ProfilerWindow:
         """
         shown = self._markers_tab.markers_shown.isChecked()
         self._image.show_markers(
-            [marker for marker in self._marker_list.markers if shown and marker.shown]
+            [
+                marker
+                for marker in self._marker_list.markers
+                if shown and marker.shown
+            ]
         )
 
     def _show_numbers(self, *_) -> None:
-        """Show the last frame's numbers in the panel. Before the first frame, show
-        none.
+        """Show the last frame's numbers in the panel. Before the first frame,
+        show none.
         """
         last = self._last_frame
         if last is not None:
@@ -404,8 +446,8 @@ class _ProfilerWindow:
         )
 
     def _show_sizes(self, diameters: bool) -> None:
-        """Give the beam's 1/e^2 diameters, twice its radii, or its radii, in the panel,
-        the Parameters table and on the Timed series page.
+        """Give the beam's 1/e^2 diameters, twice its radii, or its radii, in
+        the panel, the Parameters table and on the Timed series page.
         """
         self._show_numbers()
         self._show_parameters()
@@ -416,8 +458,10 @@ class _ProfilerWindow:
     def _clicked(self, event) -> None:
         """Act on a left click on the sensor, by the pressed click button.
 
-        - If Track spot is pressed, release it, and start at the spot under the click.
-        - If Add marker... is pressed, release it, and add a marker at the click.
+        - If Track spot is pressed, release it, and start at the spot under the
+          click.
+        - If Add marker... is pressed, release it, and add a marker at the
+          click.
         - If Profile lines is pressed, cross the lines at the click.
         - If no button is pressed, do nothing.
         """
@@ -425,7 +469,9 @@ class _ProfilerWindow:
         if point is None:
             return
         geometry = self._cameras.geometry
-        column, row = metres_to_pixel(point, geometry.pixel_size, geometry.resolution)
+        column, row = metres_to_pixel(
+            point, geometry.pixel_size, geometry.resolution
+        )
         if self._controls.track_button.isChecked():
             self._controls.track_button.setChecked(False)
             self._tracker.start_at(column, row)
@@ -439,11 +485,11 @@ class _ProfilerWindow:
 
     # The fit.
     def _set_fit(self, fit: str) -> None:
-        """Fit ``fit`` to the shown frame and from the next update on, starting at the
-        box's centre.
+        """Fit ``fit`` to the shown frame and from the next update on, starting
+        at the box's centre.
 
-        - If the last fit or ``fit`` is a function of the user's, keep tracking the last
-          Gaussian beam.
+        - If the last fit or ``fit`` is a function of the user's, keep tracking
+          the last Gaussian beam.
         - Before the first frame, fit nothing until the next update.
         """
         self._tracker.choose(fit)
@@ -459,8 +505,8 @@ class _ProfilerWindow:
             self._show_analysis(last.frame, analysis, limits.rms_width)
 
     def _set_fitting(self, fitting: bool) -> None:
-        """Start fitting at the brightest spot from the next update on, or stop fitting,
-        and forget the last fit and its box.
+        """Start fitting at the brightest spot from the next update on, or stop
+        fitting, and forget the last fit and its box.
 
         - If ``fitting`` is False, release Track spot.
         """
@@ -470,8 +516,8 @@ class _ProfilerWindow:
         self._set_controls_enabled()
 
     def _show_parameters(self) -> None:
-        """List the chosen fit's parameters in the Parameters table, with their values
-        and Fit boxes.
+        """List the chosen fit's parameters in the Parameters table, with their
+        values and Fit boxes.
         """
         tracker = self._tracker
         self._controls.show_parameters(
@@ -482,8 +528,8 @@ class _ProfilerWindow:
         )
 
     def _show_parameter_values(self) -> None:
-        """Show the last fit's values of the fitted parameters in the Parameters
-        table.
+        """Show the last fit's values of the fitted parameters in the
+        Parameters table.
         """
         tracker = self._tracker
         self._controls.show_parameter_values(
@@ -491,8 +537,8 @@ class _ProfilerWindow:
         )
 
     def _edit_parameter(self, item: QtWidgets.QTableWidgetItem) -> None:
-        """Take a change of the Parameters table's ``item``: a Fit box, or a typed
-        value.
+        """Take a change of the Parameters table's ``item``: a Fit box, or a
+        typed value.
         """
         row, column = item.row(), item.column()
         key, _, scale = self._controls.table_rows[row]
@@ -509,8 +555,8 @@ class _ProfilerWindow:
         self._show_parameters()
 
     def _set_controls_enabled(self, *_) -> None:
-        """Grey out the controls that a recording holds fixed while it runs, and the
-        exposure and the gain while continuous autoexposure runs.
+        """Grey out the controls that a recording holds fixed while it runs,
+        and the exposure and the gain while continuous autoexposure runs.
         """
         free = self._recording is None
         controls = self._controls
@@ -530,10 +576,11 @@ class _ProfilerWindow:
 
     # The camera.
     def _open_camera(self, name: str) -> None:
-        """Open the camera called ``name``, and fit the window to it, with its markers,
-        the Turn box at 0 degrees and the flips unticked.
+        """Open the camera called ``name``, and fit the window to it, with its
+        markers, the Turn box at 0 degrees and the flips unticked.
 
-        - If the camera or the window fails, close the camera, and raise the error.
+        - If the camera or the window fails, close the camera, and raise the
+          error.
         """
         self._cameras.open(name)
         try:
@@ -546,11 +593,12 @@ class _ProfilerWindow:
             raise
 
     def _reopen_camera(self) -> None:
-        """Open the camera that Stop closed, with the turn and the flips of the Settings
-        tab and the exposure and the gain of the Camera tab. Keep the view, the fit and
-        the markers.
+        """Open the camera that Stop closed, with the turn and the flips of the
+        Settings tab and the exposure and the gain of the Camera tab. Keep the
+        view, the fit and the markers.
 
-        - If the camera or the window fails, close the camera, and raise the error.
+        - If the camera or the window fails, close the camera, and raise the
+          error.
         """
         controls = self._controls
         self._cameras.reopen(
@@ -566,10 +614,11 @@ class _ProfilerWindow:
             raise
 
     def _choose_camera(self, name: str) -> None:
-        """Close the open camera, open the camera called ``name``, and show a frame of
-        it.
+        """Close the open camera, open the camera called ``name``, and show a
+        frame of it.
 
-        - If ``name`` fails to open, open the old camera again, and show a warning.
+        - If ``name`` fails to open, open the old camera again, and show a
+          warning.
         """
         old = self._cameras.name
         self._marker_list.keep(old, self._unturned_markers())
@@ -583,18 +632,20 @@ class _ProfilerWindow:
         self._update()
 
     def _reorient(self, *_) -> None:
-        """Mount the open camera with the turn and the flips of the Settings tab,
-        counted from the orientation it opened in. Move the markers, and the centres
-        and the angles of the window's own fits, with the image. Fit the window to the
-        camera, and show a frame.
+        """Mount the open camera with the turn and the flips of the Settings
+        tab, counted from the orientation it opened in. Move the markers, and
+        the centres and the angles of the window's own fits, with the image.
+        Fit the window to the camera, and show a frame.
 
-        - If the camera can't be reoriented, show a warning, set the Turn box to 0
-          degrees and untick the flips.
-        - If the turn swaps x and y, and a fit holds one coordinate of its centre, hold
-          the other coordinate.
+        - If the camera can't be reoriented, show a warning, set the Turn box
+          to 0 degrees and untick the flips.
+        - If the turn swaps x and y, and a fit holds one coordinate of its
+          centre, hold the other coordinate.
         """
         try:
-            before, after = self._cameras.reorient(self._controls.turn_box_orientation)
+            before, after = self._cameras.reorient(
+                self._controls.turn_box_orientation
+            )
         except NotImplementedError as error:
             self._controls.set_turn_boxes(CameraOrientation())
             self._warn(f"{self._cameras.name} can't be reoriented: {error}")
@@ -606,14 +657,16 @@ class _ProfilerWindow:
         self._update()
 
     def _show_camera(self) -> None:
-        """Fit the window to the open camera, and start the fit again at the brightest
-        spot.
+        """Fit the window to the open camera, and start the fit again at the
+        brightest spot.
         """
         camera = self._cameras.camera
         # The last frame has the old camera's geometry.
         self._last_frame = None
         self._image.set_geometry(
-            self._cameras.geometry, camera.max_pixel_value, camera.saturation_level
+            self._cameras.geometry,
+            camera.max_pixel_value,
+            camera.saturation_level,
         )
         self._controls.show_camera(
             self._cameras.name,
@@ -645,7 +698,8 @@ class _ProfilerWindow:
         self._controls.show_exposure(camera.get_exposure(), camera.get_gain())
 
     def _autoexpose(self, *_) -> None:
-        """Bring the peak in the fit's box to the Autoexpose to fraction of full scale.
+        """Bring the peak in the fit's box to the Autoexpose to fraction of
+        full scale.
 
         - If the window has no box, bring the whole frame's peak there.
         """
@@ -659,7 +713,8 @@ class _ProfilerWindow:
     def _stop_or_start(self, *_) -> None:
         """Halt the updates, or resume them.
 
-        - If the window opened the camera, close it on Stop, and open it again on Start.
+        - If the window opened the camera, close it on Stop, and open it again
+          on Start.
         - If the camera fails to open again, show a warning, and stay stopped.
         """
         if self._timer.isActive():
@@ -682,8 +737,9 @@ class _ProfilerWindow:
 
     # The markers.
     def _unturned_markers(self) -> list[_Marker]:
-        """Return the open camera's markers as they show in the orientation the camera
-        opened in, with the Turn box at 0 degrees and the flips unticked.
+        """Return the open camera's markers as they show in the orientation the
+        camera opened in, with the Turn box at 0 degrees and the flips
+        unticked.
 
         - If the camera can't be reoriented, return the markers as they are.
         """
@@ -697,17 +753,17 @@ class _ProfilerWindow:
         return _reoriented(markers, self._cameras.camera, shown, opened)
 
     def _mark_beam_centre(self, *_) -> None:
-        """Ask for a description, and add a marker at the beam's centre as it was when
-        the button was pressed.
+        """Ask for a description, and add a marker at the beam's centre as it
+        was when the button was pressed.
         """
         beam = self._tracker.beam
         if beam is not None:
             self._add_marker(beam.shift_x, beam.shift_y)
 
     def _add_marker(self, x: float, y: float) -> None:
-        """Ask for a description, and add a marker with it at ``(x, y)`` in metres, with
-        the time the dialog opened. The dialog offers the first "Beam N" that no marker
-        holds.
+        """Ask for a description, and add a marker with it at ``(x, y)`` in
+        metres, with the time the dialog opened. The dialog offers the first
+        "Beam N" that no marker holds.
 
         - If the dialog is cancelled, add nothing.
         """
@@ -731,15 +787,15 @@ class _ProfilerWindow:
         self._show_numbers()
 
     def _choose_offset(self, *_) -> None:
-        """Measure the beam's offset from the marker that the Offset from box chooses,
-        and show the numbers.
+        """Measure the beam's offset from the marker that the Offset from box
+        chooses, and show the numbers.
         """
         self._marker_list.offset_row = self._markers_tab.offset_row
         self._show_numbers()
 
     def _edit_marker(self, item: QtWidgets.QTableWidgetItem) -> None:
-        """Take the edited ``item`` of the table into its marker, and draw the markers.
-        The description's item holds the marker's box.
+        """Take the edited ``item`` of the table into its marker, and draw the
+        markers. The description's item holds the marker's box.
 
         - If an edited position isn't a finite number, put the old one back.
         """
@@ -754,7 +810,9 @@ class _ProfilerWindow:
             except ValueError:
                 value = math.nan
             if math.isfinite(value):
-                marker = replace(marker, **{"x" if column == 1 else "y": value})
+                marker = replace(
+                    marker, **{"x" if column == 1 else "y": value}
+                )
         self._marker_list.replace(row, marker)
         self._markers_tab.show_marker(row, marker)
         self._draw_markers()
@@ -766,10 +824,10 @@ class _ProfilerWindow:
         self._show_markers()
 
     def _save_markers(self, *_) -> None:
-        """Save the markers' descriptions, positions, boxes and times as JSON, to the
-        file that a save dialog chooses. The positions are in micrometres from the
-        sensor's centre, with y up, where the markers show with the Turn box at 0
-        degrees and the flips unticked.
+        """Save the markers' descriptions, positions, boxes and times as JSON,
+        to the file that a save dialog chooses. The positions are in
+        micrometres from the sensor's centre, with y up, where the markers show
+        with the Turn box at 0 degrees and the flips unticked.
         """
         path = self._ask_save(
             "Save the markers", "markers", "markers", ".json", "JSON (*.json)"
@@ -777,15 +835,18 @@ class _ProfilerWindow:
         if path is None:
             return
         try:
-            path.write_text(_markers_json(self._unturned_markers()), encoding="utf-8")
+            path.write_text(
+                _markers_json(self._unturned_markers()), encoding="utf-8"
+            )
         except OSError as error:
             self._warn(f"Saving the markers failed: {error}")
 
     def _load_markers(self, *_) -> None:
-        """Replace the markers with those of a JSON file that an open dialog chooses,
-        and set the Offset from box to None. The file's positions are where the markers
-        show with the Turn box at 0 degrees and the flips unticked, and the markers
-        move with the image to the turn and the flips shown.
+        """Replace the markers with those of a JSON file that an open dialog
+        chooses, and set the Offset from box to None. The file's positions are
+        where the markers show with the Turn box at 0 degrees and the flips
+        unticked, and the markers move with the image to the turn and the flips
+        shown.
 
         - If a marker has no "shown", tick its box.
         - If a marker's "time" is missing or null, give it no time.
@@ -796,14 +857,22 @@ class _ProfilerWindow:
             return
         try:
             markers = _read_markers(path)
-        except (OSError, ValueError, KeyError, TypeError, OverflowError) as error:
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            TypeError,
+            OverflowError,
+        ) as error:
             self._warn(f"{path.name} holds no markers: {error}")
             return
         opened = self._cameras.opened
         if opened is not None:
             shown = self._controls.turn_box_orientation.compose(opened)
             if shown != opened:
-                markers = _reoriented(markers, self._cameras.camera, opened, shown)
+                markers = _reoriented(
+                    markers, self._cameras.camera, opened, shown
+                )
         self._marker_list.load(markers)
         self._show_markers()
 
@@ -815,7 +884,8 @@ class _ProfilerWindow:
         frame: NDArray[np.float64],
         analysis: _Analysis,
     ) -> None:
-        """Keep the update at ``clock`` as a sample of ``recording`` if one is due.
+        """Keep the update at ``clock`` as a sample of ``recording`` if one is
+        due.
 
         - If the recording's duration has passed, stop it instead.
         """
@@ -826,15 +896,15 @@ class _ProfilerWindow:
             recording.add(clock, frame, numbers)
 
     def _offer_keys(self) -> None:
-        """Offer the chosen fit's numbers in the Plot box, unless the page shows a
-        recorded series.
+        """Offer the chosen fit's numbers in the Plot box, unless the page
+        shows a recorded series.
         """
         if self._series is None and self._recording is None:
             self._series_page.set_keys(self._tracker.recorded_keys())
 
     def _record(self, *_) -> None:
-        """Start a recording into a file that a save dialog chooses, or stop the one
-        that runs.
+        """Start a recording into a file that a save dialog chooses, or stop
+        the one that runs.
 
         - If the dialog is cancelled, record nothing.
         """
@@ -842,7 +912,11 @@ class _ProfilerWindow:
             self._stop_recording(self._recording)
             return
         path = self._ask_save(
-            "Record a timed series", "timed_series", "series", ".asdf", "asdf (*.asdf)"
+            "Record a timed series",
+            "timed_series",
+            "series",
+            ".asdf",
+            "asdf (*.asdf)",
         )
         if path is None:
             return
@@ -877,7 +951,10 @@ class _ProfilerWindow:
         self._redrawn = -math.inf
         self._series_page.set_keys(keys)
         self._series_page.show(None)
-        for plot in (self._series_page.time_plot, self._series_page.scatter_plot):
+        for plot in (
+            self._series_page.time_plot,
+            self._series_page.scatter_plot,
+        ):
             plot.enableAutoRange()
         self._series_page.status.setText(
             _recording_text(recording, time.perf_counter())
@@ -885,11 +962,11 @@ class _ProfilerWindow:
         self._set_controls_enabled()
 
     def _stop_recording(self, recording: _Recording) -> None:
-        """End ``recording``, write its file, and show its series on the Timed series
-        page.
+        """End ``recording``, write its file, and show its series on the Timed
+        series page.
 
-        - If the file can't be written, show the series all the same, and show a
-          warning.
+        - If the file can't be written, show the series all the same, and show
+          a warning.
         """
         self._recording = None
         failure = None
@@ -907,8 +984,8 @@ class _ProfilerWindow:
             self._warn(f"Saving the recording failed: {failure}")
 
     def _show_series(self, *_) -> None:
-        """Draw the series that is recorded, or the last one, if the Timed series page
-        is open.
+        """Draw the series that is recorded, or the last one, if the Timed
+        series page is open.
         """
         if self._pages.currentIndex() != 1:
             return
@@ -918,8 +995,9 @@ class _ProfilerWindow:
 
     # The Capture image button.
     def _capture(self, *_) -> None:
-        """Save the shown frame, its fit and the window's settings to an asdf file that
-        a save dialog chooses, with a .png picture of the window beside it.
+        """Save the shown frame, its fit and the window's settings to an asdf
+        file that a save dialog chooses, with a .png picture of the window
+        beside it.
 
         - If the dialog is cancelled, save nothing.
         - If the asdf file is new and a picture of its name exists, ask before
@@ -946,16 +1024,24 @@ class _ProfilerWindow:
         try:
             CaptureStore.write(path, record, camera_images=[last.frame])
             if not picture.save(str(picture_path)):
-                raise OSError(f"The picture could not be written to {picture_path}.")
+                raise OSError(
+                    f"The picture could not be written to {picture_path}."
+                )
         except OSError as error:
             self._warn(f"Capture image failed: {error}")
             return
         self._message = f"Saved {path.name} and {picture_path.name}."
 
     def _capture_record(self, last: _AnalysedFrame) -> BeamCapture:
-        """Return the record of ``last``, with its fit and the window's settings."""
+        """Return the record of ``last``, with its fit and the window's
+        settings.
+        """
         tracker = self._tracker
-        analysis, fit, keys = last.analysis, tracker.fit, tracker.recorded_keys()
+        analysis, fit, keys = (
+            last.analysis,
+            tracker.fit,
+            tracker.recorded_keys(),
+        )
         numbers = _sample_numbers(analysis, fit)
         missing = (math.nan, math.nan)
         limits = self._controls.fit_limits
@@ -963,7 +1049,9 @@ class _ProfilerWindow:
         if self._controls.lines_button.isChecked():
             camera_data = self._cameras.geometry
             x, y = pixel_to_metres(
-                self._image.cross, camera_data.pixel_size, camera_data.resolution
+                self._image.cross,
+                camera_data.pixel_size,
+                camera_data.resolution,
             )
             cross = (float(x), float(y))
         marker_list = self._marker_list
@@ -1046,7 +1134,11 @@ class _ProfilerWindow:
         # Before the dialog, since the window keeps updating behind it.
         settings = self._settings()
         path = self._ask_save(
-            "Save the settings", "settings", "settings", ".json", "JSON (*.json)"
+            "Save the settings",
+            "settings",
+            "settings",
+            ".json",
+            "JSON (*.json)",
         )
         if path is None:
             return
@@ -1056,25 +1148,35 @@ class _ProfilerWindow:
             self._warn(f"Saving the settings failed: {error}")
 
     def _load_settings(self, *_) -> None:
-        """Set the window to the settings of a JSON file that an open dialog chooses.
-        Open the file's camera first, then turn it, then set its exposure and gain and
-        the other controls.
+        """Set the window to the settings of a JSON file that an open dialog
+        chooses. Open the file's camera first, then turn it, then set its
+        exposure and gain and the other controls.
 
-        - If the file holds no settings for this window, show a warning, and change
-          nothing.
-        - If the file's camera fails to open, keep the open camera, and change nothing
-          else.
+        - If the file holds no settings for this window, show a warning, and
+          change nothing.
+        - If the file's camera fails to open, keep the open camera, and change
+          nothing else.
         - If the camera can't be reoriented, leave its Turn box at 0 degrees.
         """
         path = self._ask_open("Load settings", "settings", "JSON (*.json)")
         if path is None:
             return
         tracker = self._tracker
-        parameters = {fit: tracker.parameter_keys(fit) for fit in tracker.fit_names}
+        parameters = {
+            fit: tracker.parameter_keys(fit) for fit in tracker.fit_names
+        }
         try:
             settings = _read_settings(path, self._cameras.openers, parameters)
-        except (OSError, ValueError, KeyError, TypeError, OverflowError) as error:
-            self._warn(f"{path.name} holds no settings for this window: {error}")
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            TypeError,
+            OverflowError,
+        ) as error:
+            self._warn(
+                f"{path.name} holds no settings for this window: {error}"
+            )
             return
         if settings.camera != self._cameras.name:
             self._choose_camera(settings.camera)
@@ -1082,14 +1184,20 @@ class _ProfilerWindow:
                 return
         controls = self._controls
         turn = settings.turn
-        if self._cameras.opened is not None and turn != controls.turn_box_orientation:
+        if (
+            self._cameras.opened is not None
+            and turn != controls.turn_box_orientation
+        ):
             controls.set_turn_boxes(turn)
             self._reorient()
         controls.exposure.setValue(settings.exposure_milliseconds)
-        # A camera without gain has a gain box from 0 to 0, so its gain stays at 0.
+        # A camera without gain has a gain box from 0 to 0, so its gain stays
+        # at 0.
         controls.gain.setValue(settings.gain_decibels)
         controls.averaging.setValue(settings.frames_averaged)
-        controls.set_fraction.setValue(round(100 * settings.autoexpose_fraction))
+        controls.set_fraction.setValue(
+            round(100 * settings.autoexpose_fraction)
+        )
         controls.peak_fraction.setValue(round(100 * settings.peak_fraction))
         controls.box_radii.setValue(settings.box_radii)
         controls.rms_width.setValue(settings.rms_width_micrometres)
@@ -1112,14 +1220,20 @@ class _ProfilerWindow:
 
     # The dialogs.
     def _ask_save(
-        self, title: str, subfolder: str, stem: str, suffix: str, file_filter: str
+        self,
+        title: str,
+        subfolder: str,
+        stem: str,
+        suffix: str,
+        file_filter: str,
     ) -> Path | None:
-        """Return the file a save dialog chooses, starting in ``subfolder`` of the data
-        folder with the date and time after ``stem``.
+        """Return the file a save dialog chooses, starting in ``subfolder`` of
+        the data folder with the date and time after ``stem``.
 
-        - If the chosen name doesn't end in ``suffix``, add it, and ask before replacing
-          a file of that name.
-        - If the dialog is cancelled, or the file isn't to be replaced, return None.
+        - If the chosen name doesn't end in ``suffix``, add it, and ask before
+          replacing a file of that name.
+        - If the dialog is cancelled, or the file isn't to be replaced, return
+          None.
         """
         folder = self._data_subfolder(subfolder)
         default = folder / f"{stem}_{datetime.now():%Y%m%d_%H%M%S}{suffix}"
@@ -1136,7 +1250,9 @@ class _ProfilerWindow:
         return path
 
     def _confirm_replace(self, path: Path) -> bool:
-        """Ask whether to replace the file at ``path``, and return the answer."""
+        """Ask whether to replace the file at ``path``, and return the
+        answer.
+        """
         buttons = QtWidgets.QMessageBox.StandardButton
         answer = QtWidgets.QMessageBox.question(
             self._widget,
@@ -1147,9 +1263,11 @@ class _ProfilerWindow:
         )
         return answer == buttons.Yes
 
-    def _ask_open(self, title: str, subfolder: str, file_filter: str) -> Path | None:
-        """Return the file an open dialog chooses, starting in ``subfolder`` of the data
-        folder.
+    def _ask_open(
+        self, title: str, subfolder: str, file_filter: str
+    ) -> Path | None:
+        """Return the file an open dialog chooses, starting in ``subfolder`` of
+        the data folder.
 
         - If the dialog is cancelled, return None.
         """
@@ -1162,7 +1280,8 @@ class _ProfilerWindow:
     def _data_subfolder(self, name: str) -> Path:
         """Make the data folder's subfolder ``name``, and return it.
 
-        - If the subfolder can't be made, show a warning, and return it all the same.
+        - If the subfolder can't be made, show a warning, and return it all the
+          same.
         """
         folder = self._data_folder / name
         try:

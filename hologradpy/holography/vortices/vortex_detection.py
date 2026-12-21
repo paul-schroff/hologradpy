@@ -45,7 +45,9 @@ class VortexDetector:
             self.zero_crossing_mask
         )
 
-        self.center_coordinates = find_label_centers(*self.pixel_grid, self.labels)
+        self.center_coordinates = find_label_centers(
+            *self.pixel_grid, self.labels
+        )
         self.center_indices = coordinates_to_indices(
             *self.pixel_grid, self.center_coordinates
         )
@@ -54,7 +56,9 @@ class VortexDetector:
         )
 
     def generate_anti_vortex_field(self) -> torch.Tensor:
-        return vortex_field(*self.pixel_grid, self.center_coordinates, -self.charges)
+        return vortex_field(
+            *self.pixel_grid, self.center_coordinates, -self.charges
+        )
 
 
 def find_zero_crossings(input: torch.Tensor) -> torch.Tensor:
@@ -65,7 +69,7 @@ def find_zero_crossings(input: torch.Tensor) -> torch.Tensor:
 
     Returns:
         torch.Tensor: Boolean array indicating the positions of zero
-            crossings.
+        crossings.
     """
     zero_crossings_x = (input[:-1, :-1] * input[1:, 1:] < 0) | (
         input[:-1, 1:] * input[1:, :-1] < 0
@@ -97,7 +101,7 @@ def find_zero_crossing_intersections(
 
     Returns:
         torch.Tensor: Boolean tensor marking the zero crossing intersections
-            that pass the intensity threshold.
+        that pass the intensity threshold.
     """
     field = as_image(complex_amplitude)
     zero_crossings_real = find_zero_crossings(field.real)
@@ -117,7 +121,7 @@ def label_connected_components(
 
     Returns:
         tuple[torch.Tensor, int]: A tuple containing the labeled mask and
-            the number of labels.
+        the number of labels.
     """
     labels, number_of_labels = label(gpu_to_numpy(boolean_mask))
     return (
@@ -138,8 +142,8 @@ def find_label_centers(
 
     Returns:
         torch.Tensor: The coordinates of the centers of the labeled
-            regions. x-coordinates are in ``label_centers[:, 0]`` and
-            y-coordinates are in ``label_centers[:, 1]``.
+        regions. x-coordinates are in ``label_centers[:, 0]`` and
+        y-coordinates are in ``label_centers[:, 1]``.
     """
     number_of_labels = int(labels.max().item())
     label_centers = torch.zeros(number_of_labels, 2, device=labels.device)
@@ -163,10 +167,11 @@ def find_vortex_charge(
 ) -> torch.Tensor:
     """Finds the charge of vortices given their centers.
 
-    The phase is followed around a square of pixels about each center. The square
-    turns from +column towards +row. The steps of the grid give the sense of that turn
-    in the ``(x, y)`` frame, so the charge has the handedness of
-    :func:`~hologradpy.profiles.phase.vortex_phase` on the same grid.
+    The phase is followed around a square of pixels about each center. The
+    square turns from +column towards +row. The steps of the grid give the
+    sense of that turn in the ``(x, y)`` frame, so the charge has the
+    handedness of :func:`~hologradpy.profiles.phase.vortex_phase` on the same
+    grid.
 
     Args:
         complex_amplitude: The complex electric field.
@@ -178,16 +183,17 @@ def find_vortex_charge(
             calculation. Defaults to 1.
 
     Returns:
-        torch.Tensor: The charges of the vortices. The charge is +1 if the phase
-            grows by 2 pi from +x towards +y, as for ``vortex_phase`` with charge 1.
-            It is -1 if the phase falls, and 0 if the phase difference is smaller
-            than pi in magnitude.
+        torch.Tensor: The charges of the vortices. The charge is +1 if the
+        phase grows by 2 pi from +x towards +y, as for ``vortex_phase`` with
+        charge 1. It is -1 if the phase falls, and 0 if the phase difference is
+        smaller than pi in magnitude.
     """
     charges = torch.zeros(
         len(center_indices), dtype=torch.int, device=complex_amplitude.device
     )
     field = as_image(complex_amplitude)
-    # +1 if the square turns from +x towards +y, and -1 if it turns the other way.
+    # +1 if the square turns from +x towards +y, and -1 if it turns the other
+    # way.
     handedness = int(torch.sign((x[0, 1] - x[0, 0]) * (y[1, 0] - y[0, 0])))
 
     for i in range(len(center_indices)):

@@ -10,7 +10,11 @@ import torch
 from .abstract import PhaseRetrieverBase
 from .recorder import RetrievalRun
 
-from ...geometry import AffineTransform, homogeneous_matrix, rotation_matrix_from_angle
+from ...geometry import (
+    AffineTransform,
+    homogeneous_matrix,
+    rotation_matrix_from_angle,
+)
 from ...grids import pixel_frame_angle
 from ...optics.modules.geometric_transforms import warp_affine
 from ...optics.modules.virtual_slms import VirtualSLM
@@ -28,9 +32,9 @@ class OptimalTransportPhaseRetriever(PhaseRetrieverBase):
 
     This is the scalable optimal transport method:
 
-    A. Torchylo, H. Swan, L. Tellez and J. M. Hogan, "A fast, large-scale optimal
-    transport algorithm for holographic beam shaping", arXiv:2512.19072 (2025),
-    https://arxiv.org/abs/2512.19072.
+    A. Torchylo, H. Swan, L. Tellez and J. M. Hogan, "A fast, large-scale
+    optimal transport algorithm for holographic beam shaping", arXiv:2512.19072
+    (2025), https://arxiv.org/abs/2512.19072.
     """
 
     def __init__(
@@ -44,10 +48,11 @@ class OptimalTransportPhaseRetriever(PhaseRetrieverBase):
         Args:
             slm_camera_model: The model of the optical system.
             target: Target intensity on the model's output grid.
-            source_intensity: The beam at the SLM. Defaults to the wavefront the
-                model's ``slm_field`` carries, which is the calibrated beam.
-            regularization: Entropic weight. Too large shrinks the shaped beam, while
-                too small causes the kernel to underflow.
+            source_intensity: The beam at the SLM. Defaults to the wavefront
+                the model's ``slm_field`` carries, which is the calibrated
+                beam.
+            regularization: Entropic weight. Too large shrinks the shaped beam,
+                while too small causes the kernel to underflow.
         """
         super().__init__(slm_camera_model)
 
@@ -72,19 +77,21 @@ class OptimalTransportPhaseRetriever(PhaseRetrieverBase):
         return self.slm_camera_model.slm_field.get_wavefront().abs() ** 2
 
     def _image_plane_target(self) -> torch.Tensor:
-        """The target in the model's image plane, sampled on the output grid, with the
-        image-plane position of the output grid's centre at its centre.
+        """The target in the model's image plane, sampled on the output grid,
+        with the image-plane position of the output grid's centre at its
+        centre.
 
-        The partial affine turns the image by its angle and then zooms it along the
-        output x and y, both about the centre of the output grid, and then shifts it.
-        The target is resampled through the inverse of the turn and the zoom, in the
-        pixel frame. The turn acts in metres, as it does in the field warp, and in the
-        Fourier lenses for square SLM pixels. The pixel coordinates are converted to
-        metres with the output pitch before the turn, and back to pixels after the zoom.
-        Parts of the target that the inverse turn and zoom move outside the output grid
-        are dropped. The shift moves every point of the image alike, so
-        :meth:`_transport_phase` adds the image-plane position of the output grid's
-        centre to the transport map.
+        The partial affine turns the image by its angle and then zooms it along
+        the output x and y, both about the centre of the output grid, and then
+        shifts it. The target is resampled through the inverse of the turn and
+        the zoom, in the pixel frame. The turn acts in metres, as it does in
+        the field warp, and in the Fourier lenses for square SLM pixels. The
+        pixel coordinates are converted to metres with the output pitch before
+        the turn, and back to pixels after the zoom. Parts of the target that
+        the inverse turn and zoom move outside the output grid are dropped. The
+        shift moves every point of the image alike, so :meth:`_transport_phase`
+        adds the image-plane position of the output grid's centre to the
+        transport map.
 
         - If the model has no focal-plane partial affine, return the target.
         """
@@ -95,9 +102,15 @@ class OptimalTransportPhaseRetriever(PhaseRetrieverBase):
         target = self.target.double()
         height, width = target.shape[-2:]
         # The (x, y) pitch of the output grid.
-        pitch = torch.as_tensor(model[-1].pixel_size_out).reshape(-1, 2)[0].flip(-1)
+        pitch = (
+            torch.as_tensor(model[-1].pixel_size_out)
+            .reshape(-1, 2)[0]
+            .flip(-1)
+        )
         pitch = pitch.detach().cpu().double().numpy()
-        scale_factor = partial_affine.scale_factor.detach().cpu().double().numpy()
+        scale_factor = (
+            partial_affine.scale_factor.detach().cpu().double().numpy()
+        )
         rotation = rotation_matrix_from_angle(
             np.asarray(pixel_frame_angle(float(partial_affine.angle.detach())))
         )
@@ -131,14 +144,15 @@ class OptimalTransportPhaseRetriever(PhaseRetrieverBase):
         """Solve the transport and put the phase it implies onto the model.
 
         Args:
-            number_of_iterations: Cap on Sinkhorn iterations. Not gradient steps: there
-                is no optimizer here, so the base class's optimizer arguments do not
-                apply.
+            number_of_iterations: Cap on Sinkhorn iterations. Not gradient
+                steps: there is no optimizer here, so the base class's
+                optimizer arguments do not apply.
             run: The run to record into. A new one is made when none is given.
-            verbose: Show a progress bar over the Sinkhorn sweeps when one is not
-                supplied.
-            progress_bar: A bar to borrow, reset here and handed back untouched, so a
-                feedback loop can drive this retriever like any other.
+            verbose: Show a progress bar over the Sinkhorn sweeps when one is
+                not supplied.
+            progress_bar: A bar to borrow, reset here and handed back
+                untouched, so a feedback loop can drive this retriever like any
+                other.
 
         Returns:
             torch.Tensor: The phase the SLM is now showing.
@@ -156,7 +170,9 @@ class OptimalTransportPhaseRetriever(PhaseRetrieverBase):
         return virtual_slm.get_phase().detach()
 
     def _transport_phase(
-        self, number_of_iterations: int, on_sweep: Callable[[], None] | None = None
+        self,
+        number_of_iterations: int,
+        on_sweep: Callable[[], None] | None = None,
     ) -> torch.Tensor:
         """The phase from the transport map at the SLM's resolution."""
         model = self.slm_camera_model
@@ -164,19 +180,23 @@ class OptimalTransportPhaseRetriever(PhaseRetrieverBase):
 
         slm_x, slm_y = virtual_slm.get_slm_grid()
 
-        # The grids are tensor products, so one row and one column between them carry
-        # every coordinate the separable kernel needs.
+        # The grids are tensor products, so one row and one column between them
+        # carry every coordinate the separable kernel needs.
         slm_axis_y, slm_axis_x = slm_y[:, 0].double(), slm_x[0, :].double()
-        # Detached, so a field being fitted builds no graph over the Sinkhorn sweeps.
+        # Detached, so a field being fitted builds no graph over the Sinkhorn
+        # sweeps.
         beam = self._beam().detach().double()
 
-        # Crop the target to the box it occupies. A box is still a tensor product, so
-        # the kernel stays separable and empty cells only cost a row of it. It also
-        # keeps the regularization meaningful: a target adrift on a wide canvas would
-        # otherwise take its scale from the canvas corner rather than from itself.
+        # Crop the target to the box it occupies. A box is still a tensor
+        # product, so the kernel stays separable and empty cells only cost a
+        # row of it. It also keeps the regularization meaningful: a target
+        # adrift on a wide canvas would otherwise take its scale from the
+        # canvas corner rather than from itself.
         camera_x, camera_y = model[-1].get_spatial_grid_output()
         image_plane_target = self._image_plane_target()
-        region = ROI.detect(image_plane_target, threshold=SUPPORT_THRESHOLD, pad=1)
+        region = ROI.detect(
+            image_plane_target, threshold=SUPPORT_THRESHOLD, pad=1
+        )
         target = region.crop(image_plane_target).double()
         target_axis_y = region.crop(camera_y)[:, 0].double()
         target_axis_x = region.crop(camera_x)[0, :].double()
@@ -191,10 +211,15 @@ class OptimalTransportPhaseRetriever(PhaseRetrieverBase):
         target_scale = max(wanted_y.abs().max(), wanted_x.abs().max())
 
         epsilon = self.regularization
-        kernel_y = _kernel(source_y / slm_scale, wanted_y / target_scale, epsilon)
-        kernel_x = _kernel(source_x / slm_scale, wanted_x / target_scale, epsilon)
+        kernel_y = _kernel(
+            source_y / slm_scale, wanted_y / target_scale, epsilon
+        )
+        kernel_x = _kernel(
+            source_x / slm_scale, wanted_x / target_scale, epsilon
+        )
 
-        # Weighted by the target's own metres, so the map is returned in metres.
+        # Weighted by the target's own metres, so the map is returned in
+        # metres.
         with _flush_denormals():
             map_y, map_x = _separable_map(
                 beam,
@@ -206,14 +231,15 @@ class OptimalTransportPhaseRetriever(PhaseRetrieverBase):
                 number_of_iterations,
                 on_sweep,
             )
-        # The map holds image-plane positions measured from the image-plane position of
-        # the output grid's centre. The lens needs focal-plane positions, measured from
-        # the zeroth order.
+        # The map holds image-plane positions measured from the image-plane
+        # position of the output grid's centre. The lens needs focal-plane
+        # positions, measured from the zeroth order.
         origin = torch.zeros((), dtype=map_x.dtype, device=map_x.device)
         center_x, center_y = model.focal_plane_positions(origin, origin)
         map_x, map_y = map_x + center_x, map_y + center_y
 
-        # The (y, x) pitch of the SLM grid, the size of a step between its samples.
+        # The (y, x) pitch of the SLM grid, the size of a step between its
+        # samples.
         pitch = (
             abs(float(slm_axis_y[1] - slm_axis_y[0])),
             abs(float(slm_axis_x[1] - slm_axis_x[0])),
@@ -234,9 +260,9 @@ def _kernel(
 ) -> torch.Tensor:
     """The exponentiated cost for one axis, as a ``(source, target)`` matrix.
 
-    ``Lambda`` in the paper, where the square case is written ``Lambda V Lambda``.
-    One rectangular matrix per axis lets the planes differ in shape and in sample
-    count.
+    ``Lambda`` in the paper, where the square case is written
+    ``Lambda V Lambda``. One rectangular matrix per axis lets the planes differ
+    in shape and in sample count.
     """
     separation = source_axis[:, None] - target_axis[None, :]
     return torch.exp(-(separation**2) / (2 * epsilon))
@@ -257,13 +283,16 @@ def _is_flushing_denormals() -> bool:
     """Whether the CPU treats a denormal float as zero at the moment.
 
     PyTorch sets the flag but has no getter for it. The function multiplies the
-    smallest denormal float64 by one, and the product is zero when the flag is set.
+    smallest denormal float64 by one, and the product is zero when the flag is
+    set.
     """
     smallest_denormal = torch.tensor(5e-324, dtype=torch.float64)
     return bool(smallest_denormal * 1.0 == 0)
 
 
-def _safe_divide(numerator: torch.Tensor, denominator: torch.Tensor) -> torch.Tensor:
+def _safe_divide(
+    numerator: torch.Tensor, denominator: torch.Tensor
+) -> torch.Tensor:
     """Divide, giving zero wherever the denominator has underflowed."""
     floor = denominator.max() * 1e-250
     return torch.where(
@@ -283,23 +312,24 @@ def _separable_map(
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Where each source pixel sends its light.
 
-    Follows Algorithm 1 of Torchylo et al., arXiv:2512.19072, generalized to rectangular
-    kernels.
+    Follows Algorithm 1 of Torchylo et al., arXiv:2512.19072, generalized to
+    rectangular kernels.
 
     Args:
         source: Beam intensity, ``(a, b)``, any positive scaling.
-        target: Target intensity, ``(c, d)``, independent of the source's shape.
+        target: Target intensity, ``(c, d)``, independent of the source's
+            shape.
         kernel_y: ``(a, c)`` exponentiated cost along the first axis.
         kernel_x: ``(b, d)`` exponentiated cost along the second.
-        target_axis_y: The target's ``(c,)`` coordinates along the first axis, in the
-            units the map should come back in.
+        target_axis_y: The target's ``(c,)`` coordinates along the first axis,
+            in the units the map should come back in.
         target_axis_x: The target's ``(d,)`` coordinates along the second.
         number_of_iterations: Sinkhorn sweeps.
         on_sweep: Called once per sweep, to drive a progress bar.
 
     Returns:
-        tuple[torch.Tensor, torch.Tensor]: The ``(y, x)`` components of the map, on the
-        source's grid.
+        tuple[torch.Tensor, torch.Tensor]: The ``(y, x)`` components of the
+        map, on the source's grid.
     """
     # Float64 needed throughout.
     beam = (source / source.sum()).double()
@@ -318,7 +348,11 @@ def _separable_map(
 
     return (
         scaling
-        * _safe_divide(kernel_y @ (target_axis_y[:, None] * other) @ kernel_x.T, beam),
+        * _safe_divide(
+            kernel_y @ (target_axis_y[:, None] * other) @ kernel_x.T, beam
+        ),
         scaling
-        * _safe_divide(kernel_y @ (other * target_axis_x[None, :]) @ kernel_x.T, beam),
+        * _safe_divide(
+            kernel_y @ (other * target_axis_x[None, :]) @ kernel_x.T, beam
+        ),
     )

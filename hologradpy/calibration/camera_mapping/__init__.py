@@ -1,5 +1,10 @@
 from .abstract import CameraMapper
-from .mapping import CameraMapping, FocalSpotFit, MappingFit, OrientationSuggestion
+from .mapping import (
+    CameraMapping,
+    FocalSpotFit,
+    MappingFit,
+    OrientationSuggestion,
+)
 from .checkerboard_mapping import CheckerboardMapper
 from .coarse_mapping import (
     CoarseMapper,

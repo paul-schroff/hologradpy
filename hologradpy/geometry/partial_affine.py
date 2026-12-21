@@ -11,14 +11,15 @@ from .affine import AffineTransform
 
 
 class PartialAffineTransform(AffineTransform):
-    """A 4-DOF partial-affine (similarity) transform, a uniform scale, a rotation and a
-    translation, with no shear or mirror.
+    """A 4-DOF partial-affine (similarity) transform, a uniform scale, a
+    rotation and a translation, with no shear or mirror.
 
-    :meth:`fit` runs ``cv2.estimateAffinePartial2D`` with its defaults, a RANSAC fit
-    with a threshold of 3 destination units followed by a Levenberg-Marquardt
-    refinement, so it leaves out the pairs it does not describe. A camera mapping fits
-    one from camera to model pixels (:attr:`~.CameraMapping.partial_affine`). The field
-    warp and the Fourier lenses hold its inverse, in the physical frame
+    :meth:`fit` runs ``cv2.estimateAffinePartial2D`` with its defaults, a
+    RANSAC fit with a threshold of 3 destination units followed by a
+    Levenberg-Marquardt refinement, so it leaves out the pairs it does not
+    describe. A camera mapping fits one from camera to model pixels
+    (:attr:`~.CameraMapping.partial_affine`). The field warp and the Fourier
+    lenses hold its inverse, in the physical frame
     (:meth:`~hologradpy.optics.modules.learnable_partial_affine.LearnablePartialAffine.set`).
     """
 
@@ -27,15 +28,20 @@ class PartialAffineTransform(AffineTransform):
         return 4
 
     @classmethod
-    def fit(cls, source: ArrayLike, destination: ArrayLike) -> PartialAffineTransform:
+    def fit(
+        cls, source: ArrayLike, destination: ArrayLike
+    ) -> PartialAffineTransform:
         import cv2
 
         source = np.asarray(source, dtype=np.float64).reshape(-1, 1, 2)
-        destination = np.asarray(destination, dtype=np.float64).reshape(-1, 1, 2)
+        destination = np.asarray(destination, dtype=np.float64).reshape(
+            -1, 1, 2
+        )
         matrix, _ = cv2.estimateAffinePartial2D(source, destination)
         if matrix is None:
             raise ValueError(
-                "estimateAffinePartial2D failed to fit a partial-affine transform."
+                "estimateAffinePartial2D failed to fit a partial-affine "
+                "transform."
             )
         return cls(matrix)
 
@@ -43,13 +49,14 @@ class PartialAffineTransform(AffineTransform):
     def _check_components(
         cls, scale_x: float, scale_y: float, shear: float, mirror: bool
     ) -> None:
-        """Refuse two scales, a shear or a mirror, since a similarity holds none of
-        them.
+        """Refuse two scales, a shear or a mirror, since a similarity holds
+        none of them.
         """
         if scale_x != scale_y or shear != 0.0 or mirror:
             raise ValueError(
-                "A partial affine transform has one scale and no shear or mirror, got "
-                f"scales ({scale_x}, {scale_y}), shear {shear} and mirror {mirror}."
+                "A partial affine transform has one scale and no shear or "
+                f"mirror, got scales ({scale_x}, {scale_y}), shear {shear} "
+                f"and mirror {mirror}."
             )
 
     @property
@@ -60,22 +67,26 @@ class PartialAffineTransform(AffineTransform):
     def components(
         self, center: Sequence[float] | NDArray = (0.0, 0.0)
     ) -> tuple[float, float, tuple[float, float]]:
-        """The ``(scale, angle_deg, shift)`` that :meth:`from_components` builds this
-        transform from.
+        """The ``(scale, angle_deg, shift)`` that :meth:`from_components`
+        builds this transform from.
 
-        The centre and the shift are in the frame of the points the transform maps.
-        For a similarity fitted by the camera mappers, the points are ``(column, row)``
-        pixels, and the angle turns +column towards +row. The parameters of a model come
-        from the inverse of such a similarity
+        The centre and the shift are in the frame of the points the transform
+        maps. For a similarity fitted by the camera mappers, the points are
+        ``(column, row)`` pixels, and the angle turns +column towards +row. The
+        parameters of a model come from the inverse of such a similarity
         (:meth:`~hologradpy.optics.modules.learnable_partial_affine.LearnablePartialAffine.set`).
 
         Args:
             center: The point that the scale and the rotation keep fixed.
 
         Returns:
-            tuple[float, float, tuple[float, float]]: The uniform scale, the angle in
-            degrees and the shift.
+            tuple[float, float, tuple[float, float]]: The uniform scale, the
+            angle in degrees and the shift.
         """
         center = np.asarray(center, dtype=np.float64)
         shift = self.translation - (center - self.linear @ center)
-        return self.scale, self.rotation_degrees, (float(shift[0]), float(shift[1]))
+        return (
+            self.scale,
+            self.rotation_degrees,
+            (float(shift[0]), float(shift[1])),
+        )

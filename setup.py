@@ -4,8 +4,8 @@ name = "hologradpy"
 author = "Paul Schroff"
 author_email = "paul.schroff@strath.ac.uk"
 description = (
-    "Accurate SLM holography from a calibrated, differentiable model of the optical "
-    "setup."
+    "Accurate SLM holography from a calibrated, differentiable model of the "
+    "optical setup."
 )
 license = "LGPL-3.0-only"
 url = "https://github.com/paul-schroff/hologradpy"
@@ -29,7 +29,8 @@ extras = {
         "pytorch-finufft==0.1.0",
         "finufft==2.5.1",
     ],
-    # Adds the GPU transform. pytorch-finufft uses it automatically when present.
+    # Adds the GPU transform. pytorch-finufft uses it automatically when
+    # present.
     "nufft-cuda": [
         "pytorch-finufft==0.1.0",
         "finufft==2.5.1",

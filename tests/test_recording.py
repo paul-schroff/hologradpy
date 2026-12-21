@@ -1,8 +1,8 @@
 """Tests for the generalized RecordingMixin on OpticsModule / OpticalSystem.
 
-A module opts in by overriding ``recordables()``; the base provides ``record`` /
-``record_samples`` / ``history``. An OpticalSystem fans the toggle out to its layers and
-aggregates their histories.
+A module opts in by overriding ``recordables()``; the base provides ``record``
+/ ``record_samples`` / ``history``. An OpticalSystem fans the toggle out to its
+layers and aggregates their histories.
 """
 
 import pytest
@@ -90,7 +90,9 @@ def test_optical_system_fans_out_and_aggregates_by_layer():
     history = system.history
     # Only the layer that declared recordables shows up, keyed by layer name.
     assert set(history) == {"counter"}
-    torch.testing.assert_close(history["counter"]["n"], torch.tensor([1.0, 2.0]))
+    torch.testing.assert_close(
+        history["counter"]["n"], torch.tensor([1.0, 2.0])
+    )
     # Turning recording off (via the context exit) stops accumulation.
     system()
     assert system.history["counter"]["n"].shape == (2,)

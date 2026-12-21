@@ -23,8 +23,8 @@ class ZernikePhaseRetriever(GradientPhaseRetriever):
         super().__init__(slm_camera_model, target, signal_region, loss_scale)
 
     def optimizer_options(self) -> dict:
-        """The default tolerances stop l-bfgs on Zernike coefficients long before it
-        converges, so they are set well below them.
+        """The default tolerances stop l-bfgs on Zernike coefficients long
+        before it converges, so they are set well below them.
         """
         return {"gradient_tolerance": 1e-20, "step_tolerance": 1e-20}
 

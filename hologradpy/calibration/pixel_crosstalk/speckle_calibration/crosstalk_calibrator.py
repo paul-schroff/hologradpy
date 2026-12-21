@@ -9,7 +9,10 @@ from numpy.typing import NDArray
 
 from ....hardware.camera import Background
 from ....loss_functions import MaskedIntensityMSE
-from ....optics.modules.pixel_crosstalk import ConvolutionalCrosstalk, PixelCrosstalk
+from ....optics.modules.pixel_crosstalk import (
+    ConvolutionalCrosstalk,
+    PixelCrosstalk,
+)
 
 from ...speckle.calibrator import SpeckleCalibrator
 from ...model_fit import ModelFitter
@@ -22,14 +25,15 @@ from .visualizer import CrosstalkVisualizationData
 class CrosstalkSpeckleCalibrator(SpeckleCalibrator):
     """Recover the pixel-crosstalk kernel from captured speckle.
 
-    The SLM-plane beam is held fixed, so calibrate the wavefront first. The fringing
-    field acts on the difference between neighboring pixels, so the patterns are drawn
-    one pixel at a time rather than band limited.
+    The SLM-plane beam is held fixed, so calibrate the wavefront first. The
+    fringing field acts on the difference between neighboring pixels, so the
+    patterns are drawn one pixel at a time rather than band limited.
 
-    The model's SLM stage carries the crosstalk model to fit, so the model is built
-    with a :class:`~hologradpy.optics.modules.virtual_slms.VirtualSLM` that has one,
-    such as ``VirtualSLM.from_slm(slm, pixel_crosstalk=...)``. The focal-plane
-    partial affine keeps the values calibrated from the camera mapping.
+    The model's SLM stage carries the crosstalk model to fit, so the model is
+    built with a :class:`~hologradpy.optics.modules.virtual_slms.VirtualSLM`
+    that has one, such as ``VirtualSLM.from_slm(slm, pixel_crosstalk=...)``.
+    The focal-plane partial affine keeps the values calibrated from the camera
+    mapping.
     """
 
     fitter_type = CrosstalkFitter
@@ -56,9 +60,9 @@ class CrosstalkSpeckleCalibrator(SpeckleCalibrator):
         crosstalk = self.slm_camera_model.virtual_slm.pixel_crosstalk
         if crosstalk is None:
             raise ValueError(
-                "This calibration fits a pixel-crosstalk model and the SLM stage "
-                "carries none. Build the model with a VirtualSLM that carries the "
-                "crosstalk model to fit."
+                "This calibration fits a pixel-crosstalk model and the SLM "
+                "stage carries none. Build the model with a VirtualSLM that "
+                "carries the crosstalk model to fit."
             )
         return crosstalk
 
@@ -70,12 +74,13 @@ class CrosstalkSpeckleCalibrator(SpeckleCalibrator):
         number_of_epochs: int = 50,
         batch_size: int = 5,
     ) -> list[float]:
-        """Adam steps on the masked intensity cost at :attr:`learning_rate`, and the
-        mean loss of each epoch.
+        """Adam steps on the masked intensity cost at :attr:`learning_rate`,
+        and the mean loss of each epoch.
 
         Args:
             fitter: The fitter of the dataset.
-            subset_indices: Which dataset samples to fit against, or None for all.
+            subset_indices: Which dataset samples to fit against, or None for
+                all.
             verbose: Show a progress bar.
             number_of_epochs: Passes over the dataset.
             batch_size: Phase patterns per step.
@@ -91,7 +96,9 @@ class CrosstalkSpeckleCalibrator(SpeckleCalibrator):
         )
 
     def _visualization_extras(self) -> dict:
-        """The upscale factor of the crosstalk model, which every panel draws on."""
+        """The upscale factor of the crosstalk model, which every panel draws
+        on.
+        """
         return {"upscale_factor": self.pixel_crosstalk.upscale_factor}
 
     def recovered_kernel(self) -> NDArray:
@@ -164,20 +171,22 @@ class CrosstalkSpeckleCalibrator(SpeckleCalibrator):
     ) -> PixelCrosstalkCalibrationData:
         """Capture a dataset, fit the model to it, and return the kernel.
 
-        The patterns are drawn per pixel and fill the whole addressable area, and the
-        region of interest is the sensor minus the zeroth order. A dataset captured
-        once can be refitted several times with :meth:`fit`.
+        The patterns are drawn per pixel and fill the whole addressable area,
+        and the region of interest is the sensor minus the zeroth order. A
+        dataset captured once can be refitted several times with :meth:`fit`.
 
         Args:
-            subset_indices: Fit only these patterns of the dataset. Defaults to all.
+            subset_indices: Fit only these patterns of the dataset. Defaults to
+                all.
             seed: Seed for the pattern noise.
             verbose: Print the loss as the fit runs.
-            background: The counts subtracted from every frame before the fit, in any
-                form :meth:`fit` takes. None subtracts nothing.
+            background: The counts subtracted from every frame before the fit,
+                in any form :meth:`fit` takes. None subtracts nothing.
             **fit_settings: The settings of the Adam fit (:meth:`_fit`).
 
         Returns:
-            PixelCrosstalkCalibrationData: The fitted kernel and its parameters.
+            PixelCrosstalkCalibrationData: The fitted kernel and its
+            parameters.
         """
         capture_data = self.dataset_generator.generate_dataset(
             seed=seed, pattern="uniform"
@@ -195,7 +204,9 @@ class CrosstalkSpeckleCalibrator(SpeckleCalibrator):
 
 
 def _effective_kernel(crosstalk: PixelCrosstalk) -> NDArray:
-    """The fringing-field kernel of ``crosstalk``, ``(extent * P, extent * P)``."""
+    """The fringing-field kernel of ``crosstalk``,
+    ``(extent * P, extent * P)``.
+    """
     if isinstance(crosstalk, ConvolutionalCrosstalk):
         return crosstalk.kernel().detach().cpu().numpy()
 

@@ -1,15 +1,17 @@
-"""Runtime checks of the jaxtyping array annotations, applied to the whole package while
-the suite runs.
+"""Runtime checks of the jaxtyping array annotations, applied to the whole
+package while the suite runs.
 
-``conftest.py`` installs jaxtyping's import hook with :func:`check_array_shapes` as the
-type checker, so every function and dataclass in ``hologradpy`` verifies the dtype and
-shape of each argument and return value that carries an array annotation such as
+``conftest.py`` installs jaxtyping's import hook with
+:func:`check_array_shapes` as the type checker, so every function and dataclass
+in ``hologradpy`` verifies the dtype and shape of each argument and return
+value that carries an array annotation such as
 ``Float[Tensor, "n_wavelengths H W"]``. Dimension names are bound per call by
 ``jaxtyped``, so ``*batch`` on an argument and on the return value must agree.
 
-Annotations that name anything else (plain types, forward references, unions with a
-non-array member) are left alone. The package keeps several imports behind
-``TYPE_CHECKING``, which a general type checker cannot resolve at call time.
+Annotations that name anything else (plain types, forward references, unions
+with a non-array member) are left alone. The package keeps several imports
+behind ``TYPE_CHECKING``, which a general type checker cannot resolve at call
+time.
 """
 
 from __future__ import annotations
@@ -23,17 +25,21 @@ from typing import Any, Callable
 from jaxtyping import AbstractArray
 
 
-def _array_types(annotation: Any, namespace: dict[str, Any]) -> tuple[type, ...]:
+def _array_types(
+    annotation: Any, namespace: dict[str, Any]
+) -> tuple[type, ...]:
     """The jaxtyping array types one annotation names.
 
     Args:
-        annotation: The annotation as written, a string under ``from __future__ import
-            annotations``.
-        namespace: The globals of the annotated function, used to evaluate the string.
+        annotation: The annotation as written, a string under
+            ``from __future__ import annotations``.
+        namespace: The globals of the annotated function, used to evaluate the
+            string.
 
     Returns:
-        tuple[type, ...]: The array types to check a value against, empty when the
-        annotation names no array type or mixes array types with other types.
+        tuple[type, ...]: The array types to check a value against, empty when
+        the annotation names no array type or mixes array types with other
+        types.
     """
     if isinstance(annotation, str):
         try:
@@ -66,12 +72,12 @@ def _describe(value: Any) -> str:
 
 
 def check_array_shapes(function: Callable) -> Callable:
-    """Wrap ``function`` so that its array-annotated arguments and return value are
-    checked on every call.
+    """Wrap ``function`` so that its array-annotated arguments and return value
+    are checked on every call.
 
     Args:
-        function: The function to wrap. Functions without array annotations are returned
-            unchanged.
+        function: The function to wrap. Functions without array annotations are
+            returned unchanged.
 
     Returns:
         Callable: The checked function, or ``function`` itself.
@@ -88,9 +94,14 @@ def check_array_shapes(function: Callable) -> Callable:
         for name, parameter in signature.parameters.items()
         if name in annotations
         and parameter.kind
-        not in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)
+        not in (
+            inspect.Parameter.VAR_POSITIONAL,
+            inspect.Parameter.VAR_KEYWORD,
+        )
     }
-    parameters = {name: arrays for name, arrays in parameters.items() if arrays}
+    parameters = {
+        name: arrays for name, arrays in parameters.items() if arrays
+    }
     returns = ()
     if "return" in annotations:
         returns = _array_types(annotations["return"], namespace)

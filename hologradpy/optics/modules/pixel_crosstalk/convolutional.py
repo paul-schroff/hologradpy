@@ -15,13 +15,13 @@ from .abstract import PixelCrosstalk, pack_planes, replicate_pad, unpack_planes
 class ConvolutionalCrosstalk(PixelCrosstalk):
     """The upscaled phase convolved with a kernel.
 
-    The phase is spread over its sub-pixel blocks by nearest neighbour, then smoothed
-    across the block edges by a kernel spanning ``extent`` SLM pixels, so
-    ``extent * P`` samples across. Subclasses differ only in how the kernel is
-    parameterized.
+    The phase is spread over its sub-pixel blocks by nearest neighbour, then
+    smoothed across the block edges by a kernel spanning ``extent`` SLM pixels,
+    so ``extent * P`` samples across. Subclasses differ only in how the kernel
+    is parameterized.
 
-    An odd ``upscale_factor`` gives an odd kernel, whose center sample sits on the
-    center of an SLM pixel.
+    An odd ``upscale_factor`` gives an odd kernel, whose center sample sits on
+    the center of an SLM pixel.
     """
 
     @property
@@ -31,14 +31,16 @@ class ConvolutionalCrosstalk(PixelCrosstalk):
 
     @abstractmethod
     def kernel(self: ConvolutionalCrosstalk) -> Tensor:
-        """The convolution kernel ``(kernel_size, kernel_size)``, summing to one."""
+        """The convolution kernel ``(kernel_size, kernel_size)``, summing to
+        one.
+        """
 
     def forward(self: ConvolutionalCrosstalk, phase: Tensor) -> Tensor:
         kernel = self.kernel()
         upscaled = self.repeat_pixels(phase)
 
-        # Replicating the border and convolving with no further padding keeps the
-        # result the size of the input.
+        # Replicating the border and convolving with no further padding keeps
+        # the result the size of the input.
         size = self.kernel_size
         padded = replicate_pad(upscaled, size // 2, size - 1 - size // 2)
         flat, leading = pack_planes(padded)
@@ -52,8 +54,8 @@ def normalized(kernel: Tensor) -> Tensor:
 
 
 class FreeKernelCrosstalk(ConvolutionalCrosstalk):
-    """Every kernel sample learned, with nothing tying them together. Starts as a delta
-    at the center, which is the identity.
+    """Every kernel sample learned, with nothing tying them together. Starts as
+    a delta at the center, which is the identity.
     """
 
     def __init__(
@@ -67,8 +69,8 @@ class FreeKernelCrosstalk(ConvolutionalCrosstalk):
         Args:
             upscale_factor: Sub-pixels across one SLM pixel.
             extent: Reach of the fringing field, in SLM pixels.
-            init_kernel: Kernel to start from, ``(extent * P, extent * P)``. Defaults
-                to a center delta.
+            init_kernel: Kernel to start from, ``(extent * P, extent * P)``.
+                Defaults to a center delta.
             learnable: Whether the kernel takes gradients.
         """
         super().__init__(upscale_factor=upscale_factor, extent=extent)
@@ -84,7 +86,9 @@ class FreeKernelCrosstalk(ConvolutionalCrosstalk):
                 f"{tuple(init_kernel.shape)}."
             )
 
-        self.weights = Parameter(init_kernel.clone().float(), requires_grad=learnable)
+        self.weights = Parameter(
+            init_kernel.clone().float(), requires_grad=learnable
+        )
 
     @classmethod
     def from_parametric(
@@ -92,8 +96,8 @@ class FreeKernelCrosstalk(ConvolutionalCrosstalk):
         source: ConvolutionalCrosstalk,
         learnable: bool = True,
     ) -> FreeKernelCrosstalk:
-        """A free kernel seeded from a fitted parametric one: the warm start a fit
-        wants.
+        """A free kernel seeded from a fitted parametric one: the warm start a
+        fit wants.
         """
         return cls(
             upscale_factor=source.upscale_factor,

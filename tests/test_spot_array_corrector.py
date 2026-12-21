@@ -1,10 +1,10 @@
 """Tests for measure_spot_intensities and the SpotArrayCorrector.
 
-The measurement runs on a camera that renders Gaussian spots of known powers. The
-corrector runs on a simulated bench whose SLM has pixel crosstalk, which the model
-lacks. The crosstalk dims the spots far from the zeroth order, so the measured spots
-differ from the model's. On the distorted bench, the camera also shows the spots off
-where its mapping places them.
+The measurement runs on a camera that renders Gaussian spots of known powers.
+The corrector runs on a simulated bench whose SLM has pixel crosstalk, which
+the model lacks. The crosstalk dims the spots far from the zeroth order, so the
+measured spots differ from the model's. On the distorted bench, the camera also
+shows the spots off where its mapping places them.
 """
 
 from __future__ import annotations
@@ -57,16 +57,17 @@ DARK_OFFSET = 10.0
 CAMERA_RESOLUTION = (240, 320)
 CAMERA_PITCH = 15e-6
 FOCAL_LENGTH = 0.25
-# The waist of the bench's focal spot, in metres: lambda f / (pi w) for the 1 mm beam.
+# The waist of the bench's focal spot, in metres: lambda f / (pi w) for the 1
+# mm beam.
 FOCAL_SPOT_RADIUS = 50e-6
-# The distortion of the distorted bench's camera, in px^-2. A spot 120 px from the
-# sensor's centre appears 1.7 px further out.
+# The distortion of the distorted bench's camera, in px^-2. A spot 120 px from
+# the sensor's centre appears 1.7 px further out.
 DISTORTION = 1e-6
 
 
 class SpotCamera(CroppingCamera):
-    """A camera that renders Gaussian spots at sensor pixels, each with a power per
-    second of equivalent exposure, on a constant offset.
+    """A camera that renders Gaussian spots at sensor pixels, each with a power
+    per second of equivalent exposure, on a constant offset.
     """
 
     def __init__(
@@ -82,7 +83,10 @@ class SpotCamera(CroppingCamera):
             radius_squared = (columns - column) ** 2 + (rows - row) ** 2
             # A Gaussian that sums to its power over the plane.
             self.profile += (
-                power * 2 / (np.pi * waist**2) * np.exp(-2 * radius_squared / waist**2)
+                power
+                * 2
+                / (np.pi * waist**2)
+                * np.exp(-2 * radius_squared / waist**2)
             )
 
     def render_sensor_frame(self) -> NDArray:
@@ -90,7 +94,9 @@ class SpotCamera(CroppingCamera):
 
 
 def _spot_camera_mapping(waist_px: float) -> CameraMapping:
-    """A mapping of the spot camera, with the zeroth order at the centre pixel."""
+    """A mapping of the spot camera, with the zeroth order at the centre
+    pixel.
+    """
     points = [(10.0, 12.0), (150.0, 15.0), (20.0, 110.0), (155.0, 115.0)]
     return CameraMapping(
         timestamp=datetime(2026, 1, 1),
@@ -107,15 +113,18 @@ def _spot_camera_mapping(waist_px: float) -> CameraMapping:
 def _spot_camera(
     positions: NDArray, powers: NDArray, waist_px: float
 ) -> tuple[SpotCamera, CameraMapping]:
-    """A spot camera with spots of ``powers`` at ``positions``, and its mapping."""
+    """A spot camera with spots of ``powers`` at ``positions``, and its
+    mapping.
+    """
     mapping = _spot_camera_mapping(waist_px)
     sensor_pixels = mapping.image_plane_to_sensor(positions)
     return SpotCamera(sensor_pixels, powers, waist_px), mapping
 
 
 def _peaks(powers: NDArray, waist: float) -> NDArray:
-    """The peaks of Gaussian spots of ``powers`` and ``waist`` in pixels, smoothed over
-    a pixel. A Gaussian of sigma 1 px lowers a peak by a factor of 1 + 4 / waist^2.
+    """The peaks of Gaussian spots of ``powers`` and ``waist`` in pixels,
+    smoothed over a pixel. A Gaussian of sigma 1 px lowers a peak by a factor
+    of 1 + 4 / waist^2.
     """
     return 2 * powers / (np.pi * waist**2) / (1 + 4 / waist**2)
 
@@ -127,17 +136,21 @@ FAR_APART = np.array(
 
 
 def test_the_measured_intensities_are_the_spots_peaks():
-    """Each reading is the spot's peak smoothed over a pixel, per second of equivalent
-    exposure, at the spot's centre.
+    """Each reading is the spot's peak smoothed over a pixel, per second of
+    equivalent exposure, at the spot's centre.
     """
     powers = np.array([1.0, 2.0, 3.0, 1.5]) * 1e6
     camera, mapping = _spot_camera(FAR_APART, powers, waist_px=3.0)
 
     measured = measure_spot_intensities(camera, mapping, FAR_APART)
 
-    np.testing.assert_allclose(measured.intensities, _peaks(powers, 3.0), rtol=1e-3)
     np.testing.assert_allclose(
-        measured.sensor_positions, mapping.image_plane_to_sensor(FAR_APART), atol=0.01
+        measured.intensities, _peaks(powers, 3.0), rtol=1e-3
+    )
+    np.testing.assert_allclose(
+        measured.sensor_positions,
+        mapping.image_plane_to_sensor(FAR_APART),
+        atol=0.01,
     )
     assert measured.background == pytest.approx(DARK_OFFSET)
     assert not measured.overexposed
@@ -149,10 +162,14 @@ def test_close_spots_still_read_their_peaks():
     powers = np.array([1.0, 1.0, 2.0]) * 1e6
     camera, mapping = _spot_camera(positions, powers, waist_px=6.0)
 
-    measured = measure_spot_intensities(camera, mapping, positions, exposure=1e-3)
+    measured = measure_spot_intensities(
+        camera, mapping, positions, exposure=1e-3
+    )
 
     assert measured.exposure == pytest.approx(1e-3)
-    np.testing.assert_allclose(measured.intensities, _peaks(powers, 6.0), rtol=1e-2)
+    np.testing.assert_allclose(
+        measured.intensities, _peaks(powers, 6.0), rtol=1e-2
+    )
 
 
 def test_a_mapping_off_by_two_pixels_still_finds_the_spots():
@@ -165,9 +182,13 @@ def test_a_mapping_off_by_two_pixels_still_finds_the_spots():
     )
 
     np.testing.assert_allclose(
-        measured.sensor_positions, mapping.image_plane_to_sensor(FAR_APART), atol=0.05
+        measured.sensor_positions,
+        mapping.image_plane_to_sensor(FAR_APART),
+        atol=0.05,
     )
-    np.testing.assert_allclose(measured.intensities, _peaks(powers, 3.0), rtol=1e-3)
+    np.testing.assert_allclose(
+        measured.intensities, _peaks(powers, 3.0), rtol=1e-3
+    )
 
 
 def test_a_mapping_off_by_most_of_a_spacing_is_refused():
@@ -176,13 +197,17 @@ def test_a_mapping_off_by_most_of_a_spacing_is_refused():
     camera, mapping = _spot_camera(positions, np.full(3, 1e6), waist_px=4.0)
 
     with pytest.raises(ValueError, match="find no maximum of their own"):
-        measure_spot_intensities(camera, mapping, positions + np.array([11e-6, 0.0]))
+        measure_spot_intensities(
+            camera, mapping, positions + np.array([11e-6, 0.0])
+        )
 
 
 def test_a_spot_off_the_sensor_is_refused():
     """A window has to lie on the sensor whole."""
     positions = np.array([[0.0, 0.0], [78e-6, 0.0]])
-    camera, mapping = _spot_camera(positions, np.array([1e6, 1e6]), waist_px=3.0)
+    camera, mapping = _spot_camera(
+        positions, np.array([1e6, 1e6]), waist_px=3.0
+    )
 
     with pytest.raises(ValueError, match=r"spots \[1\].*run off the sensor"):
         measure_spot_intensities(camera, mapping, positions)
@@ -191,14 +216,16 @@ def test_a_spot_off_the_sensor_is_refused():
 def test_a_spot_without_light_is_refused():
     """A dark spot points to a mapping that no longer fits the camera."""
     positions = np.array([[-40e-6, 0.0], [40e-6, 0.0]])
-    camera, mapping = _spot_camera(positions[:1], np.array([1e6]), waist_px=3.0)
+    camera, mapping = _spot_camera(
+        positions[:1], np.array([1e6]), waist_px=3.0
+    )
 
     refusal = r"Spots \[1\] (hold no light|find no maximum)"
     with pytest.raises(ValueError, match=refusal):
         measure_spot_intensities(camera, mapping, positions)
 
 
-# --- SpotArrayCorrector on the simulated bench ----------------------------------------
+# --- SpotArrayCorrector on the simulated bench -------------------------------
 
 
 def _geometry() -> FieldGeometry:
@@ -221,7 +248,9 @@ def _beam(geometry: FieldGeometry) -> ComplexAmplitude:
 
 
 def _model(geometry: FieldGeometry, virtual_slm: VirtualSLM) -> SLMCZT:
-    """A model whose output plane is the bench's sensor, centred on the zeroth order."""
+    """A model whose output plane is the bench's sensor, centred on the zeroth
+    order.
+    """
     return SLMCZT(
         input_geometry=geometry,
         virtual_slm=virtual_slm,
@@ -233,9 +262,9 @@ def _model(geometry: FieldGeometry, virtual_slm: VirtualSLM) -> SLMCZT:
 
 
 def _model_pixels(camera_pixels: NDArray) -> NDArray:
-    """The ``(column, row)`` pixels of the model's image that the distorted camera
-    shows at ``camera_pixels``. A camera pixel ``r`` from the sensor's centre shows the
-    model's pixel ``r (1 - DISTORTION r^2)``.
+    """The ``(column, row)`` pixels of the model's image that the distorted
+    camera shows at ``camera_pixels``. A camera pixel ``r`` from the sensor's
+    centre shows the model's pixel ``r (1 - DISTORTION r^2)``.
     """
     centre = (np.array(CAMERA_RESOLUTION[::-1]) - 1) / 2
     offsets = camera_pixels - centre
@@ -244,8 +273,8 @@ def _model_pixels(camera_pixels: NDArray) -> NDArray:
 
 
 class DistortedCamera(SimulatedCameraTorch):
-    """The bench's camera behind a radial distortion that the model lacks. Each pixel
-    shows the model's image at :func:`_model_pixels`.
+    """The bench's camera behind a radial distortion that the model lacks. Each
+    pixel shows the model's image at :func:`_model_pixels`.
     """
 
     def _capture_frame(self) -> torch.Tensor:
@@ -256,22 +285,27 @@ class DistortedCamera(SimulatedCameraTorch):
         warped = map_coordinates(
             image, [source[..., 1], source[..., 0]], mode="nearest"
         )
-        warped = torch.as_tensor(warped, dtype=frame.dtype, device=frame.device)
+        warped = torch.as_tensor(
+            warped, dtype=frame.dtype, device=frame.device
+        )
         return warped.reshape(frame.shape)
 
 
 def _bench(
     distorted: bool = False,
 ) -> tuple[SimulatedSLMTorch, SimulatedCameraTorch, SLMCZT]:
-    """The SLM, with pixel crosstalk, the camera, and a model without the crosstalk. If
-    ``distorted`` is True, the camera is a :class:`DistortedCamera`.
+    """The SLM, with pixel crosstalk, the camera, and a model without the
+    crosstalk. If ``distorted`` is True, the camera is a
+    :class:`DistortedCamera`.
     """
     torch.manual_seed(0)
     geometry = _geometry()
     slm = SimulatedSLMTorch(
         input_geometry=geometry,
         bitdepth=8,
-        pixel_crosstalk=SuperGaussianCrosstalk(upscale_factor=3, order=2.0, width=1.0),
+        pixel_crosstalk=SuperGaussianCrosstalk(
+            upscale_factor=3, order=2.0, width=1.0
+        ),
     )
     camera_type = DistortedCamera if distorted else SimulatedCameraTorch
     camera = camera_type(_model(geometry, slm.virtual_slm), add_noise=False)
@@ -281,15 +315,19 @@ def _bench(
 
 
 def _bench_mapping(distorted: bool = False) -> CameraMapping:
-    """The bench's mapping, fitted to a grid of calibration spots on the camera.
+    """The bench's mapping, fitted to a grid of calibration spots on the
+    camera.
 
-    - If ``distorted`` is False, the camera agrees with the model, so the mapping is
-      the identity.
+    - If ``distorted`` is False, the camera agrees with the model, so the
+      mapping is the identity.
     - If ``distorted`` is True, each spot shows the model's pixel at
-      :func:`_model_pixels`. The mapping's similarity takes up the distortion's mean
-      zoom, and the rest moves the spots off where the mapping places them.
+      :func:`_model_pixels`. The mapping's similarity takes up the distortion's
+      mean zoom, and the rest moves the spots off where the mapping places
+      them.
     """
-    columns, rows = np.meshgrid(np.linspace(30, 290, 9), np.linspace(20, 220, 7))
+    columns, rows = np.meshgrid(
+        np.linspace(30, 290, 9), np.linspace(20, 220, 7)
+    )
     detected = np.column_stack([columns.ravel(), rows.ravel()])
     calculated = _model_pixels(detected) if distorted else detected
     return CameraMapping(
@@ -306,19 +344,25 @@ def _bench_mapping(distorted: bool = False) -> CameraMapping:
 
 def _positions() -> NDArray:
     """A 3 x 4 array, 0.4 mm apart, clear of the zeroth order."""
-    xs, ys = np.meshgrid([0.6e-3, 1.0e-3, 1.4e-3, 1.8e-3], [-0.4e-3, 0.0, 0.4e-3])
+    xs, ys = np.meshgrid(
+        [0.6e-3, 1.0e-3, 1.4e-3, 1.8e-3], [-0.4e-3, 0.0, 0.4e-3]
+    )
     return np.column_stack([xs.ravel(), ys.ravel()])
 
 
 def _wgs_corrector(
     intensities: NDArray | None = None, distorted: bool = False
 ) -> SpotArrayCorrector:
-    """A corrector driving weighted Gerchberg-Saxton, which holds the spot array."""
+    """A corrector driving weighted Gerchberg-Saxton, which holds the spot
+    array.
+    """
     slm, camera, model = _bench(distorted)
     retriever = WeightedGerchbergSaxtonPhaseRetriever(
         model, SpotArray(_positions(), intensities)
     )
-    return SpotArrayCorrector(slm, camera, retriever, _bench_mapping(distorted))
+    return SpotArrayCorrector(
+        slm, camera, retriever, _bench_mapping(distorted)
+    )
 
 
 def _cg_corrector(
@@ -331,7 +375,9 @@ def _cg_corrector(
     retriever = SpotArrayPhaseRetriever(
         model, SpotArray(_positions(), intensities), FOCAL_SPOT_RADIUS
     )
-    return SpotArrayCorrector(slm, camera, retriever, _bench_mapping(distorted))
+    return SpotArrayCorrector(
+        slm, camera, retriever, _bench_mapping(distorted)
+    )
 
 
 def _spot_target(model: SLMCZT, positions: NDArray) -> torch.Tensor:
@@ -343,12 +389,16 @@ def _spot_target(model: SLMCZT, positions: NDArray) -> torch.Tensor:
         gaussian_beam_intensity(x, y, FOCAL_SPOT_RADIUS, None, *position)
         for position in positions
     )
-    return target * (model.incident_power() / model.output_pixel_area() / target.sum())
+    return target * (
+        model.incident_power() / model.output_pixel_area() / target.sum()
+    )
 
 
-def _pixelwise_retriever(model: SLMCZT, positions: NDArray) -> PixelwisePhaseRetriever:
-    """A pixelwise retriever towards Gaussian spots, read in absolute units, from a
-    linear superposition with random phases.
+def _pixelwise_retriever(
+    model: SLMCZT, positions: NDArray
+) -> PixelwisePhaseRetriever:
+    """A pixelwise retriever towards Gaussian spots, read in absolute units,
+    from a linear superposition with random phases.
     """
     start = LinearSuperpositionPhaseRetriever(
         model, SpotArray(positions), target_phases="random"
@@ -379,8 +429,8 @@ def wgs_run() -> SpotArrayCorrectionData:
 
 
 def test_wgs_feedback_evens_out_the_spots(wgs_run):
-    """The crosstalk leaves the first hologram a few percent off. Feedback brings the
-    spots to a third of that.
+    """The crosstalk leaves the first hologram a few percent off. Feedback
+    brings the spots to a third of that.
     """
     non_uniformity = wgs_run.non_uniformity
     assert non_uniformity[0] > 0.02
@@ -397,8 +447,8 @@ def test_cg_feedback_evens_out_the_spots(corrector):
 
 
 def test_the_pixelwise_target_keeps_its_power_as_its_spots_move():
-    """Each spot's weight in the target moves by its factor, and the target keeps its
-    total, which the cost reads in absolute units.
+    """Each spot's weight in the target moves by its factor, and the target
+    keeps its total, which the cost reads in absolute units.
     """
     corrector = _pixelwise_corrector()
     total = float(corrector.phase_retriever.target.sum())
@@ -416,8 +466,8 @@ def test_the_pixelwise_target_keeps_its_power_as_its_spots_move():
 
 
 def test_the_target_is_read_between_pixels():
-    """At positions between the pixels, the read follows the exact sum of the target's
-    Gaussian spots.
+    """At positions between the pixels, the read follows the exact sum of the
+    target's Gaussian spots.
     """
     slm, camera, model = _bench()
     model.build()
@@ -426,18 +476,24 @@ def test_the_target_is_read_between_pixels():
     rng = np.random.default_rng(0)
     positions = _positions() + rng.uniform(-0.5, 0.5, (12, 2)) * pitch
     retriever = _pixelwise_retriever(model, positions)
-    corrector = SpotArrayCorrector(slm, camera, retriever, _bench_mapping(), positions)
+    corrector = SpotArrayCorrector(
+        slm, camera, retriever, _bench_mapping(), positions
+    )
 
     read = corrector._target_at_positions()
 
-    squared = np.sum((positions[:, None, :] - positions[None, :, :]) ** 2, axis=-1)
+    squared = np.sum(
+        (positions[:, None, :] - positions[None, :, :]) ** 2, axis=-1
+    )
     exact = np.exp(-2 * squared / FOCAL_SPOT_RADIUS**2).sum(axis=1)
-    np.testing.assert_allclose(read / read.mean(), exact / exact.mean(), rtol=5e-3)
+    np.testing.assert_allclose(
+        read / read.mean(), exact / exact.mean(), rtol=5e-3
+    )
 
 
 def test_the_target_scales_smoothly_between_close_spots():
-    """Spots two waists apart, scaled by 1.1 and 0.9, get those factors at their
-    positions and their mean halfway, up to a common renormalization.
+    """Spots two waists apart, scaled by 1.1 and 0.9, get those factors at
+    their positions and their mean halfway, up to a common renormalization.
     """
     slm, camera, model = _bench()
     model.build()
@@ -448,14 +504,18 @@ def test_the_target_scales_smoothly_between_close_spots():
     offset = np.array([FOCAL_SPOT_RADIUS, 0.0])
     positions = np.array([halfway - offset, halfway + offset])
     retriever = _pixelwise_retriever(model, positions)
-    corrector = SpotArrayCorrector(slm, camera, retriever, _bench_mapping(), positions)
+    corrector = SpotArrayCorrector(
+        slm, camera, retriever, _bench_mapping(), positions
+    )
     before = as_image(retriever.target).clone()
 
     corrector._scale_weights(np.array([1.1, 0.9]))
 
     ratio = as_image(retriever.target) / before
     nearest = [
-        np.unravel_index(int(torch.argmin((x - px) ** 2 + (y - py) ** 2)), x.shape)
+        np.unravel_index(
+            int(torch.argmin((x - px) ** 2 + (y - py) ** 2)), x.shape
+        )
         for px, py in positions
     ]
     at_middle = float(ratio[middle])
@@ -464,15 +524,17 @@ def test_the_target_scales_smoothly_between_close_spots():
 
 
 def test_moving_the_spots_resamples_the_target():
-    """Two spots two waists apart move by different sub-pixel errors. Within half a
-    waist of each spot, the target then matches spots built at the moved positions.
-    The target keeps its total power, so the stretch between the spots lowers both
-    spots alike.
+    """Two spots two waists apart move by different sub-pixel errors. Within
+    half a waist of each spot, the target then matches spots built at the moved
+    positions. The target keeps its total power, so the stretch between the
+    spots lowers both spots alike.
     """
     slm, camera, model = _bench()
     positions = np.array([[1.0e-3, 0.0], [1.1e-3, 0.0]])
     retriever = _pixelwise_retriever(model, positions)
-    corrector = SpotArrayCorrector(slm, camera, retriever, _bench_mapping(), positions)
+    corrector = SpotArrayCorrector(
+        slm, camera, retriever, _bench_mapping(), positions
+    )
     before = corrector._target_at_positions()
     errors = np.array([[0.4, -0.3], [-0.3, 0.5]]) * CAMERA_PITCH
 
@@ -499,18 +561,22 @@ def test_feedback_reaches_unequal_intensities(corrector):
 
     assert data.non_uniformity[-1] < 0.01
     measured = data.measured_intensities[-1]
-    assert measured[1::2].mean() / measured[::2].mean() == pytest.approx(2.0, rel=0.02)
+    assert measured[1::2].mean() / measured[::2].mean() == pytest.approx(
+        2.0, rel=0.02
+    )
 
 
 @pytest.mark.parametrize(
     "corrector", [_wgs_corrector, _pixelwise_corrector, _cg_corrector]
 )
 def test_feedback_moves_the_spots_onto_their_positions(corrector):
-    """The distorted camera shows the spots about half a pixel off where the mapping
-    places them. Moving the targets brings the spots within a tenth of a pixel, and
-    the intensities still even out.
+    """The distorted camera shows the spots about half a pixel off where the
+    mapping places them. Moving the targets brings the spots within a tenth of
+    a pixel, and the intensities still even out.
     """
-    data = corrector(distorted=True).run(retriever_iterations=(40,) * 3, verbose=False)
+    data = corrector(distorted=True).run(
+        retriever_iterations=(40,) * 3, verbose=False
+    )
 
     error = np.array(data.position_error) / CAMERA_PITCH
     assert error[0] > 0.3
@@ -519,21 +585,23 @@ def test_feedback_moves_the_spots_onto_their_positions(corrector):
 
 
 def test_feedback_can_leave_the_positions_alone():
-    """Without the position correction, the targets stay at the positions, and the
-    distorted camera keeps showing the spots off them.
+    """Without the position correction, the targets stay at the positions, and
+    the distorted camera keeps showing the spots off them.
     """
     data = _wgs_corrector(distorted=True).run(
         retriever_iterations=(40,) * 2, verbose=False, correct_positions=False
     )
 
     for adjusted in data.adjusted:
-        np.testing.assert_array_equal(adjusted.positions, data.requested.positions)
+        np.testing.assert_array_equal(
+            adjusted.positions, data.requested.positions
+        )
     assert data.position_error[-1] > 0.3 * CAMERA_PITCH
 
 
 def test_the_weights_move_by_the_requested_over_the_measured(wgs_run):
-    """Each hologram after the first is computed for the weights before it, times the
-    requested over the measured intensities.
+    """Each hologram after the first is computed for the weights before it,
+    times the requested over the measured intensities.
     """
     for before, measured, after in zip(
         wgs_run.adjusted, wgs_run.measured_intensities, wgs_run.adjusted[1:]
@@ -641,15 +709,21 @@ def test_the_corrector_refuses_a_retriever_it_cannot_reweight():
     retriever = OptimalTransportPhaseRetriever(model)
 
     with pytest.raises(TypeError, match="OptimalTransportPhaseRetriever"):
-        SpotArrayCorrector(slm, camera, retriever, _bench_mapping(), _positions())
+        SpotArrayCorrector(
+            slm, camera, retriever, _bench_mapping(), _positions()
+        )
 
 
 def test_a_retriever_that_holds_a_spot_array_is_passed_no_positions():
     slm, camera, model = _bench()
-    retriever = WeightedGerchbergSaxtonPhaseRetriever(model, SpotArray(_positions()))
+    retriever = WeightedGerchbergSaxtonPhaseRetriever(
+        model, SpotArray(_positions())
+    )
 
     with pytest.raises(ValueError, match="holds the positions of its spots"):
-        SpotArrayCorrector(slm, camera, retriever, _bench_mapping(), _positions())
+        SpotArrayCorrector(
+            slm, camera, retriever, _bench_mapping(), _positions()
+        )
 
 
 def test_a_gradient_retriever_needs_the_positions_and_a_target():
@@ -658,16 +732,25 @@ def test_a_gradient_retriever_needs_the_positions_and_a_target():
 
     with pytest.raises(ValueError, match="positions of its spots"):
         SpotArrayCorrector(
-            slm, camera, _pixelwise_retriever(model, positions), _bench_mapping()
+            slm,
+            camera,
+            _pixelwise_retriever(model, positions),
+            _bench_mapping(),
         )
     with pytest.raises(RuntimeError, match="has no target"):
         SpotArrayCorrector(
-            slm, camera, PixelwisePhaseRetriever(model), _bench_mapping(), positions
+            slm,
+            camera,
+            PixelwisePhaseRetriever(model),
+            _bench_mapping(),
+            positions,
         )
 
 
 def test_a_spot_the_target_leaves_dark_is_refused():
-    """The target holds 11 of the 12 spots, so the 12th has no weight to scale."""
+    """The target holds 11 of the 12 spots, so the 12th has no weight to
+    scale.
+    """
     slm, camera, model = _bench()
     positions = _positions()
     retriever = _pixelwise_retriever(model, positions)
@@ -682,14 +765,20 @@ def test_the_corrector_refuses_positions_that_are_not_pairs():
     retriever = _pixelwise_retriever(model, _positions())
 
     with pytest.raises(ValueError, match=r"\(N, 2\) array"):
-        SpotArrayCorrector(slm, camera, retriever, _bench_mapping(), np.zeros((4, 3)))
+        SpotArrayCorrector(
+            slm, camera, retriever, _bench_mapping(), np.zeros((4, 3))
+        )
 
 
 def test_the_corrector_refuses_a_mapping_of_another_camera():
     slm, camera, model = _bench()
-    retriever = WeightedGerchbergSaxtonPhaseRetriever(model, SpotArray(_positions()))
+    retriever = WeightedGerchbergSaxtonPhaseRetriever(
+        model, SpotArray(_positions())
+    )
     other = SpotCamera(np.zeros((0, 2)), np.zeros(0), waist=1.0)
-    mapping = replace(_bench_mapping(), camera_data=CameraData.from_camera(other))
+    mapping = replace(
+        _bench_mapping(), camera_data=CameraData.from_camera(other)
+    )
 
     with pytest.raises(ValueError, match="Map the camera again"):
         SpotArrayCorrector(slm, camera, retriever, mapping)

@@ -15,13 +15,14 @@ from ....utils import as_pair
 
 
 class PointingInstability(OpticsModule):
-    """Random beam-pointing jitter applied as a phase tilt (sampling-preserving).
+    """Random beam-pointing jitter applied as a phase tilt
+    (sampling-preserving).
 
     Each :meth:`forward` draws a beam tilt [rad] from a zero-mean Gaussian and
     applies it as a linear phase ramp (:func:`linear_phase`), modeling a random
-    change in beam angle which shifts the focal spot downstream. Intended to sit
-    just after ``PixelwiseSLMField`` in the SLM-plane chain. Output geometry equals
-    input geometry.
+    change in beam angle which shifts the focal spot downstream. Intended to
+    sit just after ``PixelwiseSLMField`` in the SLM-plane chain. Output
+    geometry equals input geometry.
     """
 
     # Registered in lazy_init.
@@ -36,13 +37,14 @@ class PointingInstability(OpticsModule):
     ) -> None:
         """
         Args:
-            tilt_std: Standard deviation of the (zero-mean Gaussian) beam angle [rad].
-                Can be a scalar (same for x and y) or ``(std_x, std_y)``. Each forward
-                draws ``angle_x ~ N(0, std_x)`` and ``angle_y ~ N(0, std_y)``. ``x``
+            tilt_std: Standard deviation of the (zero-mean Gaussian) beam angle
+                [rad]. Can be a scalar (same for x and y) or
+                ``(std_x, std_y)``. Each forward draws
+                ``angle_x ~ N(0, std_x)`` and ``angle_y ~ N(0, std_y)``. ``x``
                 is the width axis, ``y`` the height axis.
             seed: Optional integer seed. When given, an internal
-                :class:`torch.Generator` (on the field's device) is seeded with it for
-                reproducible sampling; otherwise the global RNG is used.
+                :class:`torch.Generator` (on the field's device) is seeded with
+                it for reproducible sampling; otherwise the global RNG is used.
         """
         super().__init__()
         self.tilt_std = as_pair(tilt_std)
@@ -50,7 +52,8 @@ class PointingInstability(OpticsModule):
         # Built lazily on the field's device in lazy_init (None -> global RNG).
         self._generator: torch.Generator | None = None
         # Last sampled tilt (and the angles), so adjoint() can invert the most
-        # recent forward() and recordables() / tests can inspect the sampled angles.
+        # recent forward() and recordables() / tests can inspect the sampled
+        # angles.
         self._last_tilt: Tensor | None = None
         self._last_angle: tuple[Tensor, Tensor] | None = None
 
@@ -62,18 +65,22 @@ class PointingInstability(OpticsModule):
         *,
         seed: int | None = None,
     ) -> PointingInstability:
-        """Build with the tilt std given as a focal-spot displacement [m] instead
-        of an angle.
+        """Build with the tilt std given as a focal-spot displacement [m]
+        instead of an angle.
 
-        Converts paraxially with ``angle = focal_shift / focal_length`` (matching
-        ``linear_phase(tilt_units="metres")``), so ``focal_length`` is the focal
-        length of the downstream Fourier lens.
+        Converts paraxially with ``angle = focal_shift / focal_length``
+        (matching ``linear_phase(tilt_units="metres")``), so ``focal_length``
+        is the focal length of the downstream Fourier lens.
         """
         std_x, std_y = as_pair(focal_shift_std)
         return cls(
             (
-                float(tilt_to_angle(std_x, "metres", focal_length=focal_length)),
-                float(tilt_to_angle(std_y, "metres", focal_length=focal_length)),
+                float(
+                    tilt_to_angle(std_x, "metres", focal_length=focal_length)
+                ),
+                float(
+                    tilt_to_angle(std_y, "metres", focal_length=focal_length)
+                ),
             ),
             seed=seed,
         )
@@ -86,8 +93,9 @@ class PointingInstability(OpticsModule):
     @property
     def last_angle(self) -> tuple[Tensor, Tensor] | None:
         """The most recently sampled beam tilt ``(angle_x, angle_y)`` [rad], or
-        ``None`` before the first :meth:`forward`. Handy for recording the realized
-        per-frame jitter (e.g. to verify a downstream pointing tracker).
+        ``None`` before the first :meth:`forward`. Handy for recording the
+        realized per-frame jitter (e.g. to verify a downstream pointing
+        tracker).
         """
         return self._last_angle
 
@@ -104,16 +112,17 @@ class PointingInstability(OpticsModule):
 
     @property
     def angle_history(self) -> Tensor:
-        """The beam tilts recorded while :meth:`record` was on, as an ``(n, 2)``
-        tensor ``[angle_x, angle_y]`` per :meth:`forward` (empty ``(0, 2)`` if
-        none). Convenience alias for ``history["angle"]``.
+        """The beam tilts recorded while :meth:`record` was on, as an
+        ``(n, 2)`` tensor ``[angle_x, angle_y]`` per :meth:`forward` (empty
+        ``(0, 2)`` if none). Convenience alias for ``history["angle"]``.
         """
         return self.history.get("angle", torch.empty((0, 2)))
 
     def lazy_init(
         self: PointingInstability, complex_amplitude: ComplexAmplitude
     ) -> None:
-        # Sampling-preserving (output geometry == input); build the spatial grids.
+        # Sampling-preserving (output geometry == input); build the spatial
+        # grids.
         grid_x, grid_y = get_spatial_grid(
             self.resolution_in,
             tuple(self.pixel_size_in[0].tolist()),
@@ -130,9 +139,13 @@ class PointingInstability(OpticsModule):
         return torch.randn((), device=device, generator=self._generator) * std
 
     def _sampled_tilt(
-        self, complex_amplitude: ComplexAmplitude, angle_x: Tensor, angle_y: Tensor
+        self,
+        complex_amplitude: ComplexAmplitude,
+        angle_x: Tensor,
+        angle_y: Tensor,
     ) -> Tensor:
-        # Per-wavelength linear phase ramp exp(i * k * (angle_x*x + angle_y*y)).
+        # Per-wavelength linear phase ramp exp(i * k * (angle_x*x +
+        # angle_y*y)).
         wavenumber = complex_amplitude.wavenumber.reshape(-1, 1, 1)
         tilt_phase = linear_phase(
             self.grid_x.unsqueeze(0),

@@ -9,7 +9,13 @@ from numpy.typing import NDArray
 
 from .abstract import SpeckleCalibratorVisualizer, SpeckleVisualizationData
 
-from .....visualizer import INTENSITY_CMAP, PHASE_CMAP, GridCell, Panel, PlotLayout
+from .....visualizer import (
+    INTENSITY_CMAP,
+    PHASE_CMAP,
+    GridCell,
+    Panel,
+    PlotLayout,
+)
 from .....serialization import record_type
 
 
@@ -21,8 +27,9 @@ class PSFSpeckleVisualizationData(SpeckleVisualizationData):
     Everything the shared panels need, plus the fitted kernel and its pitch.
     """
 
-    # Defaulted because the base class already has a defaulted field, and a dataclass
-    # cannot take a non-default one after that. The panels handle None.
+    # Defaulted because the base class already has a defaulted field, and a
+    # dataclass cannot take a non-default one after that. The panels handle
+    # None.
     psf_kernel: NDArray | None = None
     #: The ``(y, x)`` pitch of the kernel in metres of the image plane.
     psf_pixel_size: tuple[float, float] | None = None
@@ -34,11 +41,11 @@ class PSFSpeckleVisualizationData(SpeckleVisualizationData):
 class PSFCalibratorVisualizer(SpeckleCalibratorVisualizer):
     """Render a PSF-parameterized speckle calibration.
 
-    The figure holds the shared panels and the amplitude and phase of the fitted
-    kernel. The phase is the interesting half, since phase structure in the kernel
-    carries the aberration. The SLM-plane field is derived from the kernel. The
-    convergence panel shows the cost before the fit and after each optimization
-    step.
+    The figure holds the shared panels and the amplitude and phase of the
+    fitted kernel. The phase is the interesting half, since phase structure in
+    the kernel carries the aberration. The SLM-plane field is derived from the
+    kernel. The convergence panel shows the cost before the fit and after each
+    optimization step.
     """
 
     loss_entry_name = "Levenberg-Marquardt step"
@@ -55,18 +62,25 @@ class PSFCalibratorVisualizer(SpeckleCalibratorVisualizer):
 
         kernel_shape = np.asarray(kernel).shape
         kernel_aspect = kernel_shape[0] / kernel_shape[1]
-        return super().default_layout().add_row(
-            [
-                GridCell("psf_amplitude", aspect=kernel_aspect, colorbar=True),
-                GridCell("psf_phase", aspect=kernel_aspect, colorbar=True),
-            ]
+        return (
+            super()
+            .default_layout()
+            .add_row(
+                [
+                    GridCell(
+                        "psf_amplitude", aspect=kernel_aspect, colorbar=True
+                    ),
+                    GridCell("psf_phase", aspect=kernel_aspect, colorbar=True),
+                ]
+            )
         )
 
     def panels(self) -> dict[str, Panel]:
         assert isinstance(self.data, PSFSpeckleVisualizationData)
         kernel = self.data.psf_kernel
         if kernel is None:
-            # No cells were added for it either, so the figure is just the shared one.
+            # No cells were added for it either, so the figure is just the
+            # shared one.
             return super().panels()
 
         kernel = np.asarray(kernel)
@@ -81,8 +95,9 @@ class PSFCalibratorVisualizer(SpeckleCalibratorVisualizer):
         }
 
     def _kernel_panel(self, values: NDArray, title: str, cmap: str) -> Panel:
-        """One kernel cell, on axes in micrometres of the image plane when the payload
-        carries the kernel's pitch. The first row is drawn at the top, at the largest y.
+        """One kernel cell, on axes in micrometres of the image plane when the
+        payload carries the kernel's pitch. The first row is drawn at the top,
+        at the largest y.
         """
         assert isinstance(self.data, PSFSpeckleVisualizationData)
         pixel_size = self.data.psf_pixel_size

@@ -1,13 +1,15 @@
-"""A virtual clock that stands in for the ``time`` module inside the slmsuite drivers.
+"""A virtual clock that stands in for the ``time`` module inside the slmsuite
+drivers.
 
-slmsuite settles an SLM with ``time.sleep``. With the clock installed, time moves only
-when a driver reads the clock or sleeps on it, so a settle wait is deterministic and
-takes no real time.
+slmsuite settles an SLM with ``time.sleep``. With the clock installed, time
+moves only when a driver reads the clock or sleeps on it, so a settle wait is
+deterministic and takes no real time.
 
-The clock reaches a module through the module's global name ``time``, so it reaches
-only modules that ``import time`` and call through that name.
-:func:`install_virtual_clock` checks this for every patched module. A HoloGradPy module
-that sleeps joins :data:`DRIVER_TIME_MODULES` on the same terms.
+The clock reaches a module through the module's global name ``time``, so it
+reaches only modules that ``import time`` and call through that name.
+:func:`install_virtual_clock` checks this for every patched module. A
+HoloGradPy module that sleeps joins :data:`DRIVER_TIME_MODULES` on the same
+terms.
 """
 
 from __future__ import annotations
@@ -27,16 +29,16 @@ DRIVER_TIME_MODULES: tuple[str, ...] = (
 
 
 class VirtualClock:
-    """A clock that advances by a fixed tick on every reading and by the full length of
-    every sleep.
+    """A clock that advances by a fixed tick on every reading and by the full
+    length of every sleep.
 
-    It stands in for the ``time`` module, so :meth:`time`, :meth:`perf_counter`,
-    :meth:`monotonic` and :meth:`sleep` share one timeline. Every other name is read
-    from the real ``time`` module.
+    It stands in for the ``time`` module, so :meth:`time`,
+    :meth:`perf_counter`, :meth:`monotonic` and :meth:`sleep` share one
+    timeline. Every other name is read from the real ``time`` module.
 
     Args:
-        tick_s: The advance of the clock on each reading, in seconds. It is positive,
-            so a loop that waits on the clock ends.
+        tick_s: The advance of the clock on each reading, in seconds. It is
+            positive, so a loop that waits on the clock ends.
         start_s: The reading of the clock in seconds before its first tick.
 
     Raises:
@@ -72,15 +74,21 @@ class VirtualClock:
         return self._now_s
 
     def time(self) -> float:
-        """Advance by one tick and return the new time, as ``time.time`` reads."""
+        """Advance by one tick and return the new time, as ``time.time``
+        reads.
+        """
         return self.advance(self.tick_s)
 
     def perf_counter(self) -> float:
-        """Advance by one tick and return the new time, as ``time.perf_counter``."""
+        """Advance by one tick and return the new time, as
+        ``time.perf_counter``.
+        """
         return self.advance(self.tick_s)
 
     def monotonic(self) -> float:
-        """Advance by one tick and return the new time, as ``time.monotonic``."""
+        """Advance by one tick and return the new time, as
+        ``time.monotonic``.
+        """
         return self.advance(self.tick_s)
 
     def sleep(self, seconds: float) -> None:
@@ -90,7 +98,8 @@ class VirtualClock:
             seconds: The length of the sleep in seconds.
 
         Raises:
-            ValueError: ``seconds`` is negative, which ``time.sleep`` also refuses.
+            ValueError: ``seconds`` is negative, which ``time.sleep`` also
+                refuses.
         """
         self.advance(seconds)
 
@@ -113,16 +122,16 @@ def install_virtual_clock(
         module_names: The modules to patch, by import name.
 
     Raises:
-        AssertionError: A module holds something other than the ``time`` module under
-            the name ``time``, so the clock cannot reach its calls.
+        AssertionError: A module holds something other than the ``time`` module
+            under the name ``time``, so the clock cannot reach its calls.
     """
     for module_name in module_names:
         module = importlib.import_module(module_name)
         held = getattr(module, "time", None)
         if held is not time:
             raise AssertionError(
-                f"{module_name} holds {held!r} under the name 'time', where the "
-                "virtual clock expects the time module. Import time as a module "
-                "there, or leave the module out of the patch."
+                f"{module_name} holds {held!r} under the name 'time', where "
+                "the virtual clock expects the time module. Import time as a "
+                "module there, or leave the module out of the patch."
             )
         monkeypatch.setattr(module, "time", clock)

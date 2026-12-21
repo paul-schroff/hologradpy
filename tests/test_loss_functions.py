@@ -1,9 +1,10 @@
 """Tests for the unified loss-function contract.
 
-The hologram-search costs had no test at all before the two base classes were merged, so
-renaming ``loss(field)`` to ``__call__(field, target=None)`` could have changed what
-they compute without anything noticing. The values below were captured through the old
-API immediately before the change, so they pin the arithmetic across it.
+The hologram-search costs had no test at all before the two base classes were
+merged, so renaming ``loss(field)`` to ``__call__(field, target=None)`` could
+have changed what they compute without anything noticing. The values below were
+captured through the old API immediately before the change, so they pin the
+arithmetic across it.
 """
 
 from __future__ import annotations
@@ -41,17 +42,17 @@ def _fixture():
     signal_mask = torch.zeros(RESOLUTION, dtype=torch.float64)
     signal_mask[4:12, 6:18] = 1.0
 
-    field = (
-        torch.rand(RESOLUTION, dtype=torch.float64)
-        * torch.exp(1j * torch.rand(RESOLUTION, dtype=torch.float64))
+    field = torch.rand(RESOLUTION, dtype=torch.float64) * torch.exp(
+        1j * torch.rand(RESOLUTION, dtype=torch.float64)
     )
     return target_intensity, target_phase, signal_mask, field
 
 
-# Captured through the pre-merge ``.loss(field)`` API. LossFidelity is the exception:
-# its baseline was recaptured when its normalisation was corrected, since the pinned
-# value encoded a denominator that took the square root before summing and so could
-# never reach zero. See test_a_matching_field_costs_nothing.
+# Captured through the pre-merge ``.loss(field)`` API. LossFidelity is the
+# exception: its baseline was recaptured when its normalisation was corrected,
+# since the pinned value encoded a denominator that took the square root before
+# summing and so could never reach zero. See
+# test_a_matching_field_costs_nothing.
 BASELINES = {
     "LossIntensityMSE": 9827295079.770136,
     "LossFidelity": 157866822238.04988,
@@ -64,8 +65,12 @@ def _hologram_losses():
     target_intensity, target_phase, signal_mask, field = _fixture()
     return {
         "LossIntensityMSE": LossIntensityMSE(target_intensity, signal_mask),
-        "LossFidelity": LossFidelity(target_intensity, target_phase, signal_mask),
-        "LossEfficiency": LossEfficiency(signal_mask, total_power=torch.tensor(3.0)),
+        "LossFidelity": LossFidelity(
+            target_intensity, target_phase, signal_mask
+        ),
+        "LossEfficiency": LossEfficiency(
+            signal_mask, total_power=torch.tensor(3.0)
+        ),
         "LossVorticity": LossVorticity(target_intensity),
     }, field
 
@@ -75,20 +80,25 @@ def test_hologram_losses_are_unchanged_by_the_merge(name) -> None:
     """The arithmetic each cost performs must survive the rename untouched."""
     losses, field = _hologram_losses()
 
-    assert float(losses[name](field)) == pytest.approx(BASELINES[name], rel=1e-12)
+    assert float(losses[name](field)) == pytest.approx(
+        BASELINES[name], rel=1e-12
+    )
 
 
 def test_a_matching_field_costs_nothing() -> None:
     """The fidelity cost must bottom out at zero when the field is the target.
 
-    The overlap is a Cauchy-Schwarz ratio, so it reaches one only when the square root
-    is taken over the summed powers. Taking it pixel by pixel instead caps the overlap
-    somewhere far below one and leaves a floor the optimiser cannot get under.
+    The overlap is a Cauchy-Schwarz ratio, so it reaches one only when the
+    square root is taken over the summed powers. Taking it pixel by pixel
+    instead caps the overlap somewhere far below one and leaves a floor the
+    optimiser cannot get under.
     """
     target_intensity, target_phase, signal_mask, _ = _fixture()
     loss = LossFidelity(target_intensity, target_phase, signal_mask)
 
-    matching = target_intensity.sqrt() * torch.exp(1j * target_phase) * signal_mask
+    matching = (
+        target_intensity.sqrt() * torch.exp(1j * target_phase) * signal_mask
+    )
 
     assert float(loss(matching)) == pytest.approx(0.0, abs=1e-12)
 
@@ -96,20 +106,23 @@ def test_a_matching_field_costs_nothing() -> None:
 def test_the_fidelity_cost_ignores_brightness() -> None:
     """Scaling the field must not change the cost.
 
-    The normalisation is over the power inside the signal region, which is what lets
-    the cost be used with a model that images only a window of the plane and never
-    computes the light outside it.
+    The normalisation is over the power inside the signal region, which is what
+    lets the cost be used with a model that images only a window of the plane
+    and never computes the light outside it.
     """
     target_intensity, target_phase, signal_mask, field = _fixture()
     loss = LossFidelity(target_intensity, target_phase, signal_mask)
 
-    assert float(loss(field * 7.0)) == pytest.approx(float(loss(field)), rel=1e-12)
+    assert float(loss(field * 7.0)) == pytest.approx(
+        float(loss(field)), rel=1e-12
+    )
 
 
 @pytest.mark.parametrize("name", sorted(BASELINES))
 def test_a_stored_target_ignores_a_passed_one(name) -> None:
-    """These costs fix their target at construction, so the optional second argument
-    exists only to satisfy the shared contract and must not change the answer.
+    """These costs fix their target at construction, so the optional second
+    argument exists only to satisfy the shared contract and must not change the
+    answer.
     """
     losses, field = _hologram_losses()
     nonsense = torch.full(RESOLUTION, 12345.0, dtype=torch.float64)
@@ -120,8 +133,8 @@ def test_a_stored_target_ignores_a_passed_one(name) -> None:
 
 
 def test_every_cost_shares_one_base() -> None:
-    """The point of the merge: one contract, so anything that takes a cost takes all of
-    them.
+    """The point of the merge: one contract, so anything that takes a cost
+    takes all of them.
     """
     losses, _ = _hologram_losses()
     _, _, signal_mask, _ = _fixture()
@@ -132,8 +145,9 @@ def test_every_cost_shares_one_base() -> None:
 
 
 def test_costs_compose_across_the_two_families() -> None:
-    """A hologram-search cost can now be weighted against another one, which is what the
-    efficiency and vorticity terms are for and what the old split prevented.
+    """A hologram-search cost can now be weighted against another one, which is
+    what the efficiency and vorticity terms are for and what the old split
+    prevented.
     """
     losses, field = _hologram_losses()
     first, second = losses["LossIntensityMSE"], losses["LossEfficiency"]
@@ -146,8 +160,8 @@ def test_costs_compose_across_the_two_families() -> None:
 
 
 def test_sums_stay_flat() -> None:
-    """``a + b + c`` holds three terms rather than nesting a sum inside a sum, so the
-    forwarding of the optional target does not deepen with each term.
+    """``a + b + c`` holds three terms rather than nesting a sum inside a sum,
+    so the forwarding of the optional target does not deepen with each term.
     """
     losses, field = _hologram_losses()
     terms = [losses[name] for name in ("LossIntensityMSE", "LossEfficiency")]
@@ -161,8 +175,8 @@ def test_sums_stay_flat() -> None:
 
 
 def test_the_calibration_costs_are_unchanged_by_the_merge() -> None:
-    """Same pinning for the side that already used ``__call__``, since its signature
-    widened.
+    """Same pinning for the side that already used ``__call__``, since its
+    signature widened.
     """
     target_intensity, _, signal_mask, field = _fixture()
     batched_field = field.unsqueeze(0).unsqueeze(0)
@@ -180,8 +194,10 @@ class _SLMField:
 
     def __init__(self, structured: bool = False) -> None:
         ramp = torch.linspace(0.0, 1.0, RESOLUTION[1], dtype=torch.float64)
-        self.phase = (ramp * 3.0).expand(RESOLUTION).clone() if structured else (
-            torch.zeros(RESOLUTION, dtype=torch.float64)
+        self.phase = (
+            (ramp * 3.0).expand(RESOLUTION).clone()
+            if structured
+            else (torch.zeros(RESOLUTION, dtype=torch.float64))
         )
         self.amplitude = (
             (2.0 + ramp).expand(RESOLUTION).clone()
@@ -192,29 +208,32 @@ class _SLMField:
 
 @pytest.mark.parametrize("prior", [PhaseSmoothness, AmplitudeSmoothness])
 def test_a_prior_ignores_both_arguments(prior) -> None:
-    """A prior reads the field module it was built on, which is what lets it be added to
-    a data term. Both arguments are optional for that reason.
+    """A prior reads the field module it was built on, which is what lets it be
+    added to a data term. Both arguments are optional for that reason.
     """
     smoothness = prior(_SLMField())
 
-    # A flat field has no gradient, so the penalty is zero however it is called.
+    # A flat field has no gradient, so the penalty is zero however it is
+    # called.
     assert float(smoothness()) == pytest.approx(0.0, abs=1e-15)
-    assert float(smoothness(torch.zeros(RESOLUTION))) == pytest.approx(0.0, abs=1e-15)
+    assert float(smoothness(torch.zeros(RESOLUTION))) == pytest.approx(
+        0.0, abs=1e-15
+    )
 
 
 def test_the_two_priors_are_the_old_combined_penalty() -> None:
-    """The split has to be arithmetically invisible: the same weights on the same field
-    must give the same number the single bundled term gave, or the prior itself moved
-    and every calibration fitted with it changes.
+    """The split has to be arithmetically invisible: the same weights on the
+    same field must give the same number the single bundled term gave, or the
+    prior itself moved and every calibration fitted with it changes.
     """
     slm_field = _SLMField(structured=True)
     phase_scale, amplitude_scale = 2e-3, 5e-4
 
     unit_amplitude = slm_field.amplitude.abs()
     unit_amplitude = unit_amplitude / unit_amplitude.mean()
-    bundled = phase_scale * gradient_loss(slm_field.phase) + amplitude_scale * (
-        gradient_loss(unit_amplitude)
-    )
+    bundled = phase_scale * gradient_loss(
+        slm_field.phase
+    ) + amplitude_scale * (gradient_loss(unit_amplitude))
 
     split = PhaseSmoothness(slm_field, phase_scale) + AmplitudeSmoothness(
         slm_field, amplitude_scale
@@ -225,8 +244,8 @@ def test_the_two_priors_are_the_old_combined_penalty() -> None:
 
 
 def test_a_sum_reports_each_term_and_they_add_up_to_it() -> None:
-    """What the convergence graph draws. The parts must be the same additions the total
-    is, so a curve can never say something the total does not.
+    """What the convergence graph draws. The parts must be the same additions
+    the total is, so a curve can never say something the total does not.
     """
     _, _, signal_mask, _ = _fixture()
     slm_field = _SLMField(structured=True)
@@ -253,8 +272,8 @@ def test_a_sum_reports_each_term_and_they_add_up_to_it() -> None:
 
 
 def test_a_single_term_reports_itself() -> None:
-    """No override needed for a term that is not a sum, so every cost can be plotted the
-    same way.
+    """No override needed for a term that is not a sum, so every cost can be
+    plotted the same way.
     """
     target_intensity, _, signal_mask, field = _fixture()
     losses, hologram_field = _hologram_losses()
@@ -263,15 +282,20 @@ def test_a_single_term_reports_itself() -> None:
     batched_target = target_intensity.unsqueeze(0).unsqueeze(0)
 
     assert list(
-        MaskedIntensityMSE(signal_mask).components(batched_field, batched_target)
+        MaskedIntensityMSE(signal_mask).components(
+            batched_field, batched_target
+        )
     ) == ["intensity mse"]
     # Unnamed costs fall back to the class name rather than going unlabeled.
-    assert list(losses["LossVorticity"].components(hologram_field)) == ["LossVorticity"]
+    assert list(losses["LossVorticity"].components(hologram_field)) == [
+        "LossVorticity"
+    ]
 
 
 def test_a_repeated_term_keeps_both_curves() -> None:
-    """Two terms of the same class in one sum must not collapse into one entry, or a
-    curve would silently vanish from the graph and the parts would stop adding up.
+    """Two terms of the same class in one sum must not collapse into one entry,
+    or a curve would silently vanish from the graph and the parts would stop
+    adding up.
     """
     slm_field = _SLMField(structured=True)
 
@@ -286,8 +310,9 @@ def test_a_repeated_term_keeps_both_curves() -> None:
 
 @pytest.mark.parametrize("name", sorted(BASELINES))
 def test_every_cost_is_retuned_through_the_same_attribute(name) -> None:
-    """One weight, named the same on every term, settable after construction. Tuning a
-    fit should not mean rebuilding the cost or remembering four different keywords.
+    """One weight, named the same on every term, settable after construction.
+    Tuning a fit should not mean rebuilding the cost or remembering four
+    different keywords.
     """
     losses, field = _hologram_losses()
     loss = losses[name]
@@ -299,9 +324,9 @@ def test_every_cost_is_retuned_through_the_same_attribute(name) -> None:
 
 
 def test_the_weight_is_applied_once() -> None:
-    """The base multiplies by the scale, so a term's own evaluate must return the
-    unweighted cost. Applying it in both places would square the weight and silently
-    change every fit.
+    """The base multiplies by the scale, so a term's own evaluate must return
+    the unweighted cost. Applying it in both places would square the weight and
+    silently change every fit.
     """
     slm_field = _SLMField(structured=True)
     prior = PhaseSmoothness(slm_field, scale=1e-2)
@@ -312,8 +337,8 @@ def test_the_weight_is_applied_once() -> None:
 
 
 def test_retuning_a_term_moves_the_sum_and_its_parts_together() -> None:
-    """What tuning a calibration actually looks like: reach into the sum, change one
-    weight, and both the total and that term's curve follow.
+    """What tuning a calibration actually looks like: reach into the sum,
+    change one weight, and both the total and that term's curve follow.
     """
     slm_field = _SLMField(structured=True)
     loss = PhaseSmoothness(slm_field) + AmplitudeSmoothness(slm_field)
@@ -325,7 +350,9 @@ def test_retuning_a_term_moves_the_sum_and_its_parts_together() -> None:
     assert float(after["phase smoothness"]) == pytest.approx(
         10.0 * float(before), rel=1e-12
     )
-    assert float(sum(after.values())) == pytest.approx(float(loss()), rel=1e-12)
+    assert float(sum(after.values())) == pytest.approx(
+        float(loss()), rel=1e-12
+    )
 
 
 def test_an_unimplemented_cost_says_which_one() -> None:
@@ -338,20 +365,22 @@ def test_an_unimplemented_cost_says_which_one() -> None:
         _Incomplete()(torch.zeros(RESOLUTION))
 
 
-# --- The divisor floor --------------------------------------------------------------
+# --- The divisor floor -------------------------------------------------------
 
 
 def test_smallest_divisor_follows_the_dtype() -> None:
-    """The safe floor differs by hundreds of orders of magnitude between dtypes."""
-    assert smallest_divisor(torch.zeros(1, dtype=torch.float32)) == pytest.approx(
-        torch.finfo(torch.float32).smallest_normal
-    )
-    assert smallest_divisor(torch.zeros(1, dtype=torch.float64)) == pytest.approx(
-        torch.finfo(torch.float64).smallest_normal
-    )
-    assert smallest_divisor(torch.zeros(1, dtype=torch.float64)) < smallest_divisor(
+    """The safe floor differs by hundreds of orders of magnitude between
+    dtypes.
+    """
+    assert smallest_divisor(
         torch.zeros(1, dtype=torch.float32)
-    )
+    ) == pytest.approx(torch.finfo(torch.float32).smallest_normal)
+    assert smallest_divisor(
+        torch.zeros(1, dtype=torch.float64)
+    ) == pytest.approx(torch.finfo(torch.float64).smallest_normal)
+    assert smallest_divisor(
+        torch.zeros(1, dtype=torch.float64)
+    ) < smallest_divisor(torch.zeros(1, dtype=torch.float32))
 
 
 @pytest.mark.parametrize(
@@ -361,9 +390,11 @@ def test_smallest_divisor_follows_the_dtype() -> None:
         (normalize_to_unit_sum, (2, 4, 4)),
     ],
 )
-def test_normalizing_an_empty_image_does_not_produce_nan(normalize, shape) -> None:
-    """The floor exists for this case: a frame that summed to zero must not poison the
-    loss with a nan, which would take the whole fit with it.
+def test_normalizing_an_empty_image_does_not_produce_nan(
+    normalize, shape
+) -> None:
+    """The floor exists for this case: a frame that summed to zero must not
+    poison the loss with a nan, which would take the whole fit with it.
     """
     result = normalize(torch.zeros(shape))
     assert not torch.isnan(result).any()
@@ -371,13 +402,19 @@ def test_normalizing_an_empty_image_does_not_produce_nan(normalize, shape) -> No
 
 
 def test_a_genuinely_small_sum_is_not_clamped() -> None:
-    """A sum the dtype represents perfectly normalizes exactly, without a floor."""
+    """A sum the dtype represents perfectly normalizes exactly, without a
+    floor.
+    """
     image = torch.full((4,), 1e-30, dtype=torch.float64)
-    assert float(normalize_single_to_unit_sum(image).sum()) == pytest.approx(1.0)
+    assert float(normalize_single_to_unit_sum(image).sum()) == pytest.approx(
+        1.0
+    )
 
 
 def test_the_floor_does_not_block_gradients() -> None:
-    """These are loss functions, so anything in the path has to stay differentiable."""
+    """These are loss functions, so anything in the path has to stay
+    differentiable.
+    """
     image = torch.rand(4, 4, requires_grad=True)
     normalize_single_to_unit_sum(image).sum().backward()
     assert image.grad is not None
@@ -391,13 +428,13 @@ def _shaped(target, mask):
     return (target * mask).sqrt() * torch.exp(1j * phase)
 
 
-def test_the_absolute_cost_matches_the_normalised_one_at_the_matching_level() -> None:
+def test_the_absolute_cost_equals_the_normalised_cost_at_equal_power() -> None:
     """Where the default scale comes from.
 
-    A field carrying exactly the target's total must give the same value from the two
-    costs. That is what lets the weight tuned into LossIntensityMSE carry over instead
-    of being found again by hand, which matters because the optimizer stops on an
-    absolute gradient tolerance.
+    A field carrying exactly the target's total must give the same value from
+    the two costs. That is what lets the weight tuned into LossIntensityMSE
+    carry over instead of being found again by hand, which matters because the
+    optimizer stops on an absolute gradient tolerance.
     """
     target_intensity, _, signal_mask, field = _fixture()
 
@@ -411,12 +448,12 @@ def test_the_absolute_cost_matches_the_normalised_one_at_the_matching_level() ->
     assert absolute == pytest.approx(normalised, rel=1e-9)
 
 
-def test_losing_light_is_free_under_the_normalised_cost_but_not_this_one() -> None:
+def test_losing_light_costs_nothing_only_under_the_normalised_cost() -> None:
     """The whole reason this cost exists.
 
-    A chirp-z model computes only a window of the focal plane. Dimming stands in for
-    the search pushing power out of that window: the normalised cost cannot see it,
-    because it scales whatever it is given back to unit sum.
+    A chirp-z model computes only a window of the focal plane. Dimming stands
+    in for the search pushing power out of that window: the normalised cost
+    cannot see it, because it scales whatever it is given back to unit sum.
     """
     target_intensity, _, signal_mask, _ = _fixture()
     target = target_intensity * signal_mask
@@ -434,10 +471,11 @@ def test_losing_light_is_free_under_the_normalised_cost_but_not_this_one() -> No
 
 
 def test_overshooting_the_requested_level_costs_something_too() -> None:
-    """The penalty is symmetric, so a target set below what is reachable is not free.
+    """The penalty is symmetric, so a target set below what is reachable is not
+    free.
 
-    Worth pinning: it is the difference between this cost and one that only ever asks
-    for more light.
+    Worth pinning: it is the difference between this cost and one that only
+    ever asks for more light.
     """
     target_intensity, _, signal_mask, _ = _fixture()
     target = target_intensity * signal_mask
@@ -448,8 +486,9 @@ def test_overshooting_the_requested_level_costs_something_too() -> None:
 
 
 def test_the_default_scale_follows_the_target_total() -> None:
-    """The scale goes as one over the total squared, which is what keeps the cost's
-    magnitude fixed while the target's absolute units are free to change.
+    """The scale goes as one over the total squared, which is what keeps the
+    cost's magnitude fixed while the target's absolute units are free to
+    change.
     """
     target_intensity, _, signal_mask, _ = _fixture()
     target = target_intensity * signal_mask
@@ -488,7 +527,9 @@ def test_the_absolute_fidelity_is_zero_on_the_field_it_asks_for() -> None:
 
 
 def test_the_absolute_fidelity_sees_the_phase() -> None:
-    """The intensity alone cannot tell these apart, which is why this term exists."""
+    """The intensity alone cannot tell these apart, which is why this term
+    exists.
+    """
     target_intensity, target_phase, signal_mask, _ = _fixture()
     target = target_intensity * signal_mask
     wrong_phase = _with_phase(target, target_phase + 0.7, signal_mask)
@@ -501,8 +542,9 @@ def test_the_absolute_fidelity_sees_the_phase() -> None:
 
 
 def test_the_absolute_fidelity_sees_light_leaving_the_window() -> None:
-    """LossFidelity divides the overlap by the produced power, so dimming is free
-    there. Here the level of the target is the statement of how much light to hold.
+    """LossFidelity divides the overlap by the produced power, so dimming is
+    free there. Here the level of the target is the statement of how much light
+    to hold.
     """
     target_intensity, target_phase, signal_mask, _ = _fixture()
     target = target_intensity * signal_mask
@@ -528,7 +570,7 @@ def test_the_absolute_fidelity_penalises_overshoot_too() -> None:
     assert float(loss(field * 1.5)) > 1.0
 
 
-def test_the_absolute_fidelity_ignores_the_phase_where_there_is_no_light() -> None:
+def test_the_absolute_fidelity_ignores_the_phase_without_light() -> None:
     """A zero target pixel carries no field, so its phase cannot matter."""
     target_intensity, target_phase, signal_mask, field = _fixture()
     target = target_intensity * signal_mask
@@ -538,4 +580,6 @@ def test_the_absolute_fidelity_ignores_the_phase_where_there_is_no_light() -> No
         target, target_phase + 3.0 * (target == 0), signal_mask
     )
 
-    assert float(asked(field)) == pytest.approx(float(elsewhere(field)), rel=1e-12)
+    assert float(asked(field)) == pytest.approx(
+        float(elsewhere(field)), rel=1e-12
+    )

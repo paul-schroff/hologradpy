@@ -1,4 +1,6 @@
-"""The SLM-plane field parameterized by a compact image-plane point spread function."""
+"""The SLM-plane field parameterized by a compact image-plane point spread
+function.
+"""
 
 from __future__ import annotations
 
@@ -29,16 +31,17 @@ class PSFSLMField(SLMField):
     """The SLM-plane field, parameterized by a compact image-plane PSF.
 
     Stands in for :class:`PixelwiseSLMField` and fills the same slot in an
-    :class:`~hologradpy.optics.systems.SLMFourierLensModel`. Its complex kernel is the
-    point spread function in the image plane of the Fourier lens. A chirp-z transform
-    maps the kernel to the SLM grid.
+    :class:`~hologradpy.optics.systems.SLMFourierLensModel`. Its complex kernel
+    is the point spread function in the image plane of the Fourier lens. A
+    chirp-z transform maps the kernel to the SLM grid.
 
     The kernel is sampled at the intensity Nyquist pitch of the SLM,
     ``lambda f / (2 L)`` along an axis on which the SLM spans ``L``
-    (:func:`~hologradpy.fourier_optics.intensity_nyquist_pixel_size`). The SLM-plane
-    field of the kernel repeats every ``lambda f`` divided by the pitch, ``2 L``, so
-    the SLM holds a single copy of the beam. The pitch and the number of samples of the
-    kernel are set from the SLM grid on the first forward pass.
+    (:func:`~hologradpy.fourier_optics.intensity_nyquist_pixel_size`). The
+    SLM-plane field of the kernel repeats every ``lambda f`` divided by the
+    pitch, ``2 L``, so the SLM holds a single copy of the beam. The pitch and
+    the number of samples of the kernel are set from the SLM grid on the first
+    forward pass.
 
     The kernel is seeded by a Gaussian focal spot, a measured focal spot
     (:meth:`from_camera_mapping`), or a measured SLM-plane field
@@ -58,28 +61,31 @@ class PSFSLMField(SLMField):
         """
         Args:
             focal_length: Fourier lens focal length in metres.
-            psf_extent: The width of the image plane the kernel spans, in metres, as
-                one value or ``(y, x)``. Each axis takes the odd number of samples that
-                covers it. Ten waists of the measured focal spot is a start
-                (:meth:`from_camera_mapping`).
-            psf_gaussian_waist: Gaussian waist in metres that seeds the PSF kernel.
-                Defaults to the focal waist of a Gaussian beam whose waist is half the
-                SLM width, ``wavelength * focal_length / (pi * half_width)``.
+            psf_extent: The width of the image plane the kernel spans, in
+                metres, as one value or ``(y, x)``. Each axis takes the odd
+                number of samples that covers it. Ten waists of the measured
+                focal spot is a start (:meth:`from_camera_mapping`).
+            psf_gaussian_waist: Gaussian waist in metres that seeds the PSF
+                kernel. Defaults to the focal waist of a Gaussian beam whose
+                waist is half the SLM width,
+                ``wavelength * focal_length / (pi * half_width)``.
             learnable: Whether the kernel receives gradients.
-            init_psf_kernel: A measured focal spot in amplitude, ``(rows, columns)`` at
-                the pitch ``init_psf_kernel_pixel_size``, in the model's orientation. A
+            init_psf_kernel: A measured focal spot in amplitude,
+                ``(rows, columns)`` at the pitch
+                ``init_psf_kernel_pixel_size``, in the model's orientation. A
                 crop that
                 :func:`~hologradpy.calibration.wavefront.speckle_calibration.capture_focal_spot`
                 returns has to be turned into the model's orientation with
-                ``camera_mapping.sensor_crop_to_model`` before it is passed. The spot is
-                the point spread function itself, and the kernel is fitted to its
-                SLM-plane field. Overrides ``psf_gaussian_waist``.
-            init_psf_kernel_pixel_size: The ``(y, x)`` pitch of ``init_psf_kernel`` in
-                metres, the pitch of the camera mapping's output plane for a turned
-                captured spot.
-            init_wavefront: A complex SLM-plane field ``(H, W)`` the kernel is fitted
-                to once the geometry is known (:meth:`from_calibration_data`).
-                Overrides the other seeds.
+                ``camera_mapping.sensor_crop_to_model`` before it is passed.
+                The spot is the point spread function itself, and the kernel is
+                fitted to its SLM-plane field. Overrides
+                ``psf_gaussian_waist``.
+            init_psf_kernel_pixel_size: The ``(y, x)`` pitch of
+                ``init_psf_kernel`` in metres, the pitch of the camera
+                mapping's output plane for a turned captured spot.
+            init_wavefront: A complex SLM-plane field ``(H, W)`` the kernel is
+                fitted to once the geometry is known
+                (:meth:`from_calibration_data`). Overrides the other seeds.
 
         Raises:
             ValueError: ``init_psf_kernel`` comes without its pitch.
@@ -87,9 +93,9 @@ class PSFSLMField(SLMField):
         super().__init__()
         if init_psf_kernel is not None and init_psf_kernel_pixel_size is None:
             raise ValueError(
-                "init_psf_kernel is a measured spot at its own pitch, so it needs "
-                "init_psf_kernel_pixel_size, the output pitch of the camera mapping "
-                "for a captured spot."
+                "init_psf_kernel is a measured spot at its own pitch, so it "
+                "needs init_psf_kernel_pixel_size, the output pitch of the "
+                "camera mapping for a captured spot."
             )
         self.focal_length: float = float(focal_length)
         self.psf_extent: tuple[float, float] = as_pair(psf_extent)
@@ -99,7 +105,9 @@ class PSFSLMField(SLMField):
         self.psf_waist: float | None = psf_gaussian_waist
         self.learnable: bool = learnable
         self.init_psf_kernel: Tensor | None = (
-            None if init_psf_kernel is None else torch.as_tensor(init_psf_kernel)
+            None
+            if init_psf_kernel is None
+            else torch.as_tensor(init_psf_kernel)
         )
         self.init_psf_kernel_pixel_size: tuple[float, float] | None = (
             None
@@ -109,8 +117,9 @@ class PSFSLMField(SLMField):
         self.init_wavefront: Tensor | None = (
             None if init_wavefront is None else torch.as_tensor(init_wavefront)
         )
-        # The relative RMS error of the fitted kernel's field against the field it was
-        # fitted to, init_wavefront or the SLM-plane field of init_psf_kernel.
+        # The relative RMS error of the fitted kernel's field against the field
+        # it was fitted to, init_wavefront or the SLM-plane field of
+        # init_psf_kernel.
         self.wavefront_fit_residual: float | None = None
         self._held_transmission: Tensor | None = None
         self._held_kernel: Tensor | None = None
@@ -126,29 +135,32 @@ class PSFSLMField(SLMField):
     ) -> PSFSLMField:
         """Size a kernel from the focal spot a camera mapping fitted.
 
-        The kernel's extent and the Gaussian seed both come from the waist of the
-        mapping's spot fit, ``camera_mapping.spot_fit.waist``. The waist is measured on
-        the camera in camera-plane metres, and the kernel takes it as a focal-plane
-        length. The two agree at a ``camera_mapping.camera_zoom`` of 1. The waist
-        includes the aberration, so a worse wavefront gives a larger kernel. The camera
-        is not read here.
+        The kernel's extent and the Gaussian seed both come from the waist of
+        the mapping's spot fit, ``camera_mapping.spot_fit.waist``. The waist is
+        measured on the camera in camera-plane metres, and the kernel takes it
+        as a focal-plane length. The two agree at a
+        ``camera_mapping.camera_zoom`` of 1. The waist includes the aberration,
+        so a worse wavefront gives a larger kernel. The camera is not read
+        here.
 
         A given ``init_psf_kernel`` seeds the kernel unchanged.
         :class:`~hologradpy.calibration.wavefront.speckle_calibration.PSFSpeckleCalibrator`
         turns a focal spot captured on the camera
         (:func:`~hologradpy.calibration.wavefront.speckle_calibration.capture_focal_spot`)
-        into the model's orientation with ``camera_mapping.sensor_crop_to_model``
-        before it passes the spot. The turned spot is sampled at the pitch of the
-        mapping's output plane, ``camera_mapping.output_pixel_size``.
+        into the model's orientation with
+        ``camera_mapping.sensor_crop_to_model`` before it passes the spot. The
+        turned spot is sampled at the pitch of the mapping's output plane,
+        ``camera_mapping.output_pixel_size``.
 
         Args:
             camera_mapping: The fitted mapping, for the waist of its spot fit.
             focal_length: Fourier lens focal length in metres.
-            extent_in_waists: The width of the focal plane the kernel spans, in waists.
+            extent_in_waists: The width of the focal plane the kernel spans, in
+                waists.
             init_psf_kernel: A measured focal spot in amplitude, in the model's
                 orientation. It overrides the Gaussian seed.
-            init_psf_kernel_pixel_size: The ``(y, x)`` pitch of ``init_psf_kernel`` in
-                metres.
+            init_psf_kernel_pixel_size: The ``(y, x)`` pitch of
+                ``init_psf_kernel`` in metres.
         """
         waist = float(camera_mapping.spot_fit.waist)
         return cls(
@@ -167,24 +179,29 @@ class PSFSLMField(SLMField):
         psf_extent: float | tuple[float, float],
         learnable: bool = True,
     ) -> PSFSLMField:
-        """A kernel fitted to the SLM-plane field a wavefront calibration measured.
+        """A kernel fitted to the SLM-plane field a wavefront calibration
+        measured.
 
         Args:
             calibration_data: The calibration. Its ``complex_amplitude`` is the
                 field on the SLM grid.
             focal_length: Fourier lens focal length in metres.
-            psf_extent: The width of the image plane the kernel spans, in metres, as
-                one value or ``(y, x)``. Ten waists of the focal spot is a start.
+            psf_extent: The width of the image plane the kernel spans, in
+                metres, as one value or ``(y, x)``. Ten waists of the focal
+                spot is a start.
             learnable: Whether the kernel receives gradients.
 
         Returns:
-            PSFSLMField: The field, which fits its kernel on its first forward pass.
+            PSFSLMField: The field, which fits its kernel on its first forward
+            pass.
         """
         return cls(
             focal_length=focal_length,
             psf_extent=psf_extent,
             learnable=learnable,
-            init_wavefront=_single_wavefront(calibration_data.complex_amplitude),
+            init_wavefront=_single_wavefront(
+                calibration_data.complex_amplitude
+            ),
         )
 
     def lazy_init(
@@ -217,21 +234,31 @@ class PSFSLMField(SLMField):
             odd_sample_count(self.psf_extent[1], psf_pitch_x),
         )
         self._chirp_z = self._transform_to_slm_grid(
-            self.psf_kernel_size, self.psf_pixel_size, wavelength, slm_pitch, device
+            self.psf_kernel_size,
+            self.psf_pixel_size,
+            wavelength,
+            slm_pitch,
+            device,
         )
 
         if self.init_wavefront is not None:
-            wavefront = self.init_wavefront.to(device=device, dtype=self._complex_dtype)
+            wavefront = self.init_wavefront.to(
+                device=device, dtype=self._complex_dtype
+            )
             if tuple(wavefront.shape) != tuple(self.resolution_in):
                 raise ValueError(
-                    f"The wavefront to fit is {tuple(wavefront.shape)} but the "
-                    f"SLM-plane field is {tuple(self.resolution_in)}."
+                    f"The wavefront to fit is {tuple(wavefront.shape)} but "
+                    f"the SLM-plane field is {tuple(self.resolution_in)}."
                 )
-            kernel, self.wavefront_fit_residual = self._fitted_kernel(wavefront)
+            kernel, self.wavefront_fit_residual = self._fitted_kernel(
+                wavefront
+            )
         elif self.init_psf_kernel is not None:
             # The constructor takes the kernel with its pitch.
             assert self.init_psf_kernel_pixel_size is not None
-            spot = self.init_psf_kernel.to(device=device, dtype=self._complex_dtype)
+            spot = self.init_psf_kernel.to(
+                device=device, dtype=self._complex_dtype
+            )
             spot_shape = as_resolution(spot.shape[-2:])
             spot_to_slm = self._transform_to_slm_grid(
                 spot_shape,
@@ -243,20 +270,28 @@ class PSFSLMField(SLMField):
             spot_field = spot_to_slm(spot.reshape(1, *spot_shape)).reshape(
                 self.resolution_in
             )
-            kernel, self.wavefront_fit_residual = self._fitted_kernel(spot_field)
+            kernel, self.wavefront_fit_residual = self._fitted_kernel(
+                spot_field
+            )
         else:
             waist = self.psf_waist
             if waist is None:
-                aperture_half_width = 0.5 * self.resolution_in[1] * slm_pitch[1]
+                aperture_half_width = (
+                    0.5 * self.resolution_in[1] * slm_pitch[1]
+                )
                 waist = (
-                    wavelength * self.focal_length / (torch.pi * aperture_half_width)
+                    wavelength
+                    * self.focal_length
+                    / (torch.pi * aperture_half_width)
                 )
             grid_x, grid_y = get_spatial_grid(
                 self.psf_kernel_size, self.psf_pixel_size, device=device
             )
             # The kernel is a field, so take the amplitude of that intensity.
             kernel = (
-                gaussian_beam_intensity(grid_x, grid_y, beam_radius_major=waist)
+                gaussian_beam_intensity(
+                    grid_x, grid_y, beam_radius_major=waist
+                )
                 .sqrt()
                 .to(self._complex_dtype)
             )
@@ -271,8 +306,8 @@ class PSFSLMField(SLMField):
         slm_pitch: tuple[float, float],
         device: torch.device,
     ) -> ChirpZPartialAffine:
-        """The chirp-z transform through the Fourier lens, from an image-plane grid of
-        ``shape`` and ``(y, x)`` ``pitch`` to the SLM grid
+        """The chirp-z transform through the Fourier lens, from an image-plane
+        grid of ``shape`` and ``(y, x)`` ``pitch`` to the SLM grid
         (:func:`image_plane_to_slm_chirp_z`).
         """
         return image_plane_to_slm_chirp_z(
@@ -285,7 +320,9 @@ class PSFSLMField(SLMField):
             device,
         )
 
-    def _fitted_kernel(self: PSFSLMField, wavefront: Tensor) -> tuple[Tensor, float]:
+    def _fitted_kernel(
+        self: PSFSLMField, wavefront: Tensor
+    ) -> tuple[Tensor, float]:
         """The kernel with the SLM-plane field closest to ``wavefront``
         (:func:`~hologradpy.optimization.levenberg_marquardt.solve_linear_least_squares`),
         and the relative RMS error left.
@@ -298,7 +335,9 @@ class PSFSLMField(SLMField):
             return self._chirp_z(kernel.unsqueeze(0)).reshape(wavefront.shape)
 
         def to_kernel(field: Tensor) -> Tensor:
-            return self._chirp_z.adjoint(field.unsqueeze(0)).reshape(kernel_size)
+            return self._chirp_z.adjoint(field.unsqueeze(0)).reshape(
+                kernel_size
+            )
 
         kernel, relative_error = solve_linear_least_squares(
             to_field, to_kernel, wavefront
@@ -315,13 +354,13 @@ class PSFSLMField(SLMField):
     def get_transmission(self: PSFSLMField) -> Tensor:
         """The SLM-plane field the kernel maps to, as a diagonal transmission.
 
-        The Fourier lens takes the SLM plane to the camera with a forward transform.
-        The negative magnification of the chirp-z point-reflects its window, so the
-        chirp-z is the inverse transform. The lens then images the kernel upright, in
-        the model's orientation.
+        The Fourier lens takes the SLM plane to the camera with a forward
+        transform. The negative magnification of the chirp-z point-reflects its
+        window, so the chirp-z is the inverse transform. The lens then images
+        the kernel upright, in the model's orientation.
 
-        A phase retrieval evaluates it on every forward pass, so it is held while the
-        kernel takes no gradient and has not changed.
+        A phase retrieval evaluates it on every forward pass, so it is held
+        while the kernel takes no gradient and has not changed.
         """
         kernel = self.get_psf_kernel()
         if kernel.requires_grad:
@@ -360,12 +399,13 @@ def image_plane_to_slm_chirp_z(
     focal_length: float,
     device: torch.device,
 ) -> ChirpZPartialAffine:
-    """The chirp-z transform through a Fourier lens, from an image-plane grid to the SLM
-    grid.
+    """The chirp-z transform through a Fourier lens, from an image-plane grid
+    to the SLM grid.
 
-    The image-plane grid is centred on the optical axis. The magnification is negative,
-    so the chirp-z is the inverse transform, and the lens then images a field on the
-    image-plane grid upright (:meth:`PSFSLMField.get_transmission`).
+    The image-plane grid is centred on the optical axis. The magnification is
+    negative, so the chirp-z is the inverse transform, and the lens then images
+    a field on the image-plane grid upright
+    (:meth:`PSFSLMField.get_transmission`).
 
     Args:
         shape: The ``(rows, columns)`` of the image-plane grid.
@@ -377,7 +417,8 @@ def image_plane_to_slm_chirp_z(
         device: The device the transform runs on.
 
     Returns:
-        ChirpZPartialAffine: The transform from the image-plane grid to the SLM grid.
+        ChirpZPartialAffine: The transform from the image-plane grid to the SLM
+        grid.
     """
     magnification = (
         -fourier_lens_magnification(
@@ -402,8 +443,7 @@ def _single_wavefront(complex_amplitude: ComplexAmplitude) -> Tensor:
     flat, _ = complex_amplitude.flatten_batch()
     if flat.shape[0] != 1 or flat.shape[1] != 1:
         raise ValueError(
-            "A PSF kernel describes one field at one wavelength, but the calibration "
-            f"holds a field of shape {tuple(flat.shape)}."
+            "A PSF kernel describes one field at one wavelength, but the "
+            f"calibration holds a field of shape {tuple(flat.shape)}."
         )
     return flat[0, 0]
-

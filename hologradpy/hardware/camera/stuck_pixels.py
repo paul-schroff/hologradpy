@@ -1,10 +1,11 @@
 """Stuck-pixel detection from frames captured across an exposure sweep.
 
-A working pixel counts in proportion to the exposure, and a stuck pixel keeps its count.
-:func:`stuck_pixel_mask` compares frames taken at different exposures and marks the
-pixels that do not respond. :meth:`~hologradpy.hardware.camera.Camera.find_stuck_pixels`
-captures a sweep for it, and :meth:`~hologradpy.hardware.camera.Camera.autoexpose`
-passes it the frames of its own search.
+A working pixel counts in proportion to the exposure, and a stuck pixel keeps
+its count. :func:`stuck_pixel_mask` compares frames taken at different
+exposures and marks the pixels that do not respond.
+:meth:`~hologradpy.hardware.camera.Camera.find_stuck_pixels` captures a sweep
+for it, and :meth:`~hologradpy.hardware.camera.Camera.autoexpose` passes it the
+frames of its own search.
 """
 
 from __future__ import annotations
@@ -16,8 +17,8 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.ndimage import binary_erosion, label
 
-# The relative tolerance of the response test in stuck-pixel detection. A working
-# pixel rises by the ratio of two exposures within this tolerance.
+# The relative tolerance of the response test in stuck-pixel detection. A
+# working pixel rises by the ratio of two exposures within this tolerance.
 STUCK_PIXEL_RESPONSE_TOLERANCE = 0.2
 
 
@@ -31,43 +32,48 @@ def stuck_pixel_mask(
     tolerance: float = STUCK_PIXEL_RESPONSE_TOLERANCE,
     blob_min_size: int = 4,
 ) -> NDArray[np.bool_]:
-    """True at the hot and dead pixels of frames captured at different exposures.
+    """True at the hot and dead pixels of frames captured at different
+    exposures.
 
-    Each frame is compared with the frame at the next longer exposure. A pixel is
-    tested when it carries signal and stays below full scale at the longer exposure. A
-    working pixel then rises by the exposure ratio within ``tolerance``. A pixel that
-    climbs to full scale from below also responds. A stuck pixel does neither. A pixel
-    stuck above ``lower_threshold`` of full scale is flagged anywhere. A pixel stuck
-    lower (dead) is flagged only where its neighbours respond, since elsewhere it
-    cannot be told from an unilluminated pixel.
+    Each frame is compared with the frame at the next longer exposure. A pixel
+    is tested when it carries signal and stays below full scale at the longer
+    exposure. A working pixel then rises by the exposure ratio within
+    ``tolerance``. A pixel that climbs to full scale from below also responds.
+    A stuck pixel does neither. A pixel stuck above ``lower_threshold`` of full
+    scale is flagged anywhere. A pixel stuck lower (dead) is flagged only where
+    its neighbours respond, since elsewhere it cannot be told from an
+    unilluminated pixel.
 
-    The comparison uses only exposures far enough apart to tell a working pixel from a
-    stuck one (:func:`_select_distinct_exposures`), so a repeated exposure is dropped.
-    A region that counts as overexposure (``blob_min_size``) is not flagged. A
-    ``UserWarning`` then reports that the camera is overexposed.
+    The comparison uses only exposures far enough apart to tell a working pixel
+    from a stuck one (:func:`_select_distinct_exposures`), so a repeated
+    exposure is dropped. A region that counts as overexposure
+    (``blob_min_size``) is not flagged. A ``UserWarning`` then reports that the
+    camera is overexposed.
 
     Args:
-        frames: A stack ``(n, height, width)`` of whole frames, or a list of them,
-            such as the sweep of
+        frames: A stack ``(n, height, width)`` of whole frames, or a list of
+            them, such as the sweep of
             :meth:`~hologradpy.hardware.camera.Camera.find_stuck_pixels`.
-        exposures: The ``n`` exposures in seconds. Frames taken at different gains are
-            given their equivalent exposures
+        exposures: The ``n`` exposures in seconds. Frames taken at different
+            gains are given their equivalent exposures
             (:meth:`~hologradpy.hardware.camera.Camera.get_equivalent_exposure`).
-        max_pixel_value: The largest count a pixel can report, which is full scale.
+        max_pixel_value: The largest count a pixel can report, which is full
+            scale.
         saturation_level: The count from which a pixel counts as overexposed.
         lower_threshold: The fraction of full scale above which a pixel carries
             signal.
         tolerance: The relative tolerance of the response test.
-        blob_min_size: A region saturated in every frame counts as overexposure when
-            it holds at least this many pixels.
+        blob_min_size: A region saturated in every frame counts as overexposure
+            when it holds at least this many pixels.
 
     Returns:
-        NDArray: True at the stuck pixels, in the ``(height, width)`` shape of a
-        frame.
+        NDArray: True at the stuck pixels, in the ``(height, width)`` shape of
+        a frame.
 
     Raises:
-        ValueError: The frames are not a stack of at least two, the exposures do not
-            match them, or fewer than two exposures lie far enough apart.
+        ValueError: The frames are not a stack of at least two, the exposures
+            do not match them, or fewer than two exposures lie far enough
+            apart.
     """
     frames = np.asarray(frames, dtype=float)
     exposures = np.asarray(exposures, dtype=float)
@@ -76,14 +82,16 @@ def stuck_pixel_mask(
             "frames must be a stack of at least two (height, width) images."
         )
     if exposures.shape != (frames.shape[0],):
-        raise ValueError("exposures must give one exposure time for each frame.")
+        raise ValueError(
+            "exposures must give one exposure time for each frame."
+        )
 
     # The indices of the kept frames, in increasing order of exposure.
     distinct = _select_distinct_exposures(exposures, tolerance)
     if len(distinct) < 2:
         raise ValueError(
-            "Stuck-pixel detection needs frames at two or more exposures, each "
-            f"longer than the one before by more than a factor 1 / (1 - "
+            "Stuck-pixel detection needs frames at two or more exposures, "
+            "each longer than the one before by more than a factor 1 / (1 - "
             f"{tolerance}). Got the exposures {exposures.tolist()} s."
         )
     exposures = exposures[distinct]
@@ -112,12 +120,13 @@ def stuck_pixel_mask(
     # The pixels saturated in every frame.
     saturated = frames_min >= saturation
 
-    # The connected components of the saturated pixels, and their sizes in pixels.
+    # The connected components of the saturated pixels, and their sizes in
+    # pixels.
     components, count = label(saturated)
     sizes = np.bincount(components.ravel())
 
-    # A component of blob_min_size pixels or more is overexposure, and a smaller one
-    # is a group of hot pixels.
+    # A component of blob_min_size pixels or more is overexposure, and a
+    # smaller one is a group of hot pixels.
     overexposed_blob = np.zeros_like(saturated)
     for component in range(1, count + 1):
         if sizes[component] >= blob_min_size:
@@ -129,9 +138,10 @@ def stuck_pixel_mask(
             stacklevel=2,
         )
 
-    # A hot pixel is flagged in a dark corner too, since it still rails the exposure
-    # there. Only pixels with signal count as responding, so noise in a dark
-    # background never marks the neighbours of a dark pixel as responding.
+    # A hot pixel is flagged in a dark corner too, since it still rails the
+    # exposure there. Only pixels with signal count as responding, so noise in
+    # a dark background never marks the neighbours of a dark pixel as
+    # responding.
     neighbours = np.ones((3, 3), dtype=bool)
     neighbours[1, 1] = False
     in_illuminated_region = binary_erosion(
@@ -149,21 +159,25 @@ def _select_distinct_exposures(
 ) -> NDArray[np.intp]:
     """The indices of the frames that stuck-pixel detection can compare.
 
-    The shortest exposure is kept first. Each further exposure is kept when it exceeds
-    the last kept exposure by more than a factor ``1 / (1 - tolerance)``. A pixel that
-    does not respond at all passes the response test on a pair of exposures closer
-    than that factor.
+    The shortest exposure is kept first. Each further exposure is kept when it
+    exceeds the last kept exposure by more than a factor
+    ``1 / (1 - tolerance)``. A pixel that does not respond at all passes the
+    response test on a pair of exposures closer than that factor.
 
     Args:
         exposures: The exposure of each frame in seconds.
         tolerance: The relative tolerance of the response test.
 
     Returns:
-        NDArray[np.intp]: Indices into ``exposures``, ordered by increasing exposure.
+        NDArray[np.intp]: Indices into ``exposures``, ordered by increasing
+        exposure.
     """
     exposures = np.asarray(exposures, dtype=np.float64)
     kept: list[int] = []
     for index in np.argsort(exposures, kind="stable"):
-        if not kept or exposures[index] * (1.0 - tolerance) > exposures[kept[-1]]:
+        if (
+            not kept
+            or exposures[index] * (1.0 - tolerance) > exposures[kept[-1]]
+        ):
             kept.append(int(index))
     return np.asarray(kept, dtype=np.intp)

@@ -12,7 +12,9 @@ from hologradpy.optics.complex_amplitude import ComplexAmplitude
 
 
 def _field(dtype: torch.dtype) -> ComplexAmplitude:
-    return ComplexAmplitude(torch.ones(4, 4, dtype=dtype), 0.5e-6, (1e-5, 1e-5))
+    return ComplexAmplitude(
+        torch.ones(4, 4, dtype=dtype), 0.5e-6, (1e-5, 1e-5)
+    )
 
 
 def test_geometry_dtype_matches_complex64_field():

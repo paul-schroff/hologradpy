@@ -1,17 +1,18 @@
 """Tests for the analytic amplitude profiles.
 
-`top_hat_1D` is the line a trap wants: flat along a chosen axis, Gaussian across the
-other.
-It builds on `top_hat_gaussian_shoulders`, which reached for `xp.sqrt(2)` and so raised
-on torch inputs, taking `top_hat_2D` with it. These pin the shape it produces, that it
-agrees between numpy and torch, and that the torch path works at all.
+`top_hat_1D` is the line a trap wants: flat along a chosen axis, Gaussian
+across the other. It builds on `top_hat_gaussian_shoulders`, which reached for
+`xp.sqrt(2)` and so raised on torch inputs, taking `top_hat_2D` with it. These
+pin the shape it produces, that it agrees between numpy and torch, and that the
+torch path works at all.
 
-`gaussian_beam_intensity_1D` is the Gaussian across a line trap. A round beam equals
-the product of two of it, and these pin that too.
+`gaussian_beam_intensity_1D` is the Gaussian across a line trap. A round beam
+equals the product of two of it, and these pin that too.
 
-`gaussian_beam_intensity` is also elliptical: a major radius along the beam's long axis
-and a minor radius across it, with the long axis turned by an angle from +x towards +y.
-The spot array, the blur and the speckle grain pass the radii and the angle on.
+`gaussian_beam_intensity` is also elliptical: a major radius along the beam's
+long axis and a minor radius across it, with the long axis turned by an angle
+from +x towards +y. The spot array, the blur and the speckle grain pass the
+radii and the angle on.
 """
 
 from __future__ import annotations
@@ -51,10 +52,16 @@ def _torch_grid():
     return columns, rows
 
 
-@pytest.mark.parametrize("grid", [_numpy_grid, _torch_grid], ids=["numpy", "torch"])
+@pytest.mark.parametrize(
+    "grid", [_numpy_grid, _torch_grid], ids=["numpy", "torch"]
+)
 @pytest.mark.parametrize("axis", ["x", "y"])
-def test_the_line_is_flat_along_its_axis_and_gaussian_across_it(grid, axis) -> None:
-    """The plateau spans the width asked for, and the waist is the 1/e^2 radius."""
+def test_the_line_is_flat_along_its_axis_and_gaussian_across_it(
+    grid, axis
+) -> None:
+    """The plateau spans the width asked for, and the waist is the 1/e^2
+    radius.
+    """
     x, y = grid()
     profile = np.asarray(top_hat_1D(x, y, PLATEAU, SHOULDER, WAIST, axis=axis))
 
@@ -72,14 +79,18 @@ def test_the_line_is_flat_along_its_axis_and_gaussian_across_it(grid, axis) -> N
 
     # A Gaussian falls to 1/e^2 of its peak one waist out from the centre.
     waist_high = AXIS[narrow > np.exp(-2) * narrow.max()]
-    assert (waist_high[-1] - waist_high[0]) == pytest.approx(2 * WAIST, rel=0.05)
+    assert (waist_high[-1] - waist_high[0]) == pytest.approx(
+        2 * WAIST, rel=0.05
+    )
 
 
 def test_the_two_axes_are_transposes_of_one_another() -> None:
     """Turning the line on its side is the only difference the axis makes."""
     x, y = _numpy_grid()
     upright = np.asarray(top_hat_1D(x, y, PLATEAU, SHOULDER, WAIST, axis="y"))
-    on_its_side = np.asarray(top_hat_1D(x, y, PLATEAU, SHOULDER, WAIST, axis="x"))
+    on_its_side = np.asarray(
+        top_hat_1D(x, y, PLATEAU, SHOULDER, WAIST, axis="x")
+    )
 
     assert np.abs(upright - on_its_side.T).max() < 1e-12
 
@@ -93,9 +104,15 @@ def test_an_unknown_axis_is_refused() -> None:
 
 
 def test_numpy_and_torch_agree() -> None:
-    """One implementation serves both namespaces, so they must not drift apart."""
-    from_numpy = np.asarray(top_hat_1D(*_numpy_grid(), PLATEAU, SHOULDER, WAIST))
-    from_torch = np.asarray(top_hat_1D(*_torch_grid(), PLATEAU, SHOULDER, WAIST))
+    """One implementation serves both namespaces, so they must not drift
+    apart.
+    """
+    from_numpy = np.asarray(
+        top_hat_1D(*_numpy_grid(), PLATEAU, SHOULDER, WAIST)
+    )
+    from_torch = np.asarray(
+        top_hat_1D(*_torch_grid(), PLATEAU, SHOULDER, WAIST)
+    )
 
     assert np.abs(from_numpy - from_torch).max() < 1e-12
 
@@ -103,22 +120,30 @@ def test_numpy_and_torch_agree() -> None:
 def test_the_intensity_sets_the_peak() -> None:
     """The peak is what was asked for."""
     x, y = _numpy_grid()
-    profile = np.asarray(top_hat_1D(x, y, PLATEAU, SHOULDER, WAIST, intensity=2.5))
+    profile = np.asarray(
+        top_hat_1D(x, y, PLATEAU, SHOULDER, WAIST, intensity=2.5)
+    )
 
     assert profile.max() == pytest.approx(2.5, rel=1e-6)
 
 
-@pytest.mark.parametrize("grid", [_numpy_grid, _torch_grid], ids=["numpy", "torch"])
+@pytest.mark.parametrize(
+    "grid", [_numpy_grid, _torch_grid], ids=["numpy", "torch"]
+)
 def test_the_amplitude_scales_the_shoulder_profiles(grid) -> None:
     """``amplitude`` sets the peak, leaving the edge where it was.
 
-    It once divided into the erf argument, which left the peak at one and widened the
-    shoulders instead.
+    It once divided into the erf argument, which left the peak at one and
+    widened the shoulders instead.
     """
     x, y = grid()
 
-    plain = np.asarray(top_hat_gaussian_shoulders(y, 0.0, PLATEAU, SHOULDER, 1.0))
-    scaled = np.asarray(top_hat_gaussian_shoulders(y, 0.0, PLATEAU, SHOULDER, 2.5))
+    plain = np.asarray(
+        top_hat_gaussian_shoulders(y, 0.0, PLATEAU, SHOULDER, 1.0)
+    )
+    scaled = np.asarray(
+        top_hat_gaussian_shoulders(y, 0.0, PLATEAU, SHOULDER, 2.5)
+    )
 
     assert scaled.max() == pytest.approx(2.5, rel=1e-6)
     assert np.abs(scaled - 2.5 * plain).max() < 1e-12
@@ -135,7 +160,14 @@ def test_the_line_sits_where_it_is_shifted_to(axis) -> None:
     x, y = _numpy_grid()
     profile = np.asarray(
         top_hat_1D(
-            x, y, PLATEAU, SHOULDER, WAIST, axis=axis, shift_x=60e-6, shift_y=-40e-6
+            x,
+            y,
+            PLATEAU,
+            SHOULDER,
+            WAIST,
+            axis=axis,
+            shift_x=60e-6,
+            shift_y=-40e-6,
         )
     )
 
@@ -145,23 +177,36 @@ def test_the_line_sits_where_it_is_shifted_to(axis) -> None:
     assert AXIS[rows].mean() == pytest.approx(-40e-6, abs=2e-6)
 
 
-@pytest.mark.parametrize("grid", [_numpy_grid, _torch_grid], ids=["numpy", "torch"])
+@pytest.mark.parametrize(
+    "grid", [_numpy_grid, _torch_grid], ids=["numpy", "torch"]
+)
 def test_a_line_turned_by_90_degrees_runs_along_the_other_axis(grid) -> None:
     """The turn acts about the line's centre."""
     x, y = grid()
     centre = {"shift_x": 60e-6, "shift_y": -40e-6}
 
-    turned = np.asarray(top_hat_1D(
-        x, y, PLATEAU, SHOULDER, WAIST, axis="x", angle_degrees=90.0, **centre
-    ))
-    upright = np.asarray(top_hat_1D(x, y, PLATEAU, SHOULDER, WAIST, axis="y", **centre))
+    turned = np.asarray(
+        top_hat_1D(
+            x,
+            y,
+            PLATEAU,
+            SHOULDER,
+            WAIST,
+            axis="x",
+            angle_degrees=90.0,
+            **centre,
+        )
+    )
+    upright = np.asarray(
+        top_hat_1D(x, y, PLATEAU, SHOULDER, WAIST, axis="y", **centre)
+    )
 
     assert np.abs(turned - upright).max() < 1e-12
 
 
 def test_a_line_turned_by_30_degrees_runs_from_x_towards_y() -> None:
-    """A point 80 um along the turned line is on the plateau. Its mirror image across
-    the x axis is far off the line.
+    """A point 80 um along the turned line is on the plateau. Its mirror image
+    across the x axis is far off the line.
     """
     along = np.radians(30.0)
     on_line = (80e-6 * np.cos(along), 80e-6 * np.sin(along))
@@ -169,31 +214,47 @@ def test_a_line_turned_by_30_degrees_runs_from_x_towards_y() -> None:
 
     def line_at(point):
         x, y = (np.asarray(value) for value in point)
-        return float(top_hat_1D(
-            x, y, PLATEAU, SHOULDER, WAIST, axis="x", angle_degrees=30.0
-        ))
+        return float(
+            top_hat_1D(
+                x, y, PLATEAU, SHOULDER, WAIST, axis="x", angle_degrees=30.0
+            )
+        )
 
     assert line_at(on_line) == pytest.approx(1.0, abs=1e-6)
     assert line_at(mirrored) < 1e-3
 
 
-@pytest.mark.parametrize("grid", [_numpy_grid, _torch_grid], ids=["numpy", "torch"])
+@pytest.mark.parametrize(
+    "grid", [_numpy_grid, _torch_grid], ids=["numpy", "torch"]
+)
 def test_the_shoulder_profiles_accept_both_namespaces(grid) -> None:
-    """torch.sqrt takes only tensors, so the square root of two has to be a float."""
+    """torch.sqrt takes only tensors, so the square root of two has to be a
+    float.
+    """
     x, y = grid()
 
-    assert float(np.asarray(top_hat_gaussian_shoulders(
-        y, 0.0, PLATEAU, SHOULDER, 1.0
-    )).max()) == pytest.approx(1.0, rel=1e-6)
+    assert float(
+        np.asarray(
+            top_hat_gaussian_shoulders(y, 0.0, PLATEAU, SHOULDER, 1.0)
+        ).max()
+    ) == pytest.approx(1.0, rel=1e-6)
 
-    assert float(np.asarray(top_hat_2D(
-        x, y, 0.0, 0.0, PLATEAU, PLATEAU, SHOULDER, SHOULDER, 1.0
-    )).max()) == pytest.approx(1.0, rel=1e-6)
+    assert float(
+        np.asarray(
+            top_hat_2D(
+                x, y, 0.0, 0.0, PLATEAU, PLATEAU, SHOULDER, SHOULDER, 1.0
+            )
+        ).max()
+    ) == pytest.approx(1.0, rel=1e-6)
 
 
-@pytest.mark.parametrize("grid", [_numpy_grid, _torch_grid], ids=["numpy", "torch"])
+@pytest.mark.parametrize(
+    "grid", [_numpy_grid, _torch_grid], ids=["numpy", "torch"]
+)
 def test_the_1D_gaussian_has_the_peak_and_waist_asked_for(grid) -> None:
-    """`beam_radius` is the 1/e^2 intensity radius, and `intensity` is the peak."""
+    """`beam_radius` is the 1/e^2 intensity radius, and `intensity` is the
+    peak.
+    """
     x, _ = grid()
     axis = x[0] if hasattr(x, "shape") and x.ndim == 2 else x
     profile = np.asarray(
@@ -210,14 +271,18 @@ def test_the_1D_gaussian_has_the_peak_and_waist_asked_for(grid) -> None:
 def test_the_offset_lifts_the_1D_gaussian() -> None:
     """The offset is added after scaling, so it sets the floor."""
     axis = np.linspace(-EXTENT, EXTENT, SAMPLES)
-    profile = gaussian_beam_intensity_1D(axis, WAIST, intensity=2.0, offset=0.25)
+    profile = gaussian_beam_intensity_1D(
+        axis, WAIST, intensity=2.0, offset=0.25
+    )
 
     assert profile.min() == pytest.approx(0.25, abs=1e-9)
     assert profile.max() == pytest.approx(2.25, rel=1e-9)
 
 
 def test_a_round_beam_is_the_product_of_two_1D_gaussians() -> None:
-    """A round beam is separable, so it equals the product of two 1D Gaussians."""
+    """A round beam is separable, so it equals the product of two 1D
+    Gaussians.
+    """
     x, y = _numpy_grid()
     round_beam = gaussian_beam_intensity(
         x, y, WAIST, shift_x=40e-6, shift_y=-25e-6, intensity=3.0, offset=0.25
@@ -235,7 +300,9 @@ def test_a_round_beam_is_the_product_of_two_1D_gaussians() -> None:
 def test_the_line_uses_the_same_gaussian_across_it() -> None:
     """The narrow direction of a line is that same 1D Gaussian, unscaled."""
     x, y = _numpy_grid()
-    line = np.asarray(top_hat_1D(x, y, PLATEAU, SHOULDER, WAIST, shift_x=40e-6))
+    line = np.asarray(
+        top_hat_1D(x, y, PLATEAU, SHOULDER, WAIST, shift_x=40e-6)
+    )
 
     middle = SAMPLES // 2
     across = line[middle, :] / line[middle, :].max()
@@ -245,8 +312,8 @@ def test_the_line_uses_the_same_gaussian_across_it() -> None:
 
 
 def test_a_spot_array_is_centred_where_it_is_shifted_to() -> None:
-    """On a grid in metres, the array is centred on its shift, and its outer columns
-    sit one spot separation either side.
+    """On a grid in metres, the array is centred on its shift, and its outer
+    columns sit one spot separation either side.
     """
     x, y = _numpy_grid()
     spots = np.asarray(
@@ -273,10 +340,11 @@ def test_a_spot_array_is_centred_where_it_is_shifted_to() -> None:
 def test_the_blur_leaves_an_impulse_where_it_found_it(beam_radius) -> None:
     """A symmetric blur must not move the thing it blurs.
 
-    ``kernel_size`` is ``3 * beam_radius // 2 * 2 + 1``, always odd, and the kernel is
-    applied with ``padding="same"``, which centres on ``size // 2``. When the kernel
-    grid put its peak a sample away from that, every blurred image came out shifted by
-    one pixel up and to the left, and the kernel itself was lopsided.
+    ``kernel_size`` is ``3 * beam_radius // 2 * 2 + 1``, always odd, and the
+    kernel is applied with ``padding="same"``, which centres on ``size // 2``.
+    When the kernel grid put its peak a sample away from that, every blurred
+    image came out shifted by one pixel up and to the left, and the kernel
+    itself was lopsided.
     """
     samples = 33
     middle = samples // 2
@@ -288,13 +356,17 @@ def test_the_blur_leaves_an_impulse_where_it_found_it(beam_radius) -> None:
     peak = np.unravel_index(int(blurred.argmax()), blurred.shape)
     assert peak == (middle, middle)
     # Exactly symmetric, not nearly: any residual is the kernel being lopsided.
-    assert float((blurred - torch.flip(blurred, dims=(-2, -1))).abs().max()) == 0.0
+    assert (
+        float((blurred - torch.flip(blurred, dims=(-2, -1))).abs().max())
+        == 0.0
+    )
 
 
 @pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
 def test_the_blur_keeps_the_input_dtype(dtype) -> None:
-    """conv2d needs the kernel in the input's dtype. The kernel was always float32, so
-    a float64 input raised. Both blur an impulse to the same kernel.
+    """conv2d needs the kernel in the input's dtype. The kernel was always
+    float32, so a float64 input raised. Both blur an impulse to the same
+    kernel.
     """
     image = torch.zeros(9, 9, dtype=dtype)
     image[4, 4] = 1.0
@@ -320,8 +392,12 @@ def _point(distance, direction_degrees, major, minor, angle_degrees):
     )
 
 
-@pytest.mark.parametrize("grid", [_numpy_grid, _torch_grid], ids=["numpy", "torch"])
-def test_an_elliptical_beam_has_its_major_radius_along_x_without_an_angle(grid):
+@pytest.mark.parametrize(
+    "grid", [_numpy_grid, _torch_grid], ids=["numpy", "torch"]
+)
+def test_an_elliptical_beam_has_its_major_radius_along_x_without_an_angle(
+    grid,
+):
     x, y = grid()
     beam = np.asarray(
         gaussian_beam_intensity(x, y, WAIST, beam_radius_minor=WAIST / 2)
@@ -337,8 +413,8 @@ def test_an_elliptical_beam_has_its_major_radius_along_x_without_an_angle(grid):
 
 @pytest.mark.parametrize("angle_degrees", [30.0, 45.0, -60.0])
 def test_the_angle_turns_the_long_axis_from_x_towards_y(angle_degrees) -> None:
-    """The beam drops to 1/e^2 at its major radius along the angle, and at its minor
-    radius a quarter turn further on.
+    """The beam drops to 1/e^2 at its major radius along the angle, and at its
+    minor radius a quarter turn further on.
     """
     major, minor = 30e-6, 10e-6
 
@@ -348,11 +424,16 @@ def test_the_angle_turns_the_long_axis_from_x_towards_y(angle_degrees) -> None:
     assert along == pytest.approx(np.exp(-2), rel=1e-9)
     assert across == pytest.approx(np.exp(-2), rel=1e-9)
     # Mirrored about x, the major radius lands on the narrow side.
-    assert _point(major, -angle_degrees, major, minor, angle_degrees) < 0.1 * along
+    assert (
+        _point(major, -angle_degrees, major, minor, angle_degrees)
+        < 0.1 * along
+    )
 
 
 def test_a_quarter_turn_puts_the_long_axis_along_y() -> None:
-    """On a square grid, a beam turned a quarter turn is the upright one transposed."""
+    """On a square grid, a beam turned a quarter turn is the upright one
+    transposed.
+    """
     x, y = _numpy_grid()
     turned = gaussian_beam_intensity(
         x, y, WAIST, beam_radius_minor=WAIST / 3, angle_degrees=90.0
@@ -368,7 +449,12 @@ def test_a_round_beam_is_the_same_at_any_angle() -> None:
 
     for minor in (None, WAIST):
         turned = gaussian_beam_intensity(
-            x, y, WAIST, shift_x=40e-6, beam_radius_minor=minor, angle_degrees=37.0
+            x,
+            y,
+            WAIST,
+            shift_x=40e-6,
+            beam_radius_minor=minor,
+            angle_degrees=37.0,
         )
         assert np.array_equal(turned, round_beam)
 
@@ -389,8 +475,8 @@ def test_numpy_and_torch_agree_on_an_elliptical_beam() -> None:
 
 def test_the_checkerboard_moves_by_its_shift() -> None:
     """A 2 x 3 board of 4-pixel squares, shifted by 5 columns and 3 rows on a
-    20 x 30 frame. Centred, its top left corner is row 6 and column 9. Shifted, it
-    is row 9 and column 14.
+    20 x 30 frame. Centred, its top left corner is row 6 and column 9. Shifted,
+    it is row 9 and column 14.
     """
     centred = checkerboard((20, 30), (2, 3), square_size=4)
     shifted = checkerboard((20, 30), (2, 3), square_size=4, shift=(5, 3))
@@ -403,11 +489,15 @@ def test_the_checkerboard_moves_by_its_shift() -> None:
 
 def test_a_minor_radius_above_the_major_radius_is_refused() -> None:
     with pytest.raises(ValueError, match="larger than the major radius"):
-        gaussian_beam_intensity(*_numpy_grid(), WAIST, beam_radius_minor=2 * WAIST)
+        gaussian_beam_intensity(
+            *_numpy_grid(), WAIST, beam_radius_minor=2 * WAIST
+        )
 
 
 def test_the_minor_radius_follows_the_major_radius() -> None:
-    """The second positional number is the minor radius, and the shifts follow it."""
+    """The second positional number is the minor radius, and the shifts follow
+    it.
+    """
     x, y = _numpy_grid()
     positional = gaussian_beam_intensity(x, y, WAIST, WAIST / 2, 40e-6, -25e-6)
     named = gaussian_beam_intensity(
@@ -444,9 +534,11 @@ def test_the_spots_of_an_array_take_the_radii_and_the_angle() -> None:
 
 
 @pytest.mark.parametrize("angle_degrees", [0.0, 30.0])
-def test_an_elliptical_blur_spreads_an_impulse_along_its_axes(angle_degrees) -> None:
-    """The blurred impulse is the kernel: centred, point symmetric, and 1/e^2 at each
-    radius along its axis.
+def test_an_elliptical_blur_spreads_an_impulse_along_its_axes(
+    angle_degrees,
+) -> None:
+    """The blurred impulse is the kernel: centred, point symmetric, and 1/e^2
+    at each radius along its axis.
     """
     samples = 33
     middle = samples // 2
@@ -460,7 +552,10 @@ def test_an_elliptical_blur_spreads_an_impulse_along_its_axes(angle_degrees) -> 
 
     peak = np.unravel_index(int(blurred.argmax()), blurred.shape)
     assert peak == (middle, middle)
-    assert float((blurred - torch.flip(blurred, dims=(-2, -1))).abs().max()) == 0.0
+    assert (
+        float((blurred - torch.flip(blurred, dims=(-2, -1))).abs().max())
+        == 0.0
+    )
     if angle_degrees == 0.0:
         along = float(blurred[middle, middle + 4])
         across = float(blurred[middle + 2, middle])
@@ -469,8 +564,8 @@ def test_an_elliptical_blur_spreads_an_impulse_along_its_axes(angle_degrees) -> 
 
 
 def test_elongated_speckle_grains_vary_slowly_along_their_long_axis() -> None:
-    """Grains 8 pixels long in x and 2 across change much less from column to column
-    than from row to row.
+    """Grains 8 pixels long in x and 2 across change much less from column to
+    column than from row to row.
     """
     speckle = laser_speckle_intensity(
         (256, 256),

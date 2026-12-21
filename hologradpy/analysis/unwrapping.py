@@ -17,8 +17,8 @@ def wrap(x: NDArray[np.float64]) -> NDArray[np.float64]:
     """Wrap phase values into the interval ``[-pi, pi)``.
 
     Note the half-open end: an input of exactly pi comes back as ``-pi``.
-    :func:`numpy.angle` uses the other half-open interval, ``(-pi, pi]``. The two agree
-    everywhere else.
+    :func:`numpy.angle` uses the other half-open interval, ``(-pi, pi]``. The
+    two agree everywhere else.
 
     Args:
         x: Phase values.
@@ -38,15 +38,16 @@ def _neighbour_pairs(
         mask: Boolean mask defining the region of interest.
 
     Returns:
-        tuple[NDArray, NDArray]: Two index arrays naming the ends of each pair, indexing
-        the masked pixels in the order ``phase[mask]`` gives them.
+        tuple[NDArray, NDArray]: Two index arrays naming the ends of each pair,
+        indexing the masked pixels in the order ``phase[mask]`` gives them.
     """
     index = np.full(mask.shape, -1, dtype=np.int64)
     index[mask] = np.arange(int(mask.sum()))
 
     starts, ends = [], []
     for axis in (0, 1):
-        # Both ends inside the mask. The roll wraps around, so drop the far edge.
+        # Both ends inside the mask. The roll wraps around, so drop the far
+        # edge.
         pair = mask & np.roll(mask, -1, axis=axis)
         if axis == 0:
             pair[-1, :] = False
@@ -63,18 +64,19 @@ def _normal_equations(
 ) -> tuple[csr_matrix, NDArray[np.float64], NDArray[np.float64]]:
     """The least-squares system both unwrappers solve.
 
-    One row per four-connected neighbour pair, reading -1 at one end and +1 at the
-    other, so the row measures the difference across that pair. The normal equations of
-    that system have the mask's graph laplacian as their matrix, singular by one
-    constant per connected region, which is the 2 pi gauge freedom of the problem.
+    One row per four-connected neighbour pair, reading -1 at one end and +1 at
+    the other, so the row measures the difference across that pair. The normal
+    equations of that system have the mask's graph laplacian as their matrix,
+    singular by one constant per connected region, which is the 2 pi gauge
+    freedom of the problem.
 
     Args:
         phase: Wrapped phase image.
         mask: Boolean mask defining the region of interest.
 
     Returns:
-        tuple: The laplacian, the right-hand side, and the wrapped phase of the masked
-        pixels in the order ``phase[mask]`` gives them.
+        tuple: The laplacian, the right-hand side, and the wrapped phase of the
+        masked pixels in the order ``phase[mask]`` gives them.
     """
     number_of_pixels = int(mask.sum())
     wrapped = phase[mask].astype(float)
@@ -84,7 +86,9 @@ def _normal_equations(
     differences = wrap(wrapped[ends] - wrapped[starts])
     gradient = coo_matrix(
         (
-            np.concatenate([-np.ones(number_of_pairs), np.ones(number_of_pairs)]),
+            np.concatenate(
+                [-np.ones(number_of_pairs), np.ones(number_of_pairs)]
+            ),
             (
                 np.tile(np.arange(number_of_pairs), 2),
                 np.concatenate([starts, ends]),
@@ -100,7 +104,10 @@ def _region_anchors(laplacian: csr_matrix) -> tuple[int, NDArray, NDArray]:
     """One pixel per connected region, to pin that region's gauge against."""
     number_of_regions, labels = connected_components(laplacian, directed=False)
     anchors = np.array(
-        [np.flatnonzero(labels == region)[0] for region in range(number_of_regions)]
+        [
+            np.flatnonzero(labels == region)[0]
+            for region in range(number_of_regions)
+        ]
     )
     return number_of_regions, labels, anchors
 
@@ -111,7 +118,9 @@ def _anchored(
     labels: NDArray,
     anchors: NDArray,
 ) -> NDArray[np.float64]:
-    """Set each region's free constant so it agrees with the measured phase there."""
+    """Set each region's free constant so it agrees with the measured phase
+    there.
+    """
     for region, anchor in enumerate(anchors):
         pixels = labels == region
         solution[pixels] += wrapped[anchor] - solution[anchor]
@@ -121,10 +130,11 @@ def _anchored(
 def unwrap_2d_laplace(
     phase: NDArray[np.float64], mask: NDArray[np.bool_]
 ) -> NDArray[np.float64]:
-    """Unwrap a phase image within a region of interest, by a direct sparse solve.
+    """Unwrap a phase image within a region of interest, by a direct sparse
+    solve.
 
-    Least-squares unwrapping over the four-connected pixels inside ``mask``. Exact but
-    slow.
+    Least-squares unwrapping over the four-connected pixels inside ``mask``.
+    Exact but slow.
 
     Args:
         phase: Wrapped phase image.
@@ -148,8 +158,8 @@ def unwrap_2d_laplace(
 
     solution = np.zeros(number_of_pixels)
     if free.any():
-        # Pinning one pixel per region removes the singularity and leaves a system a
-        # direct solve handles.
+        # Pinning one pixel per region removes the singularity and leaves a
+        # system a direct solve handles.
         reduced = laplacian[free][:, free].tocsc()
         solution[free] = splu(reduced).solve(right_hand_side[free])
 
@@ -169,8 +179,8 @@ class _PoissonPreconditioner(LinearOperator):
             2 * (np.cos(np.pi * np.arange(rows) / rows) - 1)[:, None]
             + 2 * (np.cos(np.pi * np.arange(columns) / columns) - 1)[None, :]
         )
-        # The constant mode is the gauge freedom and has no inverse. Held at one to keep
-        # the divide finite, then zeroed, which projects it out.
+        # The constant mode is the gauge freedom and has no inverse. Held at
+        # one to keep the divide finite, then zeroed, which projects it out.
         eigenvalues[0, 0] = 1.0
         self.eigenvalues = eigenvalues
 
@@ -188,17 +198,20 @@ def unwrap_2d_poisson(
     tolerance: float = 1e-10,
     max_iterations: int = 500,
 ) -> NDArray[np.float64]:
-    """Unwrap a phase image in a region of interest, by preconditioned Poisson solve.
+    """Unwrap a phase image in a region of interest, by preconditioned Poisson
+    solve.
 
-    This is the method of Ghiglia and Romero, "Robust two-dimensional weighted and
-    unweighted phase unwrapping that uses fast transforms and iterative methods",
-    J. Opt. Soc. Am. A 11, 107 (1994), https://doi.org/10.1364/JOSAA.11.000107. Much
-    faster than :func:`unwrap_2d_laplace` for large images.
+    This is the method of Ghiglia and Romero, "Robust two-dimensional weighted
+    and unweighted phase unwrapping that uses fast transforms and iterative
+    methods", J. Opt. Soc. Am. A 11, 107 (1994),
+    https://doi.org/10.1364/JOSAA.11.000107. Much faster than
+    :func:`unwrap_2d_laplace` for large images.
 
     Args:
         phase: Wrapped phase image.
         mask: Boolean mask defining the region of interest.
-        tolerance: Relative residual conjugate gradients stops at. Defaults to 1e-10.
+        tolerance: Relative residual conjugate gradients stops at. Defaults to
+            1e-10.
         max_iterations: Iteration cap. Defaults to 500.
 
     Returns:
@@ -228,8 +241,8 @@ def unwrap_2d_poisson(
     if info != 0:
         raise RuntimeError(
             "Preconditioned conjugate gradients failed to unwrap the phase "
-            f"(scipy returned {info} after at most {max_iterations} iterations). "
-            "unwrap_2d_laplace solves the same system directly."
+            f"(scipy returned {info} after at most {max_iterations} "
+            "iterations). unwrap_2d_laplace solves the same system directly."
         )
 
     unwrapped_phase[mask] = _anchored(solution, wrapped, labels, anchors)

@@ -25,18 +25,20 @@ if TYPE_CHECKING:
 @record_type("zeroth_order_visualization")
 @dataclass
 class ZerothOrderVisualizationData(VisualizationData):
-    """What :class:`~.calibrator.ZerothOrderCalibrator` records for visualization.
+    """What :class:`~.calibrator.ZerothOrderCalibrator` records for
+    visualization.
 
     Attributes:
-        measured_intensity: The intensity of the missed field measured with every
-            grating, on the box of the region, ``(G, h, w)``. It is zero where the
-            probes did not resolve the field.
-        fitted_intensity: The intensity of the fitted kernel and light at the wraps
-            for every grating, on the same pixels, ``(G, h, w)``.
-        kernel_intensity: The intensity of the fitted kernel, ``(rows, columns)``.
+        measured_intensity: The intensity of the missed field measured with
+            every grating, on the box of the region, ``(G, h, w)``. It is zero
+            where the probes did not resolve the field.
+        fitted_intensity: The intensity of the fitted kernel and light at the
+            wraps for every grating, on the same pixels, ``(G, h, w)``.
+        kernel_intensity: The intensity of the fitted kernel,
+            ``(rows, columns)``.
         wrap_weight: The fitted weight of the light at the wraps.
-        relative_residual: The norm of what the fit leaves of the measured fields, over
-            the norm of the measured fields.
+        relative_residual: The norm of what the fit leaves of the measured
+            fields, over the norm of the measured fields.
     """
 
     measured_intensity: NDArray
@@ -51,10 +53,11 @@ class ZerothOrderVisualizationData(VisualizationData):
 
 
 class ZerothOrderVisualizer(BaseVisualizer):
-    """Render a zeroth-order calibration from its :class:`ZerothOrderVisualizationData`.
+    """Render a zeroth-order calibration from its
+    :class:`ZerothOrderVisualizationData`.
 
-    The first row shows the measured intensity of every grating, the second the fitted
-    intensity on the same scale, and the third the kernel.
+    The first row shows the measured intensity of every grating, the second the
+    fitted intensity on the same scale, and the third the kernel.
     """
 
     def __init__(self, data: ZerothOrderVisualizationData) -> None:
@@ -80,7 +83,9 @@ class ZerothOrderVisualizer(BaseVisualizer):
         layout.add_row(
             [
                 GridCell(
-                    "kernel", aspect=kernel.shape[0] / kernel.shape[1], colorbar=True
+                    "kernel",
+                    aspect=kernel.shape[0] / kernel.shape[1],
+                    colorbar=True,
                 )
             ]
         )
@@ -91,7 +96,9 @@ class ZerothOrderVisualizer(BaseVisualizer):
         fitted = np.asarray(self.data.fitted_intensity, dtype=float)
         panels: dict[str, Panel] = {}
         for index in range(len(measured)):
-            vmax = max(float(measured[index].max()), float(fitted[index].max()))
+            vmax = max(
+                float(measured[index].max()), float(fitted[index].max())
+            )
             panels[f"measured_{index}"] = self._image_panel(
                 measured[index], f"grating {index}, measured", vmax
             )
@@ -107,10 +114,17 @@ class ZerothOrderVisualizer(BaseVisualizer):
         )
         return panels
 
-    def _image_panel(self, image: NDArray, title: str, vmax: float | None) -> Panel:
+    def _image_panel(
+        self, image: NDArray, title: str, vmax: float | None
+    ) -> Panel:
         def panel(axs: Axes):
             return self.draw_image(
-                axs, image, cmap=INTENSITY_CMAP, vmin=0.0, vmax=vmax, title=title
+                axs,
+                image,
+                cmap=INTENSITY_CMAP,
+                vmin=0.0,
+                vmax=vmax,
+                title=title,
             )
 
         return panel

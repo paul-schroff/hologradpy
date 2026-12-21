@@ -1,4 +1,5 @@
-"""Contract tests for OpticalSystem implementations (SLM / Fourier-lens models).
+"""Contract tests for OpticalSystem implementations (SLM / Fourier-lens
+models).
 
 An OpticalSystem is a named, ordered chain of OpticsModules. Called with no
 input it runs from its built-in uniform field and returns a ComplexAmplitude in
@@ -6,6 +7,7 @@ the final plane. These tests cover the chain contract (forward, output
 geometry, named/ordered layer access) and the checkpoint **save/load**
 round-trip via ``get_checkpoint_spec`` / ``from_checkpoint_spec``.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -56,7 +58,7 @@ def _slm_field() -> PixelwiseSLMField:
     return PixelwiseSLMField(_constant_field())
 
 
-def _make_slm_fft(pointing_focal_shift_std=None) ->SLMFFT:
+def _make_slm_fft(pointing_focal_shift_std=None) -> SLMFFT:
     return SLMFFT(
         input_geometry=_input_geometry(),
         virtual_slm=VirtualSLM(full_scale_cycles=1.0),
@@ -67,7 +69,7 @@ def _make_slm_fft(pointing_focal_shift_std=None) ->SLMFFT:
     )
 
 
-def _make_slm_fft_affine(pointing_focal_shift_std=None) ->SLMFFTAffine:
+def _make_slm_fft_affine(pointing_focal_shift_std=None) -> SLMFFTAffine:
     return SLMFFTAffine(
         input_geometry=_input_geometry(),
         virtual_slm=VirtualSLM(full_scale_cycles=1.0),
@@ -80,7 +82,7 @@ def _make_slm_fft_affine(pointing_focal_shift_std=None) ->SLMFFTAffine:
     )
 
 
-def _make_slm_nufft(pointing_focal_shift_std=None) ->SLMNUFFT:
+def _make_slm_nufft(pointing_focal_shift_std=None) -> SLMNUFFT:
     return SLMNUFFT(
         input_geometry=_input_geometry(),
         virtual_slm=VirtualSLM(full_scale_cycles=1.0),
@@ -94,7 +96,7 @@ def _make_slm_nufft(pointing_focal_shift_std=None) ->SLMNUFFT:
     )
 
 
-def _make_slm_czt(pointing_focal_shift_std=None) ->SLMCZT:
+def _make_slm_czt(pointing_focal_shift_std=None) -> SLMCZT:
     return SLMCZT(
         input_geometry=_input_geometry(),
         virtual_slm=VirtualSLM(full_scale_cycles=1.0),
@@ -145,9 +147,9 @@ def test_layers_named_and_ordered(name: str) -> None:
     layers = model.layers()
 
     assert len(model) == len(layers)
-    # The SLM plane runs beam, then grid, then displayed phase. The beam and the phase
-    # are both diagonal multiplies and commute, and this order lets the SLM stage work
-    # on a grid finer than the one the beam is measured on.
+    # The SLM plane runs beam, then grid, then displayed phase. The beam and
+    # the phase are both diagonal multiplies and commute, and this order lets
+    # the SLM stage work on a grid finer than the one the beam is measured on.
     assert list(layers)[:3] == ["slm_field", "grid_adapter", "virtual_slm"]
     assert model[0] is layers["slm_field"]
     assert model["virtual_slm"] is layers["virtual_slm"]
@@ -180,7 +182,9 @@ def test_to_cuda_moves_device_and_init_field() -> None:
 
 
 def test_the_input_geometry_follows_a_cast() -> None:
-    """The geometry is a plain attribute, so the system casts it with its modules."""
+    """The geometry is a plain attribute, so the system casts it with its
+    modules.
+    """
     model = _make_slm_czt().to(torch.float64)
     assert model.input_geometry.pixel_size.dtype == torch.float64
     assert model.input_geometry.wavelength.dtype == torch.float64
@@ -202,8 +206,8 @@ def test_addressable_half_extent_reads_a_per_wavelength_pitch() -> None:
 
 def test_the_steering_phase_steps_by_the_displacement_per_pixel() -> None:
     """A spot moved by ``u`` in the focal plane takes a phase step of
-    ``2 pi u p / (lambda f)`` per SLM pixel of pitch ``p``. The next row lies one pitch
-    towards -y, so the step along the rows is minus the y step.
+    ``2 pi u p / (lambda f)`` per SLM pixel of pitch ``p``. The next row lies
+    one pitch towards -y, so the step along the rows is minus the y step.
     """
     model = _make_slm_fft()
     tilt = (100e-6, -50e-6)
@@ -213,10 +217,16 @@ def test_the_steering_phase_steps_by_the_displacement_per_pixel() -> None:
     step_x, step_y = (2 * torch.pi * u * 10e-6 / (800e-9 * 0.1) for u in tilt)
     assert tuple(phase.shape) == SLM_RESOLUTION
     torch.testing.assert_close(
-        phase.diff(dim=-1), torch.full_like(phase[:, 1:], step_x), rtol=1e-4, atol=0
+        phase.diff(dim=-1),
+        torch.full_like(phase[:, 1:], step_x),
+        rtol=1e-4,
+        atol=0,
     )
     torch.testing.assert_close(
-        phase.diff(dim=-2), torch.full_like(phase[1:, :], -step_y), rtol=1e-4, atol=0
+        phase.diff(dim=-2),
+        torch.full_like(phase[1:, :], -step_y),
+        rtol=1e-4,
+        atol=0,
     )
 
 
@@ -249,9 +259,10 @@ def test_insert_after_places_module_in_chain() -> None:
 
 @pytest.mark.parametrize("name", RUN_IDS)
 def test_pointing_instability_inserted_after_static_field(name: str) -> None:
-    """Each SLM model builds a PointingInstability from pointing_focal_shift_std
-    (using its own focal_length) and inserts it right after its PixelwiseSLMField
-    stage (whatever that layer happens to be named).
+    """Each SLM model builds a PointingInstability from
+    pointing_focal_shift_std (using its own focal_length) and inserts it right
+    after its PixelwiseSLMField stage (whatever that layer happens to be
+    named).
     """
     from hologradpy.optics.modules.hardware_models import (
         PointingInstability,
@@ -262,7 +273,9 @@ def test_pointing_instability_inserted_after_static_field(name: str) -> None:
 
     assert model.has(PointingInstability)
     order = list(model.layers())
-    static_name = next(n for n in order if isinstance(model[n], PixelwiseSLMField))
+    static_name = next(
+        n for n in order if isinstance(model[n], PixelwiseSLMField)
+    )
     assert order[order.index(static_name) + 1] == "pointing_instability"
     assert model.get(PointingInstability).tilt_std == (2e-6 / 0.1, 2e-6 / 0.1)
     assert isinstance(model(), ComplexAmplitude)  # forward still runs
@@ -313,8 +326,8 @@ def test_load_rejects_wrong_class(name: str, tmp_path) -> None:
 
 
 def test_checkpoint_preserves_pointing_instability(tmp_path) -> None:
-    """A model built with pointing (and a seed) round-trips through save/load: the
-    PointingInstability and its seed survive, and params match.
+    """A model built with pointing (and a seed) round-trips through save/load:
+    the PointingInstability and its seed survive, and params match.
     """
     from hologradpy.optics.modules.hardware_models import (
         PointingInstability,
@@ -350,7 +363,9 @@ def test_checkpoint_preserves_pointing_instability(tmp_path) -> None:
 
 
 def test_a_plain_dict_checkpoint_loads(tmp_path) -> None:
-    """The older plain-dict checkpoint format loads as a checkpoint object does."""
+    """The older plain-dict checkpoint format loads as a checkpoint object
+    does.
+    """
     model = _make_slm_czt()
     expected = model().intensity.detach().clone()
 
@@ -369,7 +384,9 @@ def test_a_plain_dict_checkpoint_loads(tmp_path) -> None:
 
 
 def _slm_czt_at(camera_angle: float) -> SLMCZT:
-    """An SLMCZT whose uniform SLM field fills its frame, seeded at ``camera_angle``."""
+    """An SLMCZT whose uniform SLM field fills its frame, seeded at
+    ``camera_angle``.
+    """
     return SLMCZT(
         input_geometry=_input_geometry(),
         virtual_slm=VirtualSLM(full_scale_cycles=1.0),
@@ -381,10 +398,13 @@ def _slm_czt_at(camera_angle: float) -> SLMCZT:
     )
 
 
-def test_a_czt_model_reloaded_after_a_calibration_keeps_the_corners(tmp_path) -> None:
-    """Loading replays the constructor at the seed angle, then loads the calibrated
-    angle. The reloaded model pads for the calibrated angle, so it matches a model built
-    at that angle and keeps the corners of its uniform SLM field.
+def test_a_czt_model_reloaded_after_a_calibration_keeps_the_corners(
+    tmp_path,
+) -> None:
+    """Loading replays the constructor at the seed angle, then loads the
+    calibrated angle. The reloaded model pads for the calibrated angle, so it
+    matches a model built at that angle and keeps the corners of its uniform
+    SLM field.
     """
     angle = 30.0
     model = _slm_czt_at(0.0)
@@ -406,8 +426,8 @@ def test_a_czt_model_reloaded_after_a_calibration_keeps_the_corners(tmp_path) ->
 
 
 def test_a_swapped_layer_survives_save_and_load(tmp_path) -> None:
-    """A PSF calibration replaces the SLM-plane field after construction. A layer
-    replaced in this way is saved and rebuilt as the replacement.
+    """A PSF calibration replaces the SLM-plane field after construction. A
+    layer replaced in this way is saved and rebuilt as the replacement.
     """
     model = _make_slm_czt()
     model()
@@ -446,8 +466,8 @@ def _czt_window(
 
 
 def test_the_output_is_the_focal_field_where_the_window_shows_it() -> None:
-    """On a window moved off the zeroth order and zoomed, the output field at a pixel
-    is the focal field at the pixel's focal-plane position.
+    """On a window moved off the zeroth order and zoomed, the output field at a
+    pixel is the focal field at the pixel's focal-plane position.
     """
     model = _czt_window((-60e-6, 40e-6))
     generator = torch.Generator().manual_seed(0)
@@ -459,7 +479,9 @@ def test_the_output_is_the_focal_field_where_the_window_shows_it() -> None:
         x, y = model.fourier_lens.get_spatial_grid_output()
         focal_x, focal_y = model.focal_plane_positions(x.double(), y.double())
     pixels = [(3, 4), (12, 12), (20, 7)]
-    positions = [(float(focal_x[pixel]), float(focal_y[pixel])) for pixel in pixels]
+    positions = [
+        (float(focal_x[pixel]), float(focal_y[pixel])) for pixel in pixels
+    ]
 
     field = model.focal_field(positions)
 
@@ -473,9 +495,9 @@ def test_the_output_is_the_focal_field_where_the_window_shows_it() -> None:
 def test_a_spot_lands_on_the_pixel_nearest_its_focal_plane_position(
     camera_angle: float,
 ) -> None:
-    """A grating steers the light 85 um right and 47 um down from the zeroth order. The
-    window is moved and turned. Its brightest pixel is the one whose focal-plane
-    position is nearest that point.
+    """A grating steers the light 85 um right and 47 um down from the zeroth
+    order. The window is moved and turned. Its brightest pixel is the one whose
+    focal-plane position is nearest that point.
     """
     model = _czt_window((-60e-6, 40e-6), camera_angle)
     x, y = model.virtual_slm.get_slm_grid()
@@ -494,14 +516,14 @@ def test_a_spot_lands_on_the_pixel_nearest_its_focal_plane_position(
 
 @pytest.mark.parametrize("name", RUN_IDS)
 def test_a_restricted_output_is_the_crop_of_the_whole_plane(name: str) -> None:
-    """The chirp-z and the NUFFT lenses compute the rectangle themselves, and every
-    other model crops to it. The model reports the rectangle as its ``output_roi``
-    inside the block. The whole plane comes back when the block ends, also after an
-    exception.
+    """The chirp-z and the NUFFT lenses compute the rectangle themselves, and
+    every other model crops to it. The model reports the rectangle as its
+    ``output_roi`` inside the block. The whole plane comes back when the block
+    ends, also after an exception.
 
-    The chirp-z model is turned and shifted by tens of um, so its window samples the
-    spectrum near the zeroth order. The float32 frequencies of the transform hold their
-    precision there.
+    The chirp-z model is turned and shifted by tens of um, so its window
+    samples the spectrum near the zeroth order. The float32 frequencies of the
+    transform hold their precision there.
     """
     if name == "SLMCZT":
         system = SLMCZT(
@@ -533,5 +555,7 @@ def test_a_restricted_output_is_the_crop_of_the_whole_plane(name: str) -> None:
         assert lens_roi == roi
     assert system.output_roi is None
     assert tuple(window.shape[-2:]) == (10, 12)
-    assert float((window - reference).abs().max() / reference.abs().max()) < 1e-3
+    assert (
+        float((window - reference).abs().max() / reference.abs().max()) < 1e-3
+    )
     assert torch.equal(after, whole)

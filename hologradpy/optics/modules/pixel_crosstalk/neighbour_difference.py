@@ -1,4 +1,6 @@
-"""Crosstalk as a weighted sum of the differences to the neighbouring pixels."""
+"""Crosstalk as a weighted sum of the differences to the neighbouring
+pixels.
+"""
 
 from __future__ import annotations
 
@@ -15,11 +17,12 @@ from .abstract import PixelCrosstalk, replicate_pad
 class NeighbourDifferenceCrosstalk(PixelCrosstalk):
     """Each sub-pixel relaxes towards its neighbours.
 
-    ``Theta[m', n'] = theta[m, n] + sum_i T_i[s, t] * (theta[neighbour i] -
-    theta[m, n])``, with ``m = floor(m' / P)`` the SLM pixel a sub-pixel belongs to and
-    ``s = m' mod P`` where in that pixel it sits. Each ``T_i`` is a learnable ``P x P``
-    matrix saying how strongly each position inside a pixel is pulled towards neighbour
-    ``i``, giving ``(extent ** 2 - 1) * P ** 2`` parameters.
+    ``Theta[m', n'] = theta[m, n] + sum_i T_i[s, t] *
+    (theta[neighbour i] - theta[m, n])``, with ``m = floor(m' / P)`` the SLM
+    pixel a sub-pixel belongs to and ``s = m' mod P`` where in that pixel it
+    sits. Each ``T_i`` is a learnable ``P x P`` matrix saying how strongly each
+    position inside a pixel is pulled towards neighbour ``i``, giving
+    ``(extent ** 2 - 1) * P ** 2`` parameters.
 
     Starts with every weight at zero.
     """
@@ -35,8 +38,9 @@ class NeighbourDifferenceCrosstalk(PixelCrosstalk):
         Args:
             upscale_factor: Sub-pixels across one SLM pixel.
             extent: Width of the neighbourhood, in SLM pixels.
-            init_transitions: Weights to start from, ``(extent ** 2 - 1, P, P)`` in the
-                order of :attr:`neighbour_offsets`. Defaults to zeros.
+            init_transitions: Weights to start from,
+                ``(extent ** 2 - 1, P, P)`` in the order of
+                :attr:`neighbour_offsets`. Defaults to zeros.
             learnable: Whether the weights take gradients.
         """
         super().__init__(upscale_factor=upscale_factor, extent=extent)
@@ -92,8 +96,8 @@ class NeighbourDifferenceCrosstalk(PixelCrosstalk):
     def forward(self: NeighbourDifferenceCrosstalk, phase: Tensor) -> Tensor:
         reach = self.reach
         height, width = phase.shape[-2], phase.shape[-1]
-        # Replicating the border makes an edge pixel its own missing neighbour, so the
-        # difference vanishes there and a flat phase stays flat.
+        # Replicating the border makes an edge pixel its own missing neighbour,
+        # so the difference vanishes there and a flat phase stays flat.
         padded = replicate_pad(phase, reach)
 
         crosstalk = self.repeat_pixels(phase)
@@ -104,6 +108,8 @@ class NeighbourDifferenceCrosstalk(PixelCrosstalk):
                 reach + columns : reach + columns + width,
             ]
             difference = self.repeat_pixels(neighbour - phase)
-            crosstalk = crosstalk + self._tiled(index, (height, width)) * difference
+            crosstalk = (
+                crosstalk + self._tiled(index, (height, width)) * difference
+            )
 
         return crosstalk

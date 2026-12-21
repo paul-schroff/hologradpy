@@ -1,11 +1,11 @@
 """The helpers in :mod:`hologradpy.utils`.
 
-The two progress helpers exist so a long loop can show a bar without the loop having to
-know whether one is wanted, so what matters is that turning the bar off changes nothing
-except the output. ``as_image`` is the one way the package turns a field into a 2-D
-image, so it has to refuse to drop anything but a singleton axis.
-``load_grayscale_image`` reads picture files written by Pillow, so each test pins how
-one kind of file becomes values in [0, 1].
+The two progress helpers exist so a long loop can show a bar without the loop
+having to know whether one is wanted, so what matters is that turning the bar
+off changes nothing except the output. ``as_image`` is the one way the package
+turns a field into a 2-D image, so it has to refuse to drop anything but a
+singleton axis. ``load_grayscale_image`` reads picture files written by Pillow,
+so each test pins how one kind of file becomes values in [0, 1].
 """
 
 from __future__ import annotations
@@ -44,8 +44,8 @@ def test_progress_yields_every_element_either_way() -> None:
 
 
 def test_progress_returns_the_iterable_untouched_when_off() -> None:
-    """Not merely equal: the same object, so nothing is consumed or copied on the way
-    through.
+    """Not merely equal: the same object, so nothing is consumed or copied on
+    the way through.
     """
     values = [3, 1, 4]
     assert progress(values, verbose=False) is values
@@ -61,9 +61,12 @@ def test_progress_bar_is_a_no_op_when_off() -> None:
 
 def test_progress_bar_updates_and_closes() -> None:
     """disable=False because pytest captures stderr, where tqdm would otherwise
-    suppress the bar and leave its counter at zero. This is about the mechanics.
+    suppress the bar and leave its counter at zero. This is about the
+    mechanics.
     """
-    with ProgressBar(total=3, description="loud", verbose=True, disable=False) as bar:
+    with ProgressBar(
+        total=3, description="loud", verbose=True, disable=False
+    ) as bar:
         for value in (1e10, 1e8, 1e6):
             bar.update(loss=value)
         assert bar._bar.n == 3
@@ -71,7 +74,9 @@ def test_progress_bar_updates_and_closes() -> None:
 
 
 def test_progress_bar_closes_on_exception() -> None:
-    """A search that raises should not leave a bar open and the terminal wedged."""
+    """A search that raises should not leave a bar open and the terminal
+    wedged.
+    """
     bar = ProgressBar(total=3, description="raising", verbose=True)
     with pytest.raises(RuntimeError):
         with bar:
@@ -81,8 +86,8 @@ def test_progress_bar_closes_on_exception() -> None:
 
 
 def test_progress_bar_formats_numeric_postfix() -> None:
-    """A loss running from 1e10 to 1e6 keeps a constant width, so the bar does not
-    jitter.
+    """A loss running from 1e10 to 1e6 keeps a constant width, so the bar does
+    not jitter.
     """
     with ProgressBar(total=1, verbose=True, disable=False) as bar:
         bar.update(loss=1.23456789e10, label="text")
@@ -91,15 +96,15 @@ def test_progress_bar_formats_numeric_postfix() -> None:
     assert "text" in postfix
 
 
-# --- Suppression where a bar cannot render -----------------------------------------
+# --- Suppression where a bar cannot render -----------------------------------
 
 
 def test_bars_are_left_for_tqdm_to_suppress() -> None:
     """Bars pass disable=None, which is tqdm's own non-terminal rule.
 
-    tqdm then suppresses a text bar when the stream is not a terminal and keeps a widget
-    bar regardless. Doing this ourselves is what the removed nested_progress_supported()
-    was for, and tqdm already knows the answer.
+    tqdm then suppresses a text bar when the stream is not a terminal and keeps
+    a widget bar regardless. Doing this ourselves is what the removed
+    nested_progress_supported() was for, and tqdm already knows the answer.
     """
     with ProgressBar(total=2, verbose=True) as bar:
         assert bar._bar.disable is not None
@@ -116,7 +121,8 @@ def test_as_image_drops_singleton_leading_axes() -> None:
 def test_as_image_refuses_to_drop_data() -> None:
     with pytest.raises(ValueError, match="length one"):
         as_image(torch.zeros(2, 4, 4))
-    # The suite's runtime shape checks refuse a 1-D input before the function does.
+    # The suite's runtime shape checks refuse a 1-D input before the function
+    # does.
     with pytest.raises((ValueError, TypeError)):
         as_image(torch.zeros(4))
 
@@ -152,8 +158,9 @@ def test_as_resolution_refuses_anything_but_two_lengths() -> None:
 
 
 def _saved(folder: Path, name: str, pixels: np.ndarray) -> Path:
-    """``pixels`` saved by Pillow as ``name`` in ``folder``. The dtype and shape set the
-    mode: uint8 gray, RGB or RGBA, uint16 for 16 bits, float32 for floats.
+    """``pixels`` saved by Pillow as ``name`` in ``folder``. The dtype and
+    shape set the mode: uint8 gray, RGB or RGBA, uint16 for 16 bits, float32
+    for floats.
     """
     path = folder / name
     Image.fromarray(pixels).save(path)
@@ -206,7 +213,9 @@ def test_a_float_picture_outside_0_to_1_is_refused(tmp_path: Path) -> None:
 
 
 def test_a_jpeg_loads_as_one_gray_channel(tmp_path: Path) -> None:
-    pixels = np.random.default_rng(0).integers(0, 256, (8, 6, 3), dtype=np.uint8)
+    pixels = np.random.default_rng(0).integers(
+        0, 256, (8, 6, 3), dtype=np.uint8
+    )
     image = load_grayscale_image(_saved(tmp_path, "photo.jpg", pixels))
     assert image.shape == (8, 6)
     assert 0 <= image.min() and image.max() <= 1

@@ -2,11 +2,11 @@
 
 Covers coarse-driven placement (build-internally and explicit-coarse), the
 quarter-Nyquist square-size cap, zeroth-order clearance, and a camera-rotation
-characterization. The checkerboard corner correspondence assumes a near-axis- aligned
-board, so the mapper is robust up to a +/-45 deg camera rotation and aliases beyond it
-(the board's 90 deg orientation ambiguity flips past the 45 deg bisector). The sweep
-encodes that breaking point. All setups are clean (no aberrations/noise), which is the
-mapper's working regime.
+characterization. The checkerboard corner correspondence assumes a near-axis-
+aligned board, so the mapper is robust up to a +/-45 deg camera rotation and
+aliases beyond it (the board's 90 deg orientation ambiguity flips past the 45
+deg bisector). The sweep encodes that breaking point. All setups are clean (no
+aberrations/noise), which is the mapper's working regime.
 """
 
 from __future__ import annotations
@@ -91,7 +91,10 @@ def _build_setup(
         pixel_size=slm_geometry.pixel_size,
     )
     phase = _aberration_phase(
-        slm_geometry.resolution, gaussian_intensity, aberration_rms, aberration_seed
+        slm_geometry.resolution,
+        gaussian_intensity,
+        aberration_rms,
+        aberration_seed,
     )
     hardware_beam = ComplexAmplitude(
         gaussian_intensity.sqrt() * torch.exp(1j * phase),
@@ -137,8 +140,8 @@ def _build_setup(
 
 
 def _recovered_rotation(transform: np.ndarray) -> float:
-    """Camera->model rotation of a pixel affine, in degrees in the physical frame, as
-    the camera angle is given.
+    """Camera->model rotation of a pixel affine, in degrees in the physical
+    frame, as the camera angle is given.
     """
     angle = float(np.degrees(np.arctan2(transform[1, 0], transform[0, 0])))
     return pixel_frame_angle(angle)
@@ -170,7 +173,7 @@ def checkerboard_mapping(mapper):
     )
 
 
-# --- end-to-end (build coarse internally) -------------------------------------
+# --- end-to-end (build coarse internally) ------------------------------------
 
 
 def test_map_camera_builds_coarse_and_recovers_affine(checkerboard_mapping):
@@ -183,7 +186,8 @@ def test_map_camera_builds_coarse_and_recovers_affine(checkerboard_mapping):
     assert detected.shape == (24, 2)
     assert detected.shape == calculated.shape
 
-    # No camera rotation -> the camera->model transform is (near) rotation-free.
+    # No camera rotation -> the camera->model transform is (near)
+    # rotation-free.
     assert _recovered_rotation(np.asarray(mapping.transform)) == pytest.approx(
         0.0, abs=1.0
     )
@@ -200,14 +204,16 @@ def test_map_camera_builds_coarse_and_recovers_affine(checkerboard_mapping):
 def test_the_mapping_records_the_camera_and_the_plane_it_runs_to(
     simulated_setup, checkerboard_mapping
 ):
-    """The mapping records the whole sensor it was measured on, and the plane of the
-    model's Fourier lens, which its points are measured in.
+    """The mapping records the whole sensor it was measured on, and the plane
+    of the model's Fourier lens, which its points are measured in.
     """
     _, camera, slm_camera_model = simulated_setup
     lens = slm_camera_model.fourier_lens
     mapping = checkerboard_mapping
 
-    assert mapping.camera_data.sensor_resolution == tuple(camera.sensor_resolution)
+    assert mapping.camera_data.sensor_resolution == tuple(
+        camera.sensor_resolution
+    )
     assert mapping.camera_data.resolution == tuple(camera.sensor_resolution)
     assert mapping.output_pixel_size == pytest.approx(
         tuple(lens.pixel_size_out.tolist()[0])
@@ -233,11 +239,13 @@ def test_zeroth_order_clears_board_footprint(checkerboard_mapping):
     assert distance > half_diagonal
 
 
-# --- explicit coarse mapping --------------------------------------------------
+# --- explicit coarse mapping -------------------------------------------------
 
 
 def test_map_camera_accepts_explicit_coarse_mapping(mapper, coarse_mapping):
-    """A supplied coarse mapping is used directly (no internal coarse build)."""
+    """A supplied coarse mapping is used directly (no internal coarse
+    build).
+    """
     mapping = mapper.map_camera(
         number_of_squares=NUMBER_OF_SQUARES,
         number_of_cg_iterations=CG_ITERATIONS,
@@ -251,7 +259,7 @@ def test_map_camera_accepts_explicit_coarse_mapping(mapper, coarse_mapping):
     )
 
 
-# --- placement caps -----------------------------------------------------------
+# --- placement caps ----------------------------------------------------------
 
 
 def test_auto_square_size_within_quarter_nyquist(mapper, coarse_mapping):
@@ -275,42 +283,46 @@ def test_auto_square_size_within_quarter_nyquist(mapper, coarse_mapping):
     assert square_size >= 4
     # Board width (model px) <= 1/4 Nyquist-rectangle width = 0.5 * addressable
     # / pixel_size, per axis.
-    assert columns * square_size <= 0.5 * addressable[0] / pixel_size_out[1] + 1e-6
-    assert rows * square_size <= 0.5 * addressable[1] / pixel_size_out[0] + 1e-6
+    assert (
+        columns * square_size
+        <= 0.5 * addressable[0] / pixel_size_out[1] + 1e-6
+    )
+    assert (
+        rows * square_size <= 0.5 * addressable[1] / pixel_size_out[0] + 1e-6
+    )
 
 
-# --- camera-rotation characterization -----------------------------------------
+# --- camera-rotation characterization ----------------------------------------
 
 
 @pytest.mark.parametrize("camera_angle", [15.0, 30.0, 40.0])
 def test_map_camera_recovers_rotated_camera(camera_angle):
-    """The mapper recovers the camera rotation up to the +/-45 deg limit (tested
-    at 45 deg during development; 40 deg leaves margin).
+    """The mapper recovers the camera rotation up to the +/-45 deg limit
+    (tested at 45 deg during development; 40 deg leaves margin).
     """
     slm, camera, slm_camera_model = _build_setup(camera_angle=camera_angle)
-    mapping = CheckerboardMapper(
-        slm, camera, slm_camera_model
-    ).map_camera(
+    mapping = CheckerboardMapper(slm, camera, slm_camera_model).map_camera(
         number_of_squares=NUMBER_OF_SQUARES,
         number_of_cg_iterations=CG_ITERATIONS,
     )
     transform = np.asarray(mapping.transform, dtype=float)
-    # A +angle camera view yields the inverse rotation on the camera->model map.
-    assert _recovered_rotation(transform) == pytest.approx(-camera_angle, abs=1.5)
+    # A +angle camera view yields the inverse rotation on the camera->model
+    # map.
+    assert _recovered_rotation(transform) == pytest.approx(
+        -camera_angle, abs=1.5
+    )
     assert mapping.fit.reprojection_rms < 2.0
 
 
 @pytest.mark.xfail(
-    reason="Beyond +/-45 deg the checkerboard's 90 deg orientation ambiguity flips "
-    "the detected corner ordering, so the recovered rotation aliases to the wrong "
-    "sign (documented breaking point).",
+    reason="Beyond +/-45 deg the checkerboard's 90 deg orientation ambiguity "
+    "flips the detected corner ordering, so the recovered rotation aliases to "
+    "the wrong sign (documented breaking point).",
     strict=True,
 )
 def test_map_camera_breaks_beyond_45_degrees():
     slm, camera, slm_camera_model = _build_setup(camera_angle=60.0)
-    mapping = CheckerboardMapper(
-        slm, camera, slm_camera_model
-    ).map_camera(
+    mapping = CheckerboardMapper(slm, camera, slm_camera_model).map_camera(
         number_of_squares=NUMBER_OF_SQUARES,
         number_of_cg_iterations=CG_ITERATIONS,
     )
@@ -318,20 +330,18 @@ def test_map_camera_breaks_beyond_45_degrees():
     assert _recovered_rotation(transform) == pytest.approx(-60.0, abs=2.0)
 
 
-# --- aberration / speckle robustness ------------------------------------------
+# --- aberration / speckle robustness -----------------------------------------
 
 
 def test_tolerates_mild_aberration_and_speckle():
-    """A mild unknown wavefront error (~0.3 rad RMS, below the ~0.5-1.0 rad break)
-    together with a static speckle background at half the beam power is still
-    recovered: corner detection and the affine fit survive.
+    """A mild unknown wavefront error (~0.3 rad RMS, below the ~0.5-1.0 rad
+    break) together with a static speckle background at half the beam power is
+    still recovered: corner detection and the affine fit survive.
     """
     slm, camera, slm_camera_model = _build_setup(
         aberration_rms=0.3, aberration_seed=1, background_power_ratio=0.5
     )
-    mapping = CheckerboardMapper(
-        slm, camera, slm_camera_model
-    ).map_camera(
+    mapping = CheckerboardMapper(slm, camera, slm_camera_model).map_camera(
         number_of_squares=NUMBER_OF_SQUARES,
         number_of_cg_iterations=CG_ITERATIONS,
     )
@@ -343,18 +353,17 @@ def test_tolerates_mild_aberration_and_speckle():
 
 
 @pytest.mark.xfail(
-    reason="A strong unknown wavefront error (~1.5 rad RMS) distorts the focal "
-    "spots enough that corner detection collapses -- the mapper's documented "
-    "sensitivity to aberration (fails by ~1 rad RMS, seed-dependent from ~0.7).",
+    reason="A strong unknown wavefront error (~1.5 rad RMS) distorts the "
+    "focal spots enough that corner detection collapses -- the mapper's "
+    "documented sensitivity to aberration (fails by ~1 rad RMS, "
+    "seed-dependent from ~0.7).",
     strict=True,
 )
 def test_map_camera_breaks_under_strong_aberration():
     slm, camera, slm_camera_model = _build_setup(
         aberration_rms=1.5, aberration_seed=1
     )
-    mapping = CheckerboardMapper(
-        slm, camera, slm_camera_model
-    ).map_camera(
+    mapping = CheckerboardMapper(slm, camera, slm_camera_model).map_camera(
         number_of_squares=NUMBER_OF_SQUARES,
         number_of_cg_iterations=CG_ITERATIONS,
     )

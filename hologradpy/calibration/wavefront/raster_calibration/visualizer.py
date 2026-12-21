@@ -2,10 +2,10 @@
 
 Consumes a :class:`RasterVisualizationData` (recorded by
 ``RasterCalibrator.measure_phase`` and carried on
-``WavefrontCalibrationData.visualization_data``) and renders the per-superpixel scan as
-an animation / GIF, plus a static drift-tracking figure. All layout and GIF machinery
-lives in :class:`~hologradpy.visualizer.BaseVisualizer`; this class only supplies the
-content draw methods and the default layout.
+``WavefrontCalibrationData.visualization_data``) and renders the per-superpixel
+scan as an animation / GIF, plus a static drift-tracking figure. All layout and
+GIF machinery lives in :class:`~hologradpy.visualizer.BaseVisualizer`; this
+class only supplies the content draw methods and the default layout.
 """
 
 from __future__ import annotations
@@ -39,18 +39,19 @@ if TYPE_CHECKING:
 class RasterVisualizationData(VisualizationData):
     """Everything ``RasterCalibrator.measure_phase`` records for visualization.
 
-    A concrete :class:`~hologradpy.visualizer.VisualizationData`. Produced by the
-    calibrator, consumed by ``RasterCalibratorVisualizer`` and attached to
-    ``WavefrontCalibrationData.visualization_data`` by ``calibrate``. The images and
-    per-superpixel series are in scan order (aligned with ``superpixel_coordinates``).
-    Lattice fields are ``None`` unless pointing compensation was on;
-    ``displayed_slm_phases`` is ``None`` unless ``record_displayed_phases`` was
-    requested (it is one full-resolution frame per superpixel). ``full_frame_image``
-    is a single full-sensor snapshot of the first scan frame (interference pattern,
-    optical lattice and zeroth order together), also recorded only when
-    ``record_displayed_phases`` was requested. ``full_frame_marker_positions`` maps
-    each feature label to its ``(column, row)`` camera pixel (``None`` for a feature
-    absent from the scan, e.g. the lattice without pointing compensation).
+    A concrete :class:`~hologradpy.visualizer.VisualizationData`. Produced by
+    the calibrator, consumed by ``RasterCalibratorVisualizer`` and attached to
+    ``WavefrontCalibrationData.visualization_data`` by ``calibrate``. The
+    images and per-superpixel series are in scan order (aligned with
+    ``superpixel_coordinates``). Lattice fields are ``None`` unless pointing
+    compensation was on; ``displayed_slm_phases`` is ``None`` unless
+    ``record_displayed_phases`` was requested (it is one full-resolution frame
+    per superpixel). ``full_frame_image`` is a single full-sensor snapshot of
+    the first scan frame (interference pattern, optical lattice and zeroth
+    order together), also recorded only when ``record_displayed_phases`` was
+    requested. ``full_frame_marker_positions`` maps each feature label to its
+    ``(column, row)`` camera pixel (``None`` for a feature absent from the
+    scan, e.g. the lattice without pointing compensation).
     """
 
     camera_images: NDArray
@@ -65,14 +66,18 @@ class RasterVisualizationData(VisualizationData):
     lattice_shift_y_err: NDArray | None = None
     displayed_slm_phases: NDArray | None = None
     full_frame_image: NDArray | None = None
-    full_frame_marker_positions: dict[str, tuple[float, float] | None] | None = None
+    full_frame_marker_positions: (
+        dict[str, tuple[float, float] | None] | None
+    ) = None
 
     @classmethod
     def _migrate(cls, version: int, stored: dict) -> dict:
-        """Convert a scan saved while y increased with increasing row index (version 1).
+        """Convert a scan saved while y increased with increasing row index
+        (version 1).
 
-        The lattice drift along y changes sign, since y now increases with decreasing
-        row index. The images, the phase maps and the camera pixels stay as they are.
+        The lattice drift along y changes sign, since y now increases with
+        decreasing row index. The images, the phase maps and the camera pixels
+        stay as they are.
         """
         if version < 2 and stored.get("lattice_shift_y") is not None:
             stored["lattice_shift_y"] = -np.asarray(stored["lattice_shift_y"])
@@ -94,8 +99,8 @@ class RasterCalibratorVisualizer(AnimatedVisualizer):
     (``calibrator.visualization_data`` and a saved
     ``WavefrontCalibrationData.visualization_data`` are the same object.)
 
-    Phase maps render at full resolution; set ``phase_downsample`` > 1 to subsample them
-    when rendering if the frames are too large.
+    Phase maps render at full resolution; set ``phase_downsample`` > 1 to
+    subsample them when rendering if the frames are too large.
     """
 
     def __init__(
@@ -123,24 +128,48 @@ class RasterCalibratorVisualizer(AnimatedVisualizer):
     def panels_for_frame(self, frame: int) -> dict[str, Panel]:
         data = self.data
         panels: dict[str, Panel] = {
-            "displayed_phase": lambda axs: self._draw_displayed_phase(axs, frame),
-            "measured_phase": lambda axs: self._draw_measured_phase(axs, frame),
+            "displayed_phase": lambda axs: self._draw_displayed_phase(
+                axs, frame
+            ),
+            "measured_phase": lambda axs: self._draw_measured_phase(
+                axs, frame
+            ),
             "interference": lambda axs: self._draw_camera_pair(
-                axs, frame, data.camera_images, data.fitted_images,
-                show_fit=False, title="interference"),
+                axs,
+                frame,
+                data.camera_images,
+                data.fitted_images,
+                show_fit=False,
+                title="interference",
+            ),
             "interference_fit": lambda axs: self._draw_camera_pair(
-                axs, frame, data.camera_images, data.fitted_images,
-                show_fit=True, title="interference fit"),
+                axs,
+                frame,
+                data.camera_images,
+                data.fitted_images,
+                show_fit=True,
+                title="interference fit",
+            ),
         }
         lattice_images = data.lattice_images
         fitted_lattice_images = data.fitted_lattice_images
         if lattice_images is not None and fitted_lattice_images is not None:
             panels["lattice"] = lambda axs: self._draw_camera_pair(
-                axs, frame, lattice_images, fitted_lattice_images,
-                show_fit=False, title="optical lattice")
+                axs,
+                frame,
+                lattice_images,
+                fitted_lattice_images,
+                show_fit=False,
+                title="optical lattice",
+            )
             panels["lattice_fit"] = lambda axs: self._draw_camera_pair(
-                axs, frame, lattice_images, fitted_lattice_images,
-                show_fit=True, title="lattice fit")
+                axs,
+                frame,
+                lattice_images,
+                fitted_lattice_images,
+                show_fit=True,
+                title="lattice fit",
+            )
         return panels
 
     def _draw_displayed_phase(self, axs: Axes, frame: int) -> ScalarMappable:
@@ -188,7 +217,12 @@ class RasterCalibratorVisualizer(AnimatedVisualizer):
         )
         array = fits[frame] if show_fit else images[frame]
         return self.draw_image(
-            axs, array, cmap=INTENSITY_CMAP, vmin=0, vmax=shared_max, title=title
+            axs,
+            array,
+            cmap=INTENSITY_CMAP,
+            vmin=0,
+            vmax=shared_max,
+            title=title,
         )
 
     def default_layout(self) -> PlotLayout:
@@ -197,8 +231,8 @@ class RasterCalibratorVisualizer(AnimatedVisualizer):
                 "No displayed SLM phases recorded; run measure_phase(..., "
                 "record_displayed_phases=True) before visualizing the scan."
             )
-        # Phase maps keep the SLM's true aspect ratio (height / width) and each spans
-        # the width of the camera panels beneath them.
+        # Phase maps keep the SLM's true aspect ratio (height / width) and each
+        # spans the width of the camera panels beneath them.
         height, width = np.asarray(self.data.measured_phase).shape
         ratio = height / width
         span = 2 if self._has_lattice else 1
@@ -217,12 +251,14 @@ class RasterCalibratorVisualizer(AnimatedVisualizer):
         return layout
 
     def plot_drift_tracking(
-        self, injected_x: NDArray | None = None, injected_y: NDArray | None = None
+        self,
+        injected_x: NDArray | None = None,
+        injected_y: NDArray | None = None,
     ) -> Figure:
         """Plot the lattice-tracked pointing drift [um] over the scan.
 
-        If ``injected_x``/``injected_y`` (metres, per superpixel) are given, the
-        injected drift is overlaid (dashed) and a residual panel is added.
+        If ``injected_x``/``injected_y`` (metres, per superpixel) are given,
+        the injected drift is overlaid (dashed) and a residual panel is added.
         """
         data = self.data
         if (
@@ -251,21 +287,42 @@ class RasterCalibratorVisualizer(AnimatedVisualizer):
             )
 
         track_curves = [
-            {"x": frames, "y": shift_x, "yerr": shift_x_err,
-             "color": "C0", "label": "tracked x"},
-            {"x": frames, "y": shift_y, "yerr": shift_y_err,
-             "color": "C1", "label": "tracked y"},
+            {
+                "x": frames,
+                "y": shift_x,
+                "yerr": shift_x_err,
+                "color": "C0",
+                "label": "tracked x",
+            },
+            {
+                "x": frames,
+                "y": shift_y,
+                "yerr": shift_y_err,
+                "color": "C1",
+                "label": "tracked y",
+            },
         ]
         if has_injected:
             track_curves += [
-                {"x": frames, "y": injected_x * 1e6, "style": "--",
-                 "color": "C0", "label": "injected x"},
-                {"x": frames, "y": injected_y * 1e6, "style": "--",
-                 "color": "C1", "label": "injected y"},
+                {
+                    "x": frames,
+                    "y": injected_x * 1e6,
+                    "style": "--",
+                    "color": "C0",
+                    "label": "injected x",
+                },
+                {
+                    "x": frames,
+                    "y": injected_y * 1e6,
+                    "style": "--",
+                    "color": "C1",
+                    "label": "injected y",
+                },
             ]
 
         builder = PlotBuilder(layout).draw_line(
-            "track", track_curves,
+            "track",
+            track_curves,
             ylabel="Pointing drift [um]",
             title="Optical lattice tracks pointing drift",
             legend=True,
@@ -274,10 +331,20 @@ class RasterCalibratorVisualizer(AnimatedVisualizer):
             builder.draw_line(
                 "resid",
                 [
-                    {"x": frames, "y": shift_x - injected_x * 1e6,
-                     "yerr": shift_x_err, "color": "C0", "label": "x"},
-                    {"x": frames, "y": shift_y - injected_y * 1e6,
-                     "yerr": shift_y_err, "color": "C1", "label": "y"},
+                    {
+                        "x": frames,
+                        "y": shift_x - injected_x * 1e6,
+                        "yerr": shift_x_err,
+                        "color": "C0",
+                        "label": "x",
+                    },
+                    {
+                        "x": frames,
+                        "y": shift_y - injected_y * 1e6,
+                        "yerr": shift_y_err,
+                        "color": "C1",
+                        "label": "y",
+                    },
                 ],
                 hlines=(0.0,),
                 xlabel="Superpixel index",
@@ -291,13 +358,14 @@ class RasterCalibratorVisualizer(AnimatedVisualizer):
     ) -> Figure:
         """Plot the full-sensor snapshot of the first scan frame.
 
-        The snapshot shows the interference pattern, the optical lattice and the
-        zeroth order together on the camera, with a linear colorbar in raw camera
-        counts. Each recorded feature is marked and labeled, so the zeroth order and
-        the (dim, edge-lit) lattice can be located even when they sit near the noise
-        floor. By default the color scale is clipped to a small fraction of the peak
-        so the bright interference spot saturates and those faint features come up;
-        pass an explicit ``vmax`` (for example the image maximum) to override.
+        The snapshot shows the interference pattern, the optical lattice and
+        the zeroth order together on the camera, with a linear colorbar in raw
+        camera counts. Each recorded feature is marked and labeled, so the
+        zeroth order and the (dim, edge-lit) lattice can be located even when
+        they sit near the noise floor. By default the color scale is clipped to
+        a small fraction of the peak so the bright interference spot saturates
+        and those faint features come up; pass an explicit ``vmax`` (for
+        example the image maximum) to override.
         """
         import matplotlib.pyplot as plt
 
@@ -308,11 +376,14 @@ class RasterCalibratorVisualizer(AnimatedVisualizer):
             )
         image = np.asarray(self.data.full_frame_image, dtype=float)
         if vmax is None:
-            # A few percent of the peak. The interference spot and its fringes cover
-            # many pixels at high counts, so a percentile clip stays too bright to
-            # reveal the faint lattice / zeroth order (a small fraction of the peak);
-            # clip to that fraction instead, so the bright spot saturates.
-            vmax = max(0.05 * float(image.max()), float(np.median(image)) + 1.0)
+            # A few percent of the peak. The interference spot and its fringes
+            # cover many pixels at high counts, so a percentile clip stays too
+            # bright to reveal the faint lattice / zeroth order (a small
+            # fraction of the peak); clip to that fraction instead, so the
+            # bright spot saturates.
+            vmax = max(
+                0.05 * float(image.max()), float(np.median(image)) + 1.0
+            )
         figure, axs = plt.subplots()
         axs.set_xticks([])
         axs.set_yticks([])

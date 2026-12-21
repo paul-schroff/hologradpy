@@ -1,10 +1,10 @@
 """Tests for where a field is sampled, not just how finely.
 
 ``FieldGeometry`` grew an optional pose, an origin and a rotation, so the same
-object that has always described a transverse plane can also describe one standing
-on its edge, which an x-z cross section is. Two things are worth pinning. A
-geometry without a pose still means exactly what it always did, and a section
-reproduces the distances it was asked for.
+object that has always described a transverse plane can also describe one
+standing on its edge, which an x-z cross section is. Two things are worth
+pinning. A geometry without a pose still means exactly what it always did, and
+a section reproduces the distances it was asked for.
 """
 
 from __future__ import annotations
@@ -30,7 +30,9 @@ def _plane(resolution: tuple[int, int] = RESOLUTION) -> FieldGeometry:
 
 
 def test_a_geometry_without_a_pose_is_the_plane_through_zero() -> None:
-    """The origin convention lives in grids.py, and positions() must not restate it."""
+    """The origin convention lives in grids.py, and positions() must not
+    restate it.
+    """
     geometry = _plane()
 
     positions = geometry.positions()
@@ -44,25 +46,37 @@ def test_a_geometry_without_a_pose_is_the_plane_through_zero() -> None:
 
 
 @pytest.mark.parametrize("axis", ["x", "y"])
-def test_a_section_reproduces_the_distances_it_was_asked_for(axis: str) -> None:
-    """The whole point of the pose: row ``i`` of a section sits at ``distances[i]``."""
+def test_a_section_reproduces_the_distances_it_was_asked_for(
+    axis: str,
+) -> None:
+    """The whole point of the pose: row ``i`` of a section sits at
+    ``distances[i]``.
+    """
     offset = 3e-6
     section = FieldGeometry.cross_section(
-        WAVELENGTH, DISTANCES, transverse_pitch=2e-6, width=9, axis=axis, offset=offset
+        WAVELENGTH,
+        DISTANCES,
+        transverse_pitch=2e-6,
+        width=9,
+        axis=axis,
+        offset=offset,
     )
 
     positions = section.positions()
 
     assert section.resolution == (DISTANCES.numel(), 9)
     assert torch.allclose(positions[:, 0, 2], DISTANCES)
-    # Constant down every column, so the section really is a plane of constant offset.
+    # Constant down every column, so the section really is a plane of constant
+    # offset.
     other = 1 if axis == "x" else 0
     flat = torch.full_like(positions[..., 0], offset)
     assert torch.allclose(positions[..., other], flat)
 
 
 def test_a_section_spans_the_transverse_axis_it_names() -> None:
-    """An x section moves in x and an y section in y, which a shape check would miss."""
+    """An x section moves in x and an y section in y, which a shape check would
+    miss.
+    """
     for axis, moving in (("x", 0), ("y", 1)):
         section = FieldGeometry.cross_section(
             WAVELENGTH, DISTANCES, transverse_pitch=2e-6, width=9, axis=axis
@@ -96,11 +110,15 @@ def test_an_unknown_axis_is_refused() -> None:
 def _section_field() -> ComplexAmplitude:
     section = FieldGeometry.cross_section(WAVELENGTH, DISTANCES, 2e-6, 9)
     field = ComplexAmplitude.from_geometry(section)
-    return field.with_geometry(origin=section.origin, rotation=section.rotation)
+    return field.with_geometry(
+        origin=section.origin, rotation=section.rotation
+    )
 
 
 def test_the_pose_survives_arithmetic() -> None:
-    """Multiplying a section by a mask must not quietly turn it back into a plane."""
+    """Multiplying a section by a mask must not quietly turn it back into a
+    plane.
+    """
     field = _section_field()
 
     scaled = field * 2.0
@@ -123,7 +141,9 @@ def test_fields_on_different_planes_cannot_be_combined() -> None:
 
 
 def test_power_refuses_on_a_section_and_still_answers_on_a_plane() -> None:
-    """Power is the flux through a plane, and a section is not one it crosses."""
+    """Power is the flux through a plane, and a section is not one it
+    crosses.
+    """
     plane = ComplexAmplitude.from_geometry(_plane(), power=1.0)
     assert float(plane.power()) == pytest.approx(1.0)
 

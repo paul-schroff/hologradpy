@@ -1,5 +1,5 @@
-"""The Fourier filter of camera frames to the band of the optics, and the white noise
-outside the band.
+"""The Fourier filter of camera frames to the band of the optics, and the white
+noise outside the band.
 """
 
 from __future__ import annotations
@@ -24,17 +24,18 @@ def intensity_band_mask(
     camera_mapping: CameraMapping,
     sensor_shape: tuple[int, int],
 ) -> Tensor:
-    """True at the frequencies of the sensor's FFT grid that an intensity from the SLM
-    can hold.
+    """True at the frequencies of the sensor's FFT grid that an intensity from
+    the SLM can hold.
 
-    For an SLM of side ``L`` along an axis, the autocorrelation of its aperture reaches
-    ``L / (wavelength * focal_length)`` in the image plane, which is
+    For an SLM of side ``L`` along an axis, the autocorrelation of its aperture
+    reaches ``L / (wavelength * focal_length)`` in the image plane, which is
     ``1 / (2 * intensity_nyquist_pixel_size)``.
 
     Args:
-        slm_camera_model: The model, for the wavelength, the focal length and the SLM
-            aperture.
-        camera_mapping: The map from camera pixels to the model's output pixels.
+        slm_camera_model: The model, for the wavelength, the focal length and
+            the SLM aperture.
+        camera_mapping: The map from camera pixels to the model's output
+            pixels.
         sensor_shape: ``(height, width)`` of the frames.
 
     Returns:
@@ -43,27 +44,32 @@ def intensity_band_mask(
     """
     geometry = slm_camera_model.input_geometry
     wavelength = float(geometry.wavelength.reshape(-1)[0])
-    pitch_y, pitch_x = (float(size) for size in geometry.pixel_size.reshape(-1, 2)[0])
+    pitch_y, pitch_x = (
+        float(size) for size in geometry.pixel_size.reshape(-1, 2)[0]
+    )
     rows, columns = geometry.resolution
     focal_length = slm_camera_model.focal_length
     band_x = 0.5 / float(
-        intensity_nyquist_pixel_size(wavelength, focal_length, pitch_x, columns)
+        intensity_nyquist_pixel_size(
+            wavelength, focal_length, pitch_x, columns
+        )
     )
     band_y = 0.5 / float(
         intensity_nyquist_pixel_size(wavelength, focal_length, pitch_y, rows)
     )
 
     sensor_per_metre = camera_mapping.sensor_pixels_per_metre
-    # The sensor's frequencies in cycles per pixel along the columns and the rows, in
-    # the centred layout of fft_2d.
+    # The sensor's frequencies in cycles per pixel along the columns and the
+    # rows, in the centred layout of fft_2d.
     height, width = int(sensor_shape[0]), int(sensor_shape[1])
     frequency_columns, frequency_rows = torch.meshgrid(
         centered_indices(width, dtype=torch.float64) / width,
         centered_indices(height, dtype=torch.float64) / height,
         indexing="xy",
     )
-    # A sensor frequency k = (k_column, k_row) in cycles per pixel is the image-plane
-    # frequency A^T k, with A the sensor (column, row) pixels per image-plane metre.
+    # A sensor frequency k = (k_column, k_row) in cycles per pixel is the
+    # image-plane frequency A^T k, with A the sensor (column, row) pixels per
+    # image-plane metre.
     frequency_x = (
         float(sensor_per_metre[0, 0]) * frequency_columns
         + float(sensor_per_metre[1, 0]) * frequency_rows
@@ -97,13 +103,13 @@ def fourier_filter(image: Tensor, band_mask: Tensor) -> Tensor:
 def white_noise_rms(
     images: Tensor, region: Tensor, band_mask: Tensor
 ) -> float | None:
-    """The standard deviation of the white noise in ``region``, from the power of the
-    FFT bins outside the band, over every image.
+    """The standard deviation of the white noise in ``region``, from the power
+    of the FFT bins outside the band, over every image.
 
-    The images are set to zero outside the region. Their bins outside the band hold
-    noise only. White noise of variance ``sigma^2`` over ``n`` pixels puts
-    ``n sigma^2`` into every bin of an unnormalized FFT. Structure outside the band,
-    such as a sharp step at the edge of the region, raises the estimate.
+    The images are set to zero outside the region. Their bins outside the band
+    hold noise only. White noise of variance ``sigma^2`` over ``n`` pixels puts
+    ``n sigma^2`` into every bin of an unnormalized FFT. Structure outside the
+    band, such as a sharp step at the edge of the region, raises the estimate.
 
     Args:
         images: One frame ``(H, W)`` or several ``(N, H, W)``, in the units the
@@ -112,8 +118,8 @@ def white_noise_rms(
         band_mask: The mask of :func:`intensity_band_mask` for the same grid.
 
     Returns:
-        float | None: The standard deviation per pixel of the region, or None when the
-        band covers every bin and leaves no bin to measure the noise.
+        float | None: The standard deviation per pixel of the region, or None
+        when the band covers every bin and leaves no bin to measure the noise.
     """
     band_mask = band_mask.to(images.device)
     outside_band = ~band_mask
@@ -129,11 +135,12 @@ def white_noise_rms(
 def filtered_noise_rms(
     image: Tensor, region: Tensor, band_mask: Tensor
 ) -> float | None:
-    """The RMS of the white noise that :func:`fourier_filter` leaves in ``region``.
+    """The RMS of the white noise that :func:`fourier_filter` leaves in
+    ``region``.
 
-    The filter keeps the band's share of the bins, so the RMS left is the standard
-    deviation of the noise (:func:`white_noise_rms`) times the square root of that
-    share.
+    The filter keeps the band's share of the bins, so the RMS left is the
+    standard deviation of the noise (:func:`white_noise_rms`) times the square
+    root of that share.
 
     Args:
         image: The frame ``(H, W)``, in the units the RMS is wanted in.
@@ -141,8 +148,8 @@ def filtered_noise_rms(
         band_mask: The mask of :func:`intensity_band_mask` for the same grid.
 
     Returns:
-        float | None: The RMS per pixel of the region, or None when the band covers
-        every bin.
+        float | None: The RMS per pixel of the region, or None when the band
+        covers every bin.
     """
     noise = white_noise_rms(image, region, band_mask)
     if noise is None:

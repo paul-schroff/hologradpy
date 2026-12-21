@@ -19,7 +19,9 @@ class FourierBase(nn.Module):
     ) -> None:
         super().__init__()
         self.resolution = resolution
-        self.resolution_out = resolution if resolution_out is None else resolution_out
+        self.resolution_out = (
+            resolution if resolution_out is None else resolution_out
+        )
         self._frequencies = frequencies
         self.device = resolve_device(device)
 
@@ -32,7 +34,8 @@ class FourierBase(nn.Module):
 
     def _build_frequencies(self) -> Tensor:
         raise NotImplementedError(
-            f"{type(self).__name__} deferred its frequencies but does not build them."
+            f"{type(self).__name__} deferred its frequencies but does not "
+            f"build them."
         )
 
     def forward(self, input: Tensor) -> Tensor:

@@ -1,13 +1,15 @@
-"""Contract checks on a real camera and SLM, selected with the ``hardware`` marker.
+"""Contract checks on a real camera and SLM, selected with the ``hardware``
+marker.
 
-Each device is named in the environment and opened through the factory. A test skips
-when its device is not named, so an ordinary run skips the whole file.
+Each device is named in the environment and opened through the factory. A test
+skips when its device is not named, so an ordinary run skips the whole file.
 
 ``HOLOGRADPY_CAMERA`` and ``HOLOGRADPY_SLM`` hold a backend name registered by
-:func:`~hologradpy.hardware.register_slmsuite_backends`, such as ``thorlabs``, or a
-``module:Attr`` import spec, such as ``devices:ZeluxCamera`` with that module on the
-path. The constructor arguments go in ``HOLOGRADPY_CAMERA_OPTIONS`` and
-``HOLOGRADPY_SLM_OPTIONS`` as a JSON object. For example::
+:func:`~hologradpy.hardware.register_slmsuite_backends`, such as ``thorlabs``,
+or a ``module:Attr`` import spec, such as ``devices:ZeluxCamera`` with that
+module on the path. The constructor arguments go in
+``HOLOGRADPY_CAMERA_OPTIONS`` and ``HOLOGRADPY_SLM_OPTIONS`` as a JSON object.
+For example::
 
     HOLOGRADPY_CAMERA=devices:ZeluxCamera
     HOLOGRADPY_CAMERA_OPTIONS={"serial": "12345"}
@@ -41,7 +43,8 @@ pytestmark = pytest.mark.hardware
 
 
 def _driver_named_by(variable: str) -> tuple[Callable[..., Any] | str, dict]:
-    """The driver named in the environment variable ``variable``, and its options.
+    """The driver named in the environment variable ``variable``, and its
+    options.
 
     The test skips when the variable is unset.
     """
@@ -51,7 +54,9 @@ def _driver_named_by(variable: str) -> tuple[Callable[..., Any] | str, dict]:
     options = json.loads(os.environ.get(f"{variable}_OPTIONS", "{}"))
     if ":" in name:
         module_path, _, attribute = name.partition(":")
-        return getattr(importlib.import_module(module_path), attribute), options
+        return getattr(
+            importlib.import_module(module_path), attribute
+        ), options
     register_slmsuite_backends()
     return name, options
 
@@ -93,7 +98,7 @@ def _mean_frame(camera: Camera, number_of_frames: int) -> np.ndarray:
     )
 
 
-# --- Camera ------------------------------------------------------------------------
+# --- Camera ------------------------------------------------------------------
 
 
 def test_a_frame_matches_the_reported_geometry(camera: Camera) -> None:
@@ -117,9 +122,10 @@ def test_an_exposure_inside_the_bounds_reads_back(camera: Camera) -> None:
 
 
 def test_a_gain_inside_the_bounds_reads_back(camera: Camera) -> None:
-    """A gain inside the camera's range reads back inside it, and a higher request
-    never reads back lower. A gain read back is a step of the camera, so setting it
-    again reads it back unchanged. A camera whose gain cannot be set states 0 dB.
+    """A gain inside the camera's range reads back inside it, and a higher
+    request never reads back lower. A gain read back is a step of the camera,
+    so setting it again reads it back unchanged. A camera whose gain cannot be
+    set states 0 dB.
     """
     bounds = camera.gain_bounds
     if bounds is None:
@@ -149,10 +155,12 @@ def test_a_region_round_trips(camera: Camera) -> None:
         assert np.shape(camera.get_image()) == (region.height, region.width)
 
 
-def test_a_region_shows_the_same_pixels_as_the_whole_frame(camera: Camera) -> None:
-    """The region reads the part of the sensor that the whole frame shows at its
-    position. The region sits off the centre, so a mirrored or transposed region
-    shows other pixels.
+def test_a_region_shows_the_same_pixels_as_the_whole_frame(
+    camera: Camera,
+) -> None:
+    """The region reads the part of the sensor that the whole frame shows at
+    its position. The region sits off the centre, so a mirrored or transposed
+    region shows other pixels.
     """
     height, width = camera.sensor_resolution
     region = ROI(height // 8, width // 3, height // 4, width // 4)
@@ -164,7 +172,9 @@ def test_a_region_shows_the_same_pixels_as_the_whole_frame(camera: Camera) -> No
 
     expected = region.crop(whole)
     if np.std(expected) < 1.0:
-        pytest.skip("The scene shows too little structure to compare the regions.")
+        pytest.skip(
+            "The scene shows too little structure to compare the regions."
+        )
     assert np.corrcoef(cropped.ravel(), expected.ravel())[0, 1] > 0.9
 
 
@@ -178,7 +188,7 @@ def test_a_camera_snapshot_describes_the_camera(camera: Camera) -> None:
     assert record.gain == pytest.approx(camera.get_gain())
 
 
-# --- SLM ---------------------------------------------------------------------------
+# --- SLM ---------------------------------------------------------------------
 
 
 def test_levels_read_back_from_the_slm(slm: SLM) -> None:

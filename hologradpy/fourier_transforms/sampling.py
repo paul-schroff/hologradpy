@@ -1,8 +1,8 @@
 """Where the zoom transforms sample k-space.
 
-The chirp-z and the NUFFT zooms sample the window of :func:`get_zoom_frequency_grid`,
-turned by :func:`rotated_zoom_trajectory`. The two sample identical points, so one can
-be checked against the other.
+The chirp-z and the NUFFT zooms sample the window of
+:func:`get_zoom_frequency_grid`, turned by :func:`rotated_zoom_trajectory`. The
+two sample identical points, so one can be checked against the other.
 """
 
 from __future__ import annotations
@@ -27,14 +27,15 @@ def get_zoom_frequency_axes(
     device: torch.device | None = None,
     output_roi: ROI | None = None,
 ) -> tuple[tuple[Tensor, Tensor], tuple[Tensor, Tensor]]:
-    """The first k-space sample point and the step along each axis of a zoomed and
-    shifted output window, in rad/sample and in double precision.
+    """The first k-space sample point and the step along each axis of a zoomed
+    and shifted output window, in rad/sample and in double precision.
 
-    The native DFT bin spacing of an axis of ``N`` samples is ``2 * pi / N``. The window
-    samples ``resolution_out`` points at that spacing divided by the magnification, so a
-    magnification above one zooms in. The points are centred on the offset ``shift``.
-    Point ``k`` of an axis is ``first + k * step``, and
-    :func:`get_zoom_frequency_grid` gives the points themselves.
+    The native DFT bin spacing of an axis of ``N`` samples is ``2 * pi / N``.
+    The window samples ``resolution_out`` points at that spacing divided by the
+    magnification, so a magnification above one zooms in. The points are
+    centred on the offset ``shift``. Point ``k`` of an axis is
+    ``first + k * step``, and :func:`get_zoom_frequency_grid` gives the points
+    themselves.
 
     Args:
         resolution: The ``(height, width)`` of the grid being transformed.
@@ -42,16 +43,18 @@ def get_zoom_frequency_axes(
         magnification: The zoom ``(column, row)``.
         shift: The offset ``(column, row)`` of the window in rad/sample.
         device: Where to build the values, the CPU for None.
-        output_roi: The rectangle of the window to sample, or None for all of it.
+        output_roi: The rectangle of the window to sample, or None for all of
+            it.
 
     Returns:
-        tuple[tuple[Tensor, Tensor], tuple[Tensor, Tensor]]: ``(first, step)`` along
-        the columns and along the rows, in float64. For an ``(n_wl,)`` magnification or
-        shift, each has a trailing axis of length 1 after the wavelength axis.
+        tuple[tuple[Tensor, Tensor], tuple[Tensor, Tensor]]: ``(first, step)``
+        along the columns and along the rows, in float64. For an ``(n_wl,)``
+        magnification or shift, each has a trailing axis of length 1 after the
+        wavelength axis.
 
     Raises:
-        ValueError: ``output_roi`` reaches outside the window or spans fewer than 2
-            pixels along an axis.
+        ValueError: ``output_roi`` reaches outside the window or spans fewer
+            than 2 pixels along an axis.
     """
     device = resolve_device(device)
     if output_roi is not None and (
@@ -59,9 +62,9 @@ def get_zoom_frequency_axes(
         or min(output_roi.height, output_roi.width) < 2
     ):
         raise ValueError(
-            f"The output region of interest {output_roi} has to lie inside the "
-            f"{tuple(resolution_out)} output grid and span at least 2 pixels "
-            "along each axis."
+            f"The output region of interest {output_roi} has to lie inside "
+            f"the {tuple(resolution_out)} output grid and span at least 2 "
+            "pixels along each axis."
         )
 
     def axis(
@@ -85,9 +88,19 @@ def get_zoom_frequency_axes(
     first_row = 0 if output_roi is None else output_roi.top_row
     return (
         axis(
-            resolution[1], resolution_out[1], magnification[0], shift[0], first_column
+            resolution[1],
+            resolution_out[1],
+            magnification[0],
+            shift[0],
+            first_column,
         ),
-        axis(resolution[0], resolution_out[0], magnification[1], shift[1], first_row),
+        axis(
+            resolution[0],
+            resolution_out[0],
+            magnification[1],
+            shift[1],
+            first_row,
+        ),
     )
 
 
@@ -99,11 +112,12 @@ def get_zoom_frequency_grid(
     device: torch.device | None = None,
     output_roi: ROI | None = None,
 ) -> tuple[Tensor, Tensor]:
-    """The k-space sample points along each axis of a zoomed and shifted output window,
-    in rad/sample.
+    """The k-space sample points along each axis of a zoomed and shifted output
+    window, in rad/sample.
 
-    The points are those of :func:`get_zoom_frequency_axes`, in the default dtype, or in
-    the dtype of a floating-point magnification or shift tensor that is wider.
+    The points are those of :func:`get_zoom_frequency_axes`, in the default
+    dtype, or in the dtype of a floating-point magnification or shift tensor
+    that is wider.
 
     Args:
         resolution: The ``(height, width)`` of the grid being transformed.
@@ -111,16 +125,17 @@ def get_zoom_frequency_grid(
         magnification: The zoom ``(column, row)``.
         shift: The offset ``(column, row)`` of the window in rad/sample.
         device: Where to build the points, the CPU for None.
-        output_roi: The rectangle of the window to sample, or None for all of it.
+        output_roi: The rectangle of the window to sample, or None for all of
+            it.
 
     Returns:
-        tuple[Tensor, Tensor]: The points ``(omega_x, omega_y)`` along the columns and
-        the rows, with a leading wavelength axis for an ``(n_wl,)`` magnification or
-        shift.
+        tuple[Tensor, Tensor]: The points ``(omega_x, omega_y)`` along the
+        columns and the rows, with a leading wavelength axis for an ``(n_wl,)``
+        magnification or shift.
 
     Raises:
-        ValueError: ``output_roi`` reaches outside the window or spans fewer than 2
-            pixels along an axis.
+        ValueError: ``output_roi`` reaches outside the window or spans fewer
+            than 2 pixels along an axis.
     """
     (first_x, step_x), (first_y, step_y) = get_zoom_frequency_axes(
         resolution, resolution_out, magnification, shift, device, output_roi
@@ -145,21 +160,25 @@ def get_zoom_frequency_grid(
 def rotated_zoom_trajectory(
     omega_x: Tensor, omega_y: Tensor, angle: float | Tensor
 ) -> Tensor:
-    """The k-space sample points that turn the image of a zoom transform by ``angle``.
+    """The k-space sample points that turn the image of a zoom transform by
+    ``angle``.
 
-    The points are the grid of ``omega_x`` by ``omega_y`` turned by ``-angle``, so the
-    grid point ``(gx, gy)`` becomes ``(gx * cos + gy * sin, gy * cos - gx * sin)``. A
-    positive angle turns the image from +column towards +row, clockwise on a screen
-    with row 0 at the top.
+    The points are the grid of ``omega_x`` by ``omega_y`` turned by ``-angle``,
+    so the grid point ``(gx, gy)`` becomes
+    ``(gx * cos + gy * sin, gy * cos - gx * sin)``. A positive angle turns the
+    image from +column towards +row, clockwise on a screen with row 0 at the
+    top.
 
     Args:
-        omega_x: The ``(..., width)`` sample points along the columns, in rad/sample.
-        omega_y: The ``(..., height)`` sample points along the rows, in rad/sample.
+        omega_x: The ``(..., width)`` sample points along the columns, in
+            rad/sample.
+        omega_y: The ``(..., height)`` sample points along the rows, in
+            rad/sample.
         angle: The angle in radians.
 
     Returns:
-        Tensor: The points as ``(2, ..., height * width)``, the column component first,
-        with the output pixels in row-major order.
+        Tensor: The points as ``(2, ..., height * width)``, the column
+        component first, with the output pixels in row-major order.
     """
     grid_x, grid_y = torch.broadcast_tensors(
         omega_x[..., None, :], omega_y[..., :, None]
@@ -180,18 +199,19 @@ def window_offset_from_pixels(
     resolution: tuple[int, int],
     magnification: tuple[Tensor, Tensor] | Tensor,
 ) -> tuple[Tensor, Tensor]:
-    """The rad/sample window offset that moves the image by ``shift`` output pixels.
-    This produces the ``shift`` that :func:`get_zoom_frequency_grid` takes.
+    """The rad/sample window offset that moves the image by ``shift`` output
+    pixels. This produces the ``shift`` that :func:`get_zoom_frequency_grid`
+    takes.
 
     Args:
         shift: Image translation ``(column, row)`` in output pixels.
         resolution: ``(height, width)`` of the grid being transformed.
-        magnification: Zoom ``(column, row)``, as :func:`get_zoom_frequency_grid`
-            takes it.
+        magnification: Zoom ``(column, row)``, as
+            :func:`get_zoom_frequency_grid` takes it.
 
     Returns:
-        The ``(column, row)`` offset in rad/sample. Broadcasts, so a per-wavelength
-        magnification gives a per-wavelength offset.
+        The ``(column, row)`` offset in rad/sample. Broadcasts, so a
+        per-wavelength magnification gives a per-wavelength offset.
     """
     height, width = resolution
     two_pi = 2 * torch.pi

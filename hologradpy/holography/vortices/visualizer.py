@@ -36,16 +36,17 @@ NEGATIVE_COLOR = "#00e5ff"
 class VortexAnnihilationData(VisualizationData):
     """What an annihilation run records, before and after.
 
-    A phase vortex is a point where the image-plane phase winds by a whole cycle, so
-    the intensity there is forced to zero. Annihilation finds them, multiplies in a
-    field of opposite charge, and retrieves again.
+    A phase vortex is a point where the image-plane phase winds by a whole
+    cycle, so the intensity there is forced to zero. Annihilation finds them,
+    multiplies in a field of opposite charge, and retrieves again.
 
-    ``counts`` holds the number found at each round, so the last entry is zero when the
-    run converged and non-zero when it stopped at its iteration limit.
+    ``counts`` holds the number found at each round, so the last entry is zero
+    when the run converged and non-zero when it stopped at its iteration limit.
 
-    ``signal_region`` is what the retrieval was evaluated over, and is used to crop the
-    panels down to it. Vortices are only hunted inside it, so a full-frame view spends
-    most of its area on places none were ever looked for.
+    ``signal_region`` is what the retrieval was evaluated over, and is used to
+    crop the panels down to it. Vortices are only hunted inside it, so a
+    full-frame view spends most of its area on places none were ever looked
+    for.
 
     The positions are the vortices' ``(column, row)`` pixels.
     """
@@ -65,8 +66,8 @@ class VortexAnnihilationData(VisualizationData):
     def _migrate(cls, version: int, stored: dict) -> dict:
         """Convert a run saved by an older version.
 
-        Version 1 kept the positions as ``(row, column)``. They are swapped into
-        ``(column, row)``.
+        Version 1 kept the positions as ``(row, column)``. They are swapped
+        into ``(column, row)``.
         """
         if version < 2:
             for key in ("initial_positions", "final_positions"):
@@ -87,9 +88,9 @@ class VortexAnnihilationData(VisualizationData):
 class VortexAnnihilationVisualizer(BaseVisualizer):
     """Draw where the vortices were, where they went, and how fast they went.
 
-    The intensity and the phase are shown for the same field, since a vortex is only
-    obvious in both at once: a null in the intensity sitting on a point the phase winds
-    around.
+    The intensity and the phase are shown for the same field, since a vortex is
+    only obvious in both at once: a null in the intensity sitting on a point
+    the phase winds around.
     """
 
     def __init__(self, data: VortexAnnihilationData) -> None:
@@ -125,7 +126,9 @@ class VortexAnnihilationVisualizer(BaseVisualizer):
                 GridCell("after_phase", aspect=aspect, colorbar=True),
             ]
         )
-        layout.add_row([GridCell("counts", colspan=2, aspect="auto", height=2.2)])
+        layout.add_row(
+            [GridCell("counts", colspan=2, aspect="auto", height=2.2)]
+        )
         return layout
 
     def panels(self) -> dict[str, Panel]:
@@ -171,10 +174,11 @@ class VortexAnnihilationVisualizer(BaseVisualizer):
         title: str,
         cmap: str,
     ) -> Panel:
-        """One image with its vortices marked, coloured by the sign of their charge.
+        """One image with its vortices marked, coloured by the sign of their
+        charge.
 
-        The image is cropped to the signal region, so the marker coordinates are
-        shifted to match and any vortex outside the crop is dropped.
+        The image is cropped to the signal region, so the marker coordinates
+        are shifted to match and any vortex outside the crop is dropped.
         """
         crop_rows, crop_columns = self._crop()
 
@@ -205,9 +209,10 @@ class VortexAnnihilationVisualizer(BaseVisualizer):
                 keep = (signs == sign) & visible
                 if not keep.any():
                     continue
-                # Hollow, and small enough to sit on a single vortex. A retrieval can
-                # leave hundreds of them a few pixels apart, and a filled marker wide
-                # enough to see hides both its own vortex and its neighbours.
+                # Hollow, and small enough to sit on a single vortex. A
+                # retrieval can leave hundreds of them a few pixels apart, and
+                # a filled marker wide enough to see hides both its own vortex
+                # and its neighbours.
                 self.draw_points(
                     axs,
                     columns[keep],

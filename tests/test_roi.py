@@ -1,5 +1,5 @@
-"""Tests for relating a region of interest to the bounds of a frame, and for detecting
-one in the pixels kept by a mask.
+"""Tests for relating a region of interest to the bounds of a frame, and for
+detecting one in the pixels kept by a mask.
 """
 
 from __future__ import annotations
@@ -14,8 +14,8 @@ BOUNDS = (40, 60)
 
 
 def test_a_centered_region_takes_its_centre_as_column_and_row() -> None:
-    """A 3 x 5 region centred on column 10 and row 4 spans rows 3 to 5 and columns
-    8 to 12.
+    """A 3 x 5 region centred on column 10 and row 4 spans rows 3 to 5 and
+    columns 8 to 12.
     """
     region = ROI.centered((10, 4), (3, 5))
 
@@ -32,7 +32,10 @@ def test_a_region_inside_the_bounds_is_left_as_it_is() -> None:
     ("region", "trimmed"),
     [
         (ROI(-5, -8, 20, 20), ROI(0, 0, 15, 12)),  # over the top-left corner
-        (ROI(30, 50, 20, 20), ROI(30, 50, 10, 10)),  # over the bottom-right corner
+        (
+            ROI(30, 50, 20, 20),
+            ROI(30, 50, 10, 10),
+        ),  # over the bottom-right corner
         (ROI(-10, -10, 80, 90), ROI(0, 0, *BOUNDS)),  # larger than the bounds
     ],
 )
@@ -43,8 +46,8 @@ def test_a_region_over_an_edge_keeps_the_part_inside(
 
 
 def test_a_trimmed_region_crops_what_lies_inside() -> None:
-    """The crop covers the part of the region inside the image. ``crop`` refuses a
-    region reaching off the image, so the region is trimmed first.
+    """The crop covers the part of the region inside the image. ``crop``
+    refuses a region reaching off the image, so the region is trimmed first.
     """
     image = np.arange(BOUNDS[0] * BOUNDS[1]).reshape(BOUNDS)
     region = ROI(-5, 50, 20, 20)
@@ -63,13 +66,19 @@ def test_a_trimmed_region_crops_what_lies_inside() -> None:
     [
         ROI(31, 50, 10, 10),  # over the bottom edge
         ROI(-1, 7, 10, 12),  # over the top edge
-        ROI(-12, 7, 10, 12),  # wholly above, which slicing wraps from the bottom
+        ROI(
+            -12, 7, 10, 12
+        ),  # wholly above, which slicing wraps from the bottom
         ROI(5, 7, 0, 12),  # no pixels
     ],
 )
-def test_crop_refuses_a_region_reaching_off_the_image(region: ROI, to_array) -> None:
+def test_crop_refuses_a_region_reaching_off_the_image(
+    region: ROI, to_array
+) -> None:
     image = to_array(np.zeros(BOUNDS))
-    with pytest.raises(ValueError, match="does not lie inside the 40 x 60 image"):
+    with pytest.raises(
+        ValueError, match="does not lie inside the 40 x 60 image"
+    ):
         region.crop(image)
 
 
@@ -82,7 +91,9 @@ def test_crop_checks_the_trailing_axes_of_a_stack() -> None:
 
 
 def test_pad_refuses_a_region_reaching_off_the_frame() -> None:
-    with pytest.raises(ValueError, match="does not lie inside the 40 x 60 frame"):
+    with pytest.raises(
+        ValueError, match="does not lie inside the 40 x 60 frame"
+    ):
         ROI(-12, 7, 10, 12).pad(np.ones((10, 12)), BOUNDS)
 
 
@@ -105,8 +116,8 @@ def test_lies_inside_needs_every_pixel_inside_a_nonempty_region(
 
 
 def test_detect_bounds_only_the_pixels_the_mask_keeps() -> None:
-    """A brighter blob outside the mask neither sets the threshold nor enters the
-    region.
+    """A brighter blob outside the mask neither sets the threshold nor enters
+    the region.
     """
     image = np.zeros(BOUNDS)
     image[5:8, 5:8] = 10.0  # the brighter blob, masked out
@@ -115,7 +126,9 @@ def test_detect_bounds_only_the_pixels_the_mask_keeps() -> None:
     kept[:20, :20] = False
 
     assert ROI.detect(image, threshold=0.5, pad=0) == ROI(5, 5, 3, 3)
-    assert ROI.detect(image, threshold=0.5, pad=0, mask=kept) == ROI(30, 40, 3, 4)
+    assert ROI.detect(image, threshold=0.5, pad=0, mask=kept) == ROI(
+        30, 40, 3, 4
+    )
 
 
 @pytest.mark.parametrize(

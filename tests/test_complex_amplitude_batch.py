@@ -2,9 +2,9 @@
 
 ``flatten_batch`` / ``unflatten_batch`` are the primitives that fixed-rank
 ``OpticsModule`` implementations use to support arbitrary batch ranks, so they
-are tested directly here in isolation from any module. The component axis folds into the
-leading axis alongside the batch, so a module that treats the components independently
-stays unaware of them.
+are tested directly here in isolation from any module. The component axis folds
+into the leading axis alongside the batch, so a module that treats the
+components independently stays unaware of them.
 """
 
 from __future__ import annotations
@@ -19,7 +19,8 @@ from hologradpy.optics.complex_amplitude import ComplexAmplitude
 from .registry import make_field
 
 
-# (shape as constructed, n_wavelengths, expected batch shape, expected component count)
+# (shape as constructed, n_wavelengths, expected batch shape, expected
+# component count)
 BATCH_SHAPE_CASES = [
     ((16, 16), 1, (), 1),
     ((2, 16, 16), 2, (), 1),
@@ -31,15 +32,21 @@ BATCH_SHAPE_CASES = [
 ]
 
 
-@pytest.mark.parametrize("shape, n_wl, expected, n_components", BATCH_SHAPE_CASES)
+@pytest.mark.parametrize(
+    "shape, n_wl, expected, n_components", BATCH_SHAPE_CASES
+)
 def test_batch_shape(shape, n_wl, expected, n_components) -> None:
     field = make_field(shape, n_wl)
     assert field.batch_shape == expected
     assert field.number_of_components == n_components
 
 
-@pytest.mark.parametrize("shape, n_wl, batch_shape, n_components", BATCH_SHAPE_CASES)
-def test_flatten_batch_canonical_shape(shape, n_wl, batch_shape, n_components) -> None:
+@pytest.mark.parametrize(
+    "shape, n_wl, batch_shape, n_components", BATCH_SHAPE_CASES
+)
+def test_flatten_batch_canonical_shape(
+    shape, n_wl, batch_shape, n_components
+) -> None:
     field = make_field(shape, n_wl)
 
     flat, spec = field.flatten_batch()
@@ -51,11 +58,15 @@ def test_flatten_batch_canonical_shape(shape, n_wl, batch_shape, n_components) -
     assert spec.original_ndim == field.ndim
 
 
-@pytest.mark.parametrize("shape, n_wl, batch_shape, n_components", BATCH_SHAPE_CASES)
+@pytest.mark.parametrize(
+    "shape, n_wl, batch_shape, n_components", BATCH_SHAPE_CASES
+)
 def test_flatten_batch_can_keep_the_components(
     shape, n_wl, batch_shape, n_components
 ) -> None:
-    """A module that mixes components asks for them, and gets one leading axis."""
+    """A module that mixes components asks for them, and gets one leading
+    axis.
+    """
     field = make_field(shape, n_wl)
 
     flat, spec = field.flatten_batch(fold_components=False)
@@ -69,8 +80,12 @@ def test_flatten_batch_can_keep_the_components(
     assert spec.number_of_components == n_components
 
 
-@pytest.mark.parametrize("shape, n_wl, _batch_shape, _n_components", BATCH_SHAPE_CASES)
-def test_flatten_unflatten_roundtrip(shape, n_wl, _batch_shape, _n_components) -> None:
+@pytest.mark.parametrize(
+    "shape, n_wl, _batch_shape, _n_components", BATCH_SHAPE_CASES
+)
+def test_flatten_unflatten_roundtrip(
+    shape, n_wl, _batch_shape, _n_components
+) -> None:
     field = make_field(shape, n_wl)
 
     flat, spec = field.flatten_batch()
@@ -84,7 +99,9 @@ def test_flatten_unflatten_roundtrip(shape, n_wl, _batch_shape, _n_components) -
     torch.testing.assert_close(restored._data, field._data)
 
 
-@pytest.mark.parametrize("shape, n_wl, _batch_shape, _n_components", BATCH_SHAPE_CASES)
+@pytest.mark.parametrize(
+    "shape, n_wl, _batch_shape, _n_components", BATCH_SHAPE_CASES
+)
 def test_unflatten_from_the_unfolded_layout(
     shape, n_wl, _batch_shape, _n_components
 ) -> None:
@@ -101,18 +118,23 @@ def test_unflatten_from_the_unfolded_layout(
     torch.testing.assert_close(restored._data, field._data)
 
 
-@pytest.mark.parametrize("shape, n_wl, batch_shape, n_components", BATCH_SHAPE_CASES)
+@pytest.mark.parametrize(
+    "shape, n_wl, batch_shape, n_components", BATCH_SHAPE_CASES
+)
 def test_unflatten_with_changed_resolution(
     shape, n_wl, batch_shape, n_components
 ) -> None:
     """A resampling propagator changes spatial resolution while preserving
-    batch, component and wavelength axes. Unflatten must honour the new spatial size.
+    batch, component and wavelength axes. Unflatten must honour the new spatial
+    size.
     """
     field = make_field(shape, n_wl)
     flat, spec = field.flatten_batch()
 
     new_resolution = (8, 8)
-    resampled = torch.zeros(flat.shape[0], n_wl, *new_resolution, dtype=flat.dtype)
+    resampled = torch.zeros(
+        flat.shape[0], n_wl, *new_resolution, dtype=flat.dtype
+    )
 
     restored = ComplexAmplitude.unflatten_batch(
         resampled, spec, field.wavelength, field.pixel_size
@@ -125,13 +147,19 @@ def test_unflatten_with_changed_resolution(
 
 
 def test_unflatten_can_change_the_component_count() -> None:
-    """A module turning a scalar pupil into a field vector says so on the way back."""
+    """A module turning a scalar pupil into a field vector says so on the way
+    back.
+    """
     field = make_field((3, 1, 1, 16, 16), 1)
     flat, spec = field.flatten_batch()
 
     tripled = flat.repeat_interleave(3, dim=0)
     restored = ComplexAmplitude.unflatten_batch(
-        tripled, spec, field.wavelength, field.pixel_size, number_of_components=3
+        tripled,
+        spec,
+        field.wavelength,
+        field.pixel_size,
+        number_of_components=3,
     )
 
     assert restored.number_of_components == 3

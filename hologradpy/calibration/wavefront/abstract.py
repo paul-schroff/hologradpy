@@ -38,8 +38,8 @@ class WavefrontCalibrationData(SaveableRecord):
     ) -> WavefrontCalibrationData:
         """Return a calibration whose field is ``beam`` drawn on ``geometry``.
 
-        The calibration is named "gaussian", and it holds ``beam``. Its timestamp is
-        now.
+        The calibration is named "gaussian", and it holds ``beam``. Its
+        timestamp is now.
         """
         field = beam.get_wavefront(geometry.resolution, geometry.pixel_size[0])
         return cls(
@@ -50,17 +50,18 @@ class WavefrontCalibrationData(SaveableRecord):
         )
 
     def without_defocus(self) -> WavefrontCalibrationData:
-        """Return a copy without the fitted beam's defocus, its Zernike term (2, 0).
+        """Return a copy without the fitted beam's defocus, its Zernike term
+        (2, 0).
 
-        The defocus is subtracted from the field's phase across the whole SLM. It is the
-        polynomial the beam was fitted with, on the same disk, but not cut at the disk's
-        edge.
+        The defocus is subtracted from the field's phase across the whole SLM.
+        It is the polynomial the beam was fitted with, on the same disk, but
+        not cut at the disk's edge.
 
-        In the copy, the metadata's ``"removed_defocus"`` holds the removed coefficient 
-        in radians. The name and timestamp stay.
+        In the copy, the metadata's ``"removed_defocus"`` holds the removed
+        coefficient in radians. The name and timestamp stay.
 
-        - If the beam has no defocus term, return a copy with the field unchanged and
-          ``"removed_defocus"`` 0.
+        - If the beam has no defocus term, return a copy with the field
+          unchanged and ``"removed_defocus"`` 0.
 
         Raises:
             ValueError: The calibration has no fitted beam.
@@ -73,27 +74,29 @@ class WavefrontCalibrationData(SaveableRecord):
         )
 
     def with_defocus(self) -> WavefrontCalibrationData:
-        """Return a copy with the defocus that :meth:`without_defocus` removed added
-        back.
+        """Return a copy with the defocus that :meth:`without_defocus` removed
+        added back.
 
-        The metadata's ``"removed_defocus"`` holds it. It is added to the field's phase
-        as :meth:`without_defocus` subtracted it, and to the beam's defocus. The key
-        leaves the metadata. The name and timestamp stay.
+        The metadata's ``"removed_defocus"`` holds it. It is added to the
+        field's phase as :meth:`without_defocus` subtracted it, and to the
+        beam's defocus. The key leaves the metadata. The name and timestamp
+        stay.
 
         Raises:
             ValueError: The metadata holds no removed defocus.
         """
         if "removed_defocus" not in self.metadata:
             raise ValueError(
-                f'The calibration "{self.name}" has no removed defocus to add back.'
+                f'The calibration "{self.name}" has no removed defocus to add '
+                f"back."
             )
         metadata = dict(self.metadata)
         defocus = float(metadata.pop("removed_defocus"))
         return self._add_defocus(defocus, metadata)
 
     def lean(self) -> WavefrontCalibrationData:
-        """Return a copy without the visualization data, such as a raster scan's frames,
-        ready to save.
+        """Return a copy without the visualization data, such as a raster
+        scan's frames, ready to save.
         """
         return replace(self, visualization_data=None)
 
@@ -105,20 +108,25 @@ class WavefrontCalibrationData(SaveableRecord):
         """
         if self.beam is None:
             raise ValueError(
-                f'The calibration "{self.name}" has no fitted beam, so no defocus.'
+                f'The calibration "{self.name}" has no fitted beam, so no '
+                f"defocus."
             )
         return self.beam
 
-    def _add_defocus(self, defocus: float, metadata: dict) -> WavefrontCalibrationData:
-        """Return a copy with ``defocus`` radians of the fitted beam's defocus added to
-        the field's phase and to the beam, and with ``metadata``.
+    def _add_defocus(
+        self, defocus: float, metadata: dict
+    ) -> WavefrontCalibrationData:
+        """Return a copy with ``defocus`` radians of the fitted beam's defocus
+        added to the field's phase and to the beam, and with ``metadata``.
 
         Raises:
             ValueError: The calibration has no fitted beam.
         """
         beam = self._fitted_beam()
         amplitude = self.complex_amplitude
-        pitch_y, pitch_x = (float(pitch) for pitch in amplitude.pixel_size.reshape(-1))
+        pitch_y, pitch_x = (
+            float(pitch) for pitch in amplitude.pixel_size.reshape(-1)
+        )
         zernike = Zernike(
             amplitude.resolution,
             unit_disk_radius=beam.zernike_radius / pitch_x,
@@ -129,7 +137,8 @@ class WavefrontCalibrationData(SaveableRecord):
             indices=[(2, 0)],
             device=amplitude.device,
         )
-        # Not cut at the disk's edge, unlike the polynomials the Zernike class holds.
+        # Not cut at the disk's edge, unlike the polynomials the Zernike class
+        # holds.
         polynomial = zernike.get_zernike_basis_function(
             2, 0, zernike.radial_coordinate, zernike.angular_coordinate
         )
@@ -140,7 +149,9 @@ class WavefrontCalibrationData(SaveableRecord):
             terms[(2, 0)] = terms.get((2, 0), 0.0) + defocus
         return replace(
             self,
-            complex_amplitude=ComplexAmplitude.from_geometry(amplitude.geometry, field),
+            complex_amplitude=ComplexAmplitude.from_geometry(
+                amplitude.geometry, field
+            ),
             beam=replace(
                 beam,
                 zernike_indices=tuple(terms),
@@ -153,14 +164,15 @@ class WavefrontCalibrationData(SaveableRecord):
     def _migrate(cls, version: int, stored: dict) -> dict:
         """Convert a calibration saved by an older version.
 
-        - Version 1 was saved while y increased with increasing row index. The field
-          is indexed by row and column, so it stays as it is. The y of the beam centre
-          ``shift_y`` and of the raster tilts changes sign, since y now increases with
-          decreasing row index.
-        - Versions 1 and 2 kept the fitted beam in the metadata, as ``beam_radius``,
-          ``shift_x`` and ``shift_y``. These keys become ``beam``, a round beam
-          without Zernike terms. Its disk's radius is sqrt(2) times the beam radius,
-          as :meth:`WavefrontCalibratorBase.fit_beam` sets it.
+        - Version 1 was saved while y increased with increasing row index. The
+          field is indexed by row and column, so it stays as it is. The y of
+          the beam centre ``shift_y`` and of the raster tilts changes sign,
+          since y now increases with decreasing row index.
+        - Versions 1 and 2 kept the fitted beam in the metadata, as
+          ``beam_radius``, ``shift_x`` and ``shift_y``. These keys become
+          ``beam``, a round beam without Zernike terms. Its disk's radius is
+          sqrt(2) times the beam radius, as
+          :meth:`WavefrontCalibratorBase.fit_beam` sets it.
         """
         metadata = dict(stored.get("metadata") or {})
         if version < 2:
@@ -198,14 +210,15 @@ class WavefrontCalibratorBase(CalibratorBase):
     def fit_beam(self, field: NDArray[np.complex128]) -> GaussianZernikeBeam:
         """Fit a Gaussian beam with a Zernike phase to an SLM-plane field.
 
-        :meth:`fit_gaussian_beam` fits the intensity. The Zernike disk is centred on
-        the fitted centre. Its radius is sqrt(2) times the major radius, where the
-        intensity along the long axis falls to e^-4 of its peak.
+        :meth:`fit_gaussian_beam` fits the intensity. The Zernike disk is
+        centred on the fitted centre. Its radius is sqrt(2) times the major
+        radius, where the intensity along the long axis falls to e^-4 of its
+        peak.
 
-        The phase is fitted inside the disk, where the intensity exceeds e^-4 of its
-        maximum. This threshold is fixed, so a speckle calibration's
-        ``beam_mask_threshold`` doesn't change it. The phase is unwrapped there first.
-        The fit covers the radial orders 0 to 6, 28 polynomials.
+        The phase is fitted inside the disk, where the intensity exceeds e^-4
+        of its maximum. This threshold is fixed, so a speckle calibration's
+        ``beam_mask_threshold`` doesn't change it. The phase is unwrapped there
+        first. The fit covers the radial orders 0 to 6, 28 polynomials.
 
         Args:
             field: The complex field on the SLM's grid.
@@ -224,12 +237,22 @@ class WavefrontCalibratorBase(CalibratorBase):
         zernike = Zernike(
             self.slm.resolution,
             unit_disk_radius=radius / pitch_x,
-            unit_disk_center=(gaussian.shift_x / pitch_x, gaussian.shift_y / pitch_y),
+            unit_disk_center=(
+                gaussian.shift_x / pitch_x,
+                gaussian.shift_y / pitch_y,
+            ),
             number_of_radial_orders=7,
         )
-        mask = zernike.mask.numpy() & (intensity > np.exp(-4.0) * intensity.max())
+        mask = zernike.mask.numpy() & (
+            intensity > np.exp(-4.0) * intensity.max()
+        )
         phase = unwrap_2d_poisson(np.angle(field), mask)
-        coefficients = zernike.fit(torch.from_numpy(phase), torch.from_numpy(mask))
+        coefficients = zernike.fit(
+            torch.from_numpy(phase), torch.from_numpy(mask)
+        )
         return GaussianZernikeBeam(
-            gaussian, radius, tuple(zernike.indices), tuple(coefficients.tolist())
+            gaussian,
+            radius,
+            tuple(zernike.indices),
+            tuple(coefficients.tolist()),
         )

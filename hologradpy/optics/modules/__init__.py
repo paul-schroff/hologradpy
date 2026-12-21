@@ -4,14 +4,14 @@ An :class:`OpticsModule` transforms a
 :class:`~hologradpy.optics.complex_amplitude.ComplexAmplitude` within the
 optical pipeline. This package gathers the whole class hierarchy: the abstract
 base (:mod:`abstract`) and its recording mix-in (:mod:`recording`), the field
-sources (:mod:`virtual_slms`), the plane-to-plane propagators (:mod:`propagators`),
-the per-pixel and geometric field operators (:mod:`diagonal_elements`,
-:mod:`geometric_transforms`), the learnable partial affine of an output plane
-(:mod:`learnable_partial_affine`), and the apparatus/imperfection models
-(:mod:`hardware_models`).
+sources (:mod:`virtual_slms`), the plane-to-plane propagators
+(:mod:`propagators`), the per-pixel and geometric field operators
+(:mod:`diagonal_elements`, :mod:`geometric_transforms`), the learnable partial
+affine of an output plane (:mod:`learnable_partial_affine`), and the
+apparatus/imperfection models (:mod:`hardware_models`).
 
-Distinct from :mod:`hologradpy.optics.systems`, whose ``OpticalSystem``
-is a plain ``nn.Module`` composing these OpticsModules into a full SLM-to-camera
+Distinct from :mod:`hologradpy.optics.systems`, whose ``OpticalSystem`` is a
+plain ``nn.Module`` composing these OpticsModules into a full SLM-to-camera
 system.
 """
 

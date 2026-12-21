@@ -12,7 +12,8 @@ from ..hardware import CameraOrientation
 from ..visualizer import INTENSITY_CMAP
 from .cameras import _TURNS
 
-# The Colormap box's matplotlib colormaps, HoloGradPy's intensity colormap first.
+# The Colormap box's matplotlib colormaps, HoloGradPy's intensity colormap
+# first.
 _COLORMAPS = (
     INTENSITY_CMAP,
     "inferno",
@@ -29,12 +30,13 @@ _MAX_AVERAGING = 100
 
 @dataclass(frozen=True)
 class _WindowSettings:
-    """The settings of the profiler's window that a settings file holds, in the file's
-    order.
+    """The settings of the profiler's window that a settings file holds, in the
+    file's order.
 
     Attributes:
         camera: The camera's name in the Camera box.
-        turn: The Turn box and the flips, from the orientation the camera opened in.
+        turn: The Turn box and the flips, from the orientation the camera
+            opened in.
         exposure_milliseconds: The exposure box.
         gain_decibels: The gain box.
         frames_averaged: The Frames averaged box.
@@ -44,9 +46,10 @@ class _WindowSettings:
         box_radii: The Gaussian box, in the beam's radii.
         fit_beam: Whether Fit beam is ticked.
         fit: The fit's name in the Fit box.
-        fixed: The value of each parameter that the Parameters table holds, by its
-            key.
-        rms_width_micrometres: The RMS plateau box, or 0 for the fitted plateau.
+        fixed: The value of each parameter that the Parameters table holds, by
+            its key.
+        rms_width_micrometres: The RMS plateau box, or 0 for the fitted
+            plateau.
         diameters: Whether Diameters is ticked.
         residual: Whether Residual is ticked.
         ellipse_shown: Whether Show ellipse is ticked.
@@ -86,17 +89,19 @@ def _settings_json(settings: _WindowSettings) -> str:
 
 
 def _read_settings(
-    path: Path, cameras: Collection[str], parameters: Mapping[str, tuple[str, ...]]
+    path: Path,
+    cameras: Collection[str],
+    parameters: Mapping[str, tuple[str, ...]],
 ) -> _WindowSettings:
-    """Return the settings of the settings file ``path``, checked against the window's
-    ``cameras`` and the ``parameters`` of each of its fits.
+    """Return the settings of the settings file ``path``, checked against the
+    window's ``cameras`` and the ``parameters`` of each of its fits.
 
     Raises:
         OSError: The file can't be read.
-        ValueError: The file isn't JSON, or names a camera, a turn, a fit, a parameter
-            or a colormap that the window doesn't have, or holds a number that isn't
-            finite, a fraction outside 0 to 1, or more frames averaged than the window
-            takes.
+        ValueError: The file isn't JSON, or names a camera, a turn, a fit, a
+            parameter or a colormap that the window doesn't have, or holds a
+            number that isn't finite, a fraction outside 0 to 1, or more frames
+            averaged than the window takes.
         KeyError: The file lacks a setting.
         TypeError: A setting can't be read as its type.
         OverflowError: A number is too large for its type.
@@ -117,7 +122,10 @@ def _read_settings(
         box_radii=float(data["box_radii"]),
         fit_beam=bool(data["fit_beam"]),
         fit=str(data["fit"]),
-        fixed={str(key): float(value) for key, value in dict(data["fixed"]).items()},
+        fixed={
+            str(key): float(value)
+            for key, value in dict(data["fixed"]).items()
+        },
         rms_width_micrometres=float(data["rms_width_micrometres"]),
         diameters=bool(data["diameters"]),
         residual=bool(data["residual"]),

@@ -1,5 +1,5 @@
-"""PSFSLMField seeded from a measured SLM-plane field or a captured focal spot, and the
-transmission held while the kernel is frozen.
+"""PSFSLMField seeded from a measured SLM-plane field or a captured focal spot,
+and the transmission held while the kernel is frozen.
 """
 
 from __future__ import annotations
@@ -20,7 +20,8 @@ SLM_RESOLUTION = (64, 64)
 SLM_PIXEL_SIZE = 12.5e-6
 WAVELENGTH = 0.670e-6
 FOCAL_LENGTH = 0.1
-# The kernel's pitch is lambda f / (2 L), 41.9 um, so this extent takes 21 samples.
+# The kernel's pitch is lambda f / (2 L), 41.9 um, so this extent takes 21
+# samples.
 PSF_EXTENT = 860e-6
 KERNEL_SIZE = 21
 # The pitch of a captured spot, finer than the kernel's.
@@ -36,17 +37,23 @@ def _geometry() -> FieldGeometry:
 
 
 def _calibration(wavefront: torch.Tensor) -> SimpleNamespace:
-    """A stand-in for a wavefront calibration record, holding only its field."""
+    """A stand-in for a wavefront calibration record, holding only its
+    field.
+    """
     geometry = _geometry()
     return SimpleNamespace(
         complex_amplitude=ComplexAmplitude(
-            wavefront, wavelength=geometry.wavelength, pixel_size=geometry.pixel_size
+            wavefront,
+            wavelength=geometry.wavelength,
+            pixel_size=geometry.pixel_size,
         )
     )
 
 
 def _kernel_field() -> torch.Tensor:
-    """The SLM-plane field of a random complex kernel, in the span of the kernel."""
+    """The SLM-plane field of a random complex kernel, in the span of the
+    kernel.
+    """
     source = PSFSLMField(FOCAL_LENGTH, PSF_EXTENT)
     source.initialize_from_geometry(_geometry())
     assert source.psf_kernel_size == (KERNEL_SIZE, KERNEL_SIZE)
@@ -69,7 +76,9 @@ def _fitted(wavefront: torch.Tensor) -> PSFSLMField:
 
 
 def test_reproduces_a_field_the_kernel_can_make() -> None:
-    """The field comes back up to its scale, since the kernel is set to unit peak."""
+    """The field comes back up to its scale, since the kernel is set to unit
+    peak.
+    """
     wavefront = _kernel_field()
 
     field = _fitted(wavefront)
@@ -83,7 +92,9 @@ def test_reproduces_a_field_the_kernel_can_make() -> None:
 
 
 def test_the_kernel_has_unit_peak_whatever_the_power() -> None:
-    """The learning rate of a refit then means the same step for every field."""
+    """The learning rate of a refit then means the same step for every
+    field.
+    """
     wavefront = _kernel_field()
 
     for power in (1e-6, 1.0, 1e3):
@@ -93,8 +104,8 @@ def test_the_kernel_has_unit_peak_whatever_the_power() -> None:
 
 
 def test_reports_what_a_rough_field_loses() -> None:
-    """A field with an independent phase per pixel has no compact focal spot, so most
-    of it lies outside the kernel's span.
+    """A field with an independent phase per pixel has no compact focal spot,
+    so most of it lies outside the kernel's span.
     """
     generator = torch.Generator().manual_seed(1)
     phase = 2 * torch.pi * torch.rand(SLM_RESOLUTION, generator=generator)
@@ -143,9 +154,10 @@ def test_a_field_of_the_wrong_shape_is_refused() -> None:
 def _spot_with_a_side_lobe(
     lobe_offset: tuple[int, int], waist: float = 80e-6
 ) -> torch.Tensor:
-    """The amplitude of a captured focal spot at :data:`CAMERA_PITCH`, on a crop of the
-    kernel's extent. A second lobe of 0.6 times the peak amplitude sits
-    ``lobe_offset``, ``(columns, rows)``, from the centre pixel of the crop.
+    """The amplitude of a captured focal spot at :data:`CAMERA_PITCH`, on a
+    crop of the kernel's extent. A second lobe of 0.6 times the peak amplitude
+    sits ``lobe_offset``, ``(columns, rows)``, from the centre pixel of the
+    crop.
     """
     side = odd_sample_count(PSF_EXTENT, CAMERA_PITCH)
     # The row and the column of each pixel, counted from the centre pixel.
@@ -153,21 +165,24 @@ def _spot_with_a_side_lobe(
     rows, columns = torch.meshgrid(offsets, offsets, indexing="ij")
     lobe_columns, lobe_rows = lobe_offset
     waist_pixels = waist / CAMERA_PITCH
-    spot = torch.exp(-(columns**2 + rows**2) / waist_pixels**2) + 0.6 * torch.exp(
-        -((columns - lobe_columns) ** 2 + (rows - lobe_rows) ** 2) / waist_pixels**2
+    spot = torch.exp(
+        -(columns**2 + rows**2) / waist_pixels**2
+    ) + 0.6 * torch.exp(
+        -((columns - lobe_columns) ** 2 + (rows - lobe_rows) ** 2)
+        / waist_pixels**2
     )
     return spot.float()
 
 
 def test_the_seeded_model_images_a_captured_spot_upright() -> None:
-    """A captured spot seeds the kernel, and the model images the spot the way the
-    camera captured it.
+    """A captured spot seeds the kernel, and the model images the spot the way
+    the camera captured it.
 
-    The spot's second lobe sits 10 columns right of its centre and 6 rows above it.
-    The model's camera is sampled at the spot's pitch, so the image of a flat phase
-    holds the lobe 10 columns right of the camera's centre and 6 rows above it, at
-    0.6 squared of the peak intensity. The point reflection of that pixel about the
-    centre stays dark.
+    The spot's second lobe sits 10 columns right of its centre and 6 rows above
+    it. The model's camera is sampled at the spot's pitch, so the image of a
+    flat phase holds the lobe 10 columns right of the camera's centre and 6
+    rows above it, at 0.6 squared of the peak intensity. The point reflection
+    of that pixel about the centre stays dark.
     """
     lobe_columns, lobe_rows = 10, -6
     camera_resolution = (64, 64)
@@ -194,7 +209,11 @@ def test_the_seeded_model_images_a_captured_spot_upright() -> None:
         center_row,
         center_column,
     )
-    lobe = float(intensity[center_row + lobe_rows, center_column + lobe_columns])
-    reflected = float(intensity[center_row - lobe_rows, center_column - lobe_columns])
+    lobe = float(
+        intensity[center_row + lobe_rows, center_column + lobe_columns]
+    )
+    reflected = float(
+        intensity[center_row - lobe_rows, center_column - lobe_columns]
+    )
     assert lobe / peak == pytest.approx(0.6**2, rel=0.1)
     assert reflected / peak < 1e-2

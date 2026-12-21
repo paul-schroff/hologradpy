@@ -1,15 +1,16 @@
 """Integrating a 2D vector field back into the scalar potential it came from.
 
-The failure mode is quiet: a wrong sign, a transposed pixel size or a mishandled origin
-all return something that still looks like a wavefront and is wrong by a low-order term.
-These tests pin the round trip on analytic fields where the answer is known, on a
-deliberately non-square grid with unequal pixel spacing so a transposed axis cannot
-pass.
+The failure mode is quiet: a wrong sign, a transposed pixel size or a
+mishandled origin all return something that still looks like a wavefront and is
+wrong by a low-order term. These tests pin the round trip on analytic fields
+where the answer is known, on a deliberately non-square grid with unequal pixel
+spacing so a transposed axis cannot pass.
 
-The integrator walks a path rather than solving a least-squares problem, following
-``scalarPotentialN`` in SLMTools. That makes it exact for a conservative field and
-path-dependent for anything else, which is a property worth knowing rather than a bug:
-the maps it is given are gradients up to discretization error.
+The integrator walks a path rather than solving a least-squares problem,
+following ``scalarPotentialN`` in SLMTools. That makes it exact for a
+conservative field and path-dependent for anything else, which is a property
+worth knowing rather than a bug: the maps it is given are gradients up to
+discretization error.
 """
 
 from __future__ import annotations
@@ -36,11 +37,11 @@ def _grid() -> tuple[torch.Tensor, torch.Tensor]:
 def _grid64() -> tuple[torch.Tensor, torch.Tensor]:
     """An exactly uniform grid in float64, on the same origin convention.
 
-    :func:`~hologradpy.grids.get_spatial_grid` returns float32, whose steps come out a
-    part in ten million off the pitch they represent. Casting that is no help, the
-    jitter already being in the coordinates, and differencing twice turns it into a
-    curvature of order a hundredth. The operator assumes a uniform lattice, so testing
-    it means handing it one.
+    :func:`~hologradpy.grids.get_spatial_grid` returns float32, whose steps
+    come out a part in ten million off the pitch they represent. Casting that
+    is no help, the jitter already being in the coordinates, and differencing
+    twice turns it into a curvature of order a hundredth. The operator assumes
+    a uniform lattice, so testing it means handing it one.
     """
     spacing_y, spacing_x = PIXEL_SIZE
     rows = (
@@ -85,7 +86,9 @@ def test_a_constant_field_integrates_to_a_tilt():
     constant_x, constant_y = 3.0, -2.0
 
     potential = integrate_along_path(
-        torch.full_like(x, constant_x), torch.full_like(y, constant_y), PIXEL_SIZE
+        torch.full_like(x, constant_x),
+        torch.full_like(y, constant_y),
+        PIXEL_SIZE,
     )
 
     expected = constant_x * x + constant_y * y
@@ -100,7 +103,9 @@ def test_the_pixel_size_is_applied_to_the_matching_axis():
     field = _centred(x**2 + y**2)
 
     correct = integrate_along_path(*gradient(field, PIXEL_SIZE), PIXEL_SIZE)
-    swapped = integrate_along_path(*gradient(field, PIXEL_SIZE), PIXEL_SIZE[::-1])
+    swapped = integrate_along_path(
+        *gradient(field, PIXEL_SIZE), PIXEL_SIZE[::-1]
+    )
 
     assert not torch.allclose(correct, swapped, rtol=0.1)
 
@@ -123,14 +128,15 @@ def test_shape_and_dtype_survive():
     assert not potential.is_complex()
 
 
-# --- differencing and curvature -----------------------------------------------------
+# --- differencing and curvature ----------------------------------------------
 
 
 def test_forward_difference_returns_x_before_y():
-    """The naming this module lives or dies by, and the one that was back to front.
+    """The naming this module lives or dies by, and the one that was back to
+    front.
 
-    A field that varies only along x has no y difference at all, so a swapped pair
-    shows up as a zero where the signal should be.
+    A field that varies only along x has no y difference at all, so a swapped
+    pair shows up as a zero where the signal should be.
     """
     x, _ = _grid()
     ramp = x.expand(RESOLUTION)
@@ -152,9 +158,9 @@ def test_forward_difference_shortens_the_axis_it_differences():
 def test_a_plane_has_no_mean_curvature():
     """A plane is flat, in float64.
 
-    A second difference at this pitch amplifies float32's rounding by enough to give a
-    plane a curvature of order a tenth, which the operator documents and this test
-    would otherwise trip over.
+    A second difference at this pitch amplifies float32's rounding by enough to
+    give a plane a curvature of order a tenth, which the operator documents and
+    this test would otherwise trip over.
     """
     x, y = _grid64()
     curvature = mean_curvature(0.3 * x - 0.7 * y, PIXEL_SIZE)
@@ -163,11 +169,12 @@ def test_a_plane_has_no_mean_curvature():
 
 
 def test_the_mean_curvature_of_a_paraboloid_is_one_over_its_radius():
-    """At the apex the slopes vanish, so the curvature is exactly ``1 / radius``.
+    """At the apex the slopes vanish, so the curvature is exactly
+    ``1 / radius``.
 
-    Away from it the slope terms bite, which is why only the centre sample is asserted.
-    A pixel size applied to the wrong axis, or left off the second derivative, misses
-    this by the ratio of the two pitches.
+    Away from it the slope terms bite, which is why only the centre sample is
+    asserted. A pixel size applied to the wrong axis, or left off the second
+    derivative, misses this by the ratio of the two pitches.
     """
     x, y = _grid64()
     radius = 1e-2

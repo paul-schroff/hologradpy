@@ -34,7 +34,11 @@ from ...fourier_transforms import translate_real
 from ...grids import get_frequency_grid
 from ...optics.modules.slm_fields import PixelwiseSLMField
 from ...optics.modules.virtual_slms import VirtualSLM
-from ...profiles.phase import defocus_phase, random_diversity_phase, tilt_to_angle
+from ...profiles.phase import (
+    defocus_phase,
+    random_diversity_phase,
+    tilt_to_angle,
+)
 from ...utils import as_image, gpu_to_numpy
 
 # The Adam step size, for a kernel at unit peak.
@@ -44,47 +48,50 @@ DEFAULT_LEARNING_RATE = 1e-2
 DEFAULT_RETRIEVER_ITERATIONS = (300, 50, 50, 50, 50)
 
 # The fraction of the target's peak above which the target is its plateau.
-# top_hat_gaussian_shoulders defines the width of its plateau at this threshold.
+# top_hat_gaussian_shoulders defines the width of its plateau at this
+# threshold.
 PLATEAU_FRACTION = 1 - np.exp(-4.0)
 
 
 class ModelLearningFeedbackCorrector(FeedbackCorrectorBase):
-    """Correct a light potential against the camera, learning the model from every
-    frame.
+    """Correct a light potential against the camera, learning the model from
+    every frame.
 
     Each iteration displays a hologram and runs three steps.
 
-    1. **Measure.** The translation of each frame from the model's prediction is fitted
-       (:func:`~hologradpy.analysis.fitting.fit_translation`). In the first iteration,
-       the frames are moved to their mean translation, so the pointing jitter between
-       them is removed. The learning then fits the pattern's displacement. In later
-       iterations, each frame is moved onto the prediction, so the beam's pointing drift
-       is removed as well. The frames are averaged and divided by the mean of their
-       bright pixels. With ``defocus_distances``, defocused copies of the hologram
-       (:func:`~hologradpy.profiles.phase.defocus_phase`) are measured in the same way
-       and moved to the same place as the frames in focus. With ``random_diversity``,
-       every defocused copy also carries a new smooth random phase
+    1. **Measure.** The translation of each frame from the model's prediction
+       is fitted (:func:`~hologradpy.analysis.fitting.fit_translation`). In the
+       first iteration, the frames are moved to their mean translation, so the
+       pointing jitter between them is removed. The learning then fits the
+       pattern's displacement. In later iterations, each frame is moved onto
+       the prediction, so the beam's pointing drift is removed as well. The
+       frames are averaged and divided by the mean of their bright pixels. With
+       ``defocus_distances``, defocused copies of the hologram
+       (:func:`~hologradpy.profiles.phase.defocus_phase`) are measured in the
+       same way and moved to the same place as the frames in focus. With
+       ``random_diversity``, every defocused copy also carries a new smooth
+       random phase
        (:func:`~hologradpy.profiles.phase.random_diversity_phase`).
-    2. **Learn.** The parameters named by ``learned_parameters`` are refitted to the
-       frames, which are stored in one
+    2. **Learn.** The parameters named by ``learned_parameters`` are refitted
+       to the frames, which are stored in one
        :class:`~hologradpy.datasets.HologramFrames`. By default,
-       Levenberg-Marquardt fits every stored hologram on the residual of the PSF
-       speckle calibration
+       Levenberg-Marquardt fits every stored hologram on the residual of the
+       PSF speckle calibration
        (:meth:`~hologradpy.calibration.model_fit.ModelFitter.fit_levenberg_marquardt`).
-       With ``learning_method="adam"``, every Adam step fits the newest iteration's
-       holograms and frames, and as many older ones drawn at random. Its cost is that
-       of the wavefront calibration
+       With ``learning_method="adam"``, every Adam step fits the newest
+       iteration's holograms and frames, and as many older ones drawn at
+       random. Its cost is that of the wavefront calibration
        (:class:`~hologradpy.loss_functions.MaskedIntensityMSE`).
-    3. **Step.** The target is moved onto the measured pattern, and the error is the
-       target minus the frame. The error is Fourier-filtered to the band of the
-       optics, so it holds the shape of the pattern alone. The next retrieval starts
-       from the displayed hologram plus a linear phase. This phase moves the pattern
-       back by the learned model's offset from the target. The retrieval is given the
-       learned model's intensity of the moved hologram plus the error, moved with the
-       pattern.
+    3. **Step.** The target is moved onto the measured pattern, and the error
+       is the target minus the frame. The error is Fourier-filtered to the band
+       of the optics, so it holds the shape of the pattern alone. The next
+       retrieval starts from the displayed hologram plus a linear phase. This
+       phase moves the pattern back by the learned model's offset from the
+       target. The retrieval is given the learned model's intensity of the
+       moved hologram plus the error, moved with the pattern.
 
-    The frames of a few holograms have to determine the SLM field, so the learning
-    needs a field with few parameters, such as a
+    The frames of a few holograms have to determine the SLM field, so the
+    learning needs a field with few parameters, such as a
     :class:`~hologradpy.optics.modules.slm_fields.psf.PSFSLMField` seeded by
     ``from_calibration_data``.
     """
@@ -110,90 +117,102 @@ class ModelLearningFeedbackCorrector(FeedbackCorrectorBase):
         """Run the feedback loop.
 
         Args:
-            retriever_iterations: Optimizer iterations of each retrieval, one entry per
-                feedback iteration. Its length is how many iterations run. The default,
-                :data:`DEFAULT_RETRIEVER_ITERATIONS`, suits a calibrated model. A model
-                wrong by about 1 rad gives a first frame near 30 % and needs 1000 steps
-                and then 200.
-            gain: The fraction of the measured error each step corrects, per iteration
-                or once for all. At 1, a step removes the in-phase error to first order.
-                A lower gain averages the noise of several frames.
+            retriever_iterations: Optimizer iterations of each retrieval, one
+                entry per feedback iteration. Its length is how many iterations
+                run. The default, :data:`DEFAULT_RETRIEVER_ITERATIONS`, suits a
+                calibrated model. A model wrong by about 1 rad gives a first
+                frame near 30 % and needs 1000 steps and then 200.
+            gain: The fraction of the measured error each step corrects, per
+                iteration or once for all. At 1, a step removes the in-phase
+                error to first order. A lower gain averages the noise of
+                several frames.
             learning_method: How the learning refits the model,
-                ``"levenberg_marquardt"`` or ``"adam"`` (the class description, step
-                2). On a simulated bench from a model wrong by 1 rad,
-                Levenberg-Marquardt reached 0.5 % two holograms before Adam. From a
-                calibrated model, the two did the same. The time of a
-                Levenberg-Marquardt learning grows with the stored holograms, by 1.3 s
-                per iteration on an M6000 for a 1024 x 1272 SLM.
-            learning_steps: Steps of the chosen method after every measurement. None
-                takes 5 Levenberg-Marquardt steps or 50 Adam steps. A model wrong by
-                about 1 rad needs 200 Adam steps. Zero learns nothing.
-            learning_rate: Adam step size of the learning. Levenberg-Marquardt has
-                none.
-            learned_parameters: The model parameters the learning fits, by name or by
-                the name of their module, such as the default ``"slm_field"``. The
-                focal-plane partial affine and the hologram are never fitted.
-            defocus_distances: Distances along the optical axis, in metres, by which
-                every hologram is also displayed defocused after its measurement in
-                focus (:func:`~hologradpy.profiles.phase.defocus_phase`). A distance
-                has the sign of its ``defocus``. The learning fits these frames as
-                well. The step uses the frame in focus. A start is
-                half the Rayleigh range of the focal spot on either side,
+                ``"levenberg_marquardt"`` or ``"adam"`` (the class description,
+                step 2). On a simulated bench from a model wrong by 1 rad,
+                Levenberg-Marquardt reached 0.5 % two holograms before Adam.
+                From a calibrated model, the two did the same. The time of a
+                Levenberg-Marquardt learning grows with the stored holograms,
+                by 1.3 s per iteration on an M6000 for a 1024 x 1272 SLM.
+            learning_steps: Steps of the chosen method after every measurement.
+                None takes 5 Levenberg-Marquardt steps or 50 Adam steps. A
+                model wrong by about 1 rad needs 200 Adam steps. Zero learns
+                nothing.
+            learning_rate: Adam step size of the learning. Levenberg-Marquardt
+                has none.
+            learned_parameters: The model parameters the learning fits, by name
+                or by the name of their module, such as the default
+                ``"slm_field"``. The focal-plane partial affine and the
+                hologram are never fitted.
+            defocus_distances: Distances along the optical axis, in metres, by
+                which every hologram is also displayed defocused after its
+                measurement in focus
+                (:func:`~hologradpy.profiles.phase.defocus_phase`). A distance
+                has the sign of its ``defocus``. The learning fits these frames
+                as well. The step uses the frame in focus. A start is half the
+                Rayleigh range of the focal spot on either side,
                 ``(-z_R / 2, z_R / 2)``. Empty measures in focus only.
             random_diversity: Add a new smooth random phase to every defocused
-                hologram (:func:`~hologradpy.profiles.phase.random_diversity_phase`).
+                hologram
+                (:func:`~hologradpy.profiles.phase.random_diversity_phase`).
                 The phase is drawn from PyTorch's global generator, so
-                ``torch.manual_seed`` repeats a run. Its intensity-weighted RMS over the
-                model's beam is that of the largest defocus. Its band is the disc of SLM
-                spatial frequency ``R / (lambda f)``. ``R`` is the smallest image-plane
-                distance between the target's plateau and the edge of the signal ROI,
-                so the light deflected from the plateau stays inside the ROI. A wider
-                margin of the signal region around the plateau therefore widens the
-                band. On a simulated bench from a model wrong by 1 rad, it learned the
-                field to 0.023 to 0.029 rad on a margin of 6 spot radii around the
-                plateau. The defocus pair alone learned the field to 0.045 to 0.052 rad.
-                Both ranges are over three draws. On a margin of 4 spot radii, its
-                improvement depended on the draw. Needs ``defocus_distances``.
-            exposure: Camera exposure in seconds while ``autoexpose`` is off, or None
-                to leave it as set.
-            autoexpose: Autoexpose on the signal region before every measurement in
-                focus. The defocused frames are measured at the exposure of their
-                frames in focus. A defocused frame overexposed inside the signal region
-                is autoexposed and measured again.
+                ``torch.manual_seed`` repeats a run. Its intensity-weighted RMS
+                over the model's beam is that of the largest defocus. Its band
+                is the disc of SLM spatial frequency ``R / (lambda f)``. ``R``
+                is the smallest image-plane distance between the target's
+                plateau and the edge of the signal ROI, so the light deflected
+                from the plateau stays inside the ROI. A wider margin of the
+                signal region around the plateau therefore widens the band. On
+                a simulated bench from a model wrong by 1 rad, it learned the
+                field to 0.023 to 0.029 rad on a margin of 6 spot radii around
+                the plateau. The defocus pair alone learned the field to 0.045
+                to 0.052 rad. Both ranges are over three draws. On a margin of
+                4 spot radii, its improvement depended on the draw. Needs
+                ``defocus_distances``.
+            exposure: Camera exposure in seconds while ``autoexpose`` is off,
+                or None to leave it as set.
+            autoexpose: Autoexpose on the signal region before every
+                measurement in focus. The defocused frames are measured at the
+                exposure of their frames in focus. A defocused frame
+                overexposed inside the signal region is autoexposed and
+                measured again.
             averages: Camera frames per measurement.
-            metrics: How the measured potential is compared against the target each
-                iteration.
+            metrics: How the measured potential is compared against the target
+                each iteration.
             retrieve_options: Extra keyword arguments for the retriever's
                 ``retrieve_phase``, such as ``method``.
             name: Label stored on the record.
             verbose: Show progress bars.
 
         Returns:
-            CameraFeedbackData: The run. ``measured_images`` hold the aligned frames,
-            each divided by the mean of its bright pixels as the target is.
-            ``corrected_targets`` hold the intensity each retrieval was given. The
-            metrics compare each frame with the target moved onto it, so they measure
-            the shape. Per iteration, the metadata holds the exposures, the camera
-            gains, the fitted translation of every frame against the model, where the
-            pattern landed relative to the target, the noise floor, the innovation, the
-            in-band residual after learning, the ratio of the measured to the predicted
-            change of the step, the final cost of the learning, and the PSF kernel when
-            the field has one. The translations, under ``"translations"``, and where
-            the patterns landed, under ``"pattern_offsets"``, are ``(columns, rows)`` in
-            sensor pixels. With defocused frames, it also holds the distances, the
-            innovation of each defocused frame per iteration, and the defocused frames
-            measured again for overexposure as ``(iteration, distance index)`` pairs.
-            ``random_diversity`` is recorded. With it set, the RMS of the random phase
-            in radians and ``R`` in metres are recorded as well.
+            CameraFeedbackData: The run. ``measured_images`` hold the aligned
+            frames, each divided by the mean of its bright pixels as the target
+            is. ``corrected_targets`` hold the intensity each retrieval was
+            given. The metrics compare each frame with the target moved onto
+            it, so they measure the shape. Per iteration, the metadata holds
+            the exposures, the camera gains, the fitted translation of every
+            frame against the model, where the pattern landed relative to the
+            target, the noise floor, the innovation, the in-band residual after
+            learning, the ratio of the measured to the predicted change of the
+            step, the final cost of the learning, and the PSF kernel when the
+            field has one. The translations, under ``"translations"``, and
+            where the patterns landed, under ``"pattern_offsets"``, are
+            ``(columns, rows)`` in sensor pixels. With defocused frames, it
+            also holds the distances, the innovation of each defocused frame
+            per iteration, and the defocused frames measured again for
+            overexposure as ``(iteration, distance index)`` pairs.
+            ``random_diversity`` is recorded. With it set, the RMS of the
+            random phase in radians and ``R`` in metres are recorded as well.
 
         Raises:
-            ValueError: ``random_diversity`` is set without ``defocus_distances``, or
-                the target's plateau leaves the random phase no band.
+            ValueError: ``random_diversity`` is set without
+                ``defocus_distances``, or the target's plateau leaves the
+                random phase no band.
         """
         if random_diversity and len(defocus_distances) == 0:
             raise ValueError(
-                "random_diversity adds its phase to the defocused holograms and takes "
-                "its RMS from the defocus, so it needs defocus_distances."
+                "random_diversity adds its phase to the defocused holograms "
+                "and takes its RMS from the defocus, so it needs "
+                "defocus_distances."
             )
         window = self._prepare_run(verbose)
         retriever_steps = self._retriever_steps(retriever_iterations)
@@ -296,20 +315,29 @@ class ModelLearningFeedbackCorrector(FeedbackCorrectorBase):
                         overexposed=measurement.overexposed,
                         translations=[fit.shift for fit in measurement.fits],
                         pattern_offset=step.pattern_offset,
-                        noise_floor=filtered_noise_rms(frame, region, band_mask),
-                        innovation=_region_rms(frame - measurement.prediction, region),
+                        noise_floor=filtered_noise_rms(
+                            frame, region, band_mask
+                        ),
+                        innovation=_region_rms(
+                            frame - measurement.prediction, region
+                        ),
                         defocused_innovations=[
-                            _region_rms(defocused.frame - defocused.prediction, region)
+                            _region_rms(
+                                defocused.frame - defocused.prediction, region
+                            )
                             for defocused in measurement.defocused
                         ],
                         reexposed_defocused=[
                             index
-                            for index, defocused in enumerate(measurement.defocused)
+                            for index, defocused in enumerate(
+                                measurement.defocused
+                            )
                             if defocused.reexposed
                         ],
                         residual=_region_rms(
                             fourier_filter(
-                                (frame - learned_prediction) * region, band_mask
+                                (frame - learned_prediction) * region,
+                                band_mask,
                             ),
                             region,
                         ),
@@ -381,13 +409,13 @@ class ModelLearningFeedbackCorrector(FeedbackCorrectorBase):
     def _random_diversity(
         self, target: Tensor, defocus_phases: Sequence[NDArray]
     ) -> _RandomDiversity:
-        """The random phase every defocused hologram carries, with the RMS and the band
-        of ``random_diversity`` in :meth:`run`.
+        """The random phase every defocused hologram carries, with the RMS and
+        the band of ``random_diversity`` in :meth:`run`.
 
-        A phase ripple of frequency ``nu`` deflects light by ``lambda f nu`` in the
-        image plane. To first order in the phase, the band therefore keeps the light
-        deflected from the plateau inside the window. The model computes the window
-        alone.
+        A phase ripple of frequency ``nu`` deflects light by ``lambda f nu`` in
+        the image plane. To first order in the phase, the band therefore keeps
+        the light deflected from the plateau inside the window. The model
+        computes the window alone.
 
         Args:
             target: The target on the bounding box of the signal region.
@@ -404,7 +432,9 @@ class ModelLearningFeedbackCorrector(FeedbackCorrectorBase):
             _weighted_rms(torch.as_tensor(phase, dtype=torch.float64), weights)
             for phase in defocus_phases
         )
-        band_radius = _plateau_gap(target, self._mapping.sensor_pixels_per_metre)
+        band_radius = _plateau_gap(
+            target, self._mapping.sensor_pixels_per_metre
+        )
         frequency_x, frequency_y = get_frequency_grid(
             tuple(self.slm.resolution),
             torch.tensor(self.slm.pixel_size, dtype=torch.float64),
@@ -415,10 +445,10 @@ class ModelLearningFeedbackCorrector(FeedbackCorrectorBase):
         band_mask = torch.hypot(frequency_x, frequency_y) <= band_frequency
         if int(band_mask.sum()) <= 1:
             raise ValueError(
-                f"The target's plateau lies {band_radius * 1e6:.1f} um from the edge "
-                "of the signal region in the image plane. The random phase then has "
-                "no spatial frequency beyond the piston. Give the signal region a "
-                "wider margin around the plateau."
+                f"The target's plateau lies {band_radius * 1e6:.1f} um from "
+                "the edge of the signal region in the image plane. The random "
+                "phase then has no spatial frequency beyond the piston. Give "
+                "the signal region a wider margin around the plateau."
             )
         return _RandomDiversity(band_mask, weights, rms, band_radius)
 
@@ -431,7 +461,8 @@ class ModelLearningFeedbackCorrector(FeedbackCorrectorBase):
         holograms_per_iteration: int,
     ) -> _Learning:
         """The learning of ``learning_method``, with its default steps when
-        ``learning_steps`` is None. A learning of zero steps fits no parameters.
+        ``learning_steps`` is None. A learning of zero steps fits no
+        parameters.
 
         Raises:
             ValueError: The method is not one of the learning methods.
@@ -448,7 +479,9 @@ class ModelLearningFeedbackCorrector(FeedbackCorrectorBase):
             else int(learning_steps)
         )
         parameters = (
-            self._learned_parameter_list(learned_parameters) if steps > 0 else []
+            self._learned_parameter_list(learned_parameters)
+            if steps > 0
+            else []
         )
         return learning_type(
             self, parameters, steps, holograms_per_iteration, learning_rate
@@ -465,20 +498,23 @@ class ModelLearningFeedbackCorrector(FeedbackCorrectorBase):
         autoexpose: bool,
         window: SignalWindow,
     ) -> _Measurement:
-        """Measure the displayed hologram in focus and defocused, with the model's
-        prediction before the learning.
+        """Measure the displayed hologram in focus and defocused, with the
+        model's prediction before the learning.
 
-        The frames in focus are moved as in step 1 of the class description. Each
-        defocused hologram is displayed with its own pointing, and its frames are moved
-        to the place of the frames in focus. One displacement then remains in the first
-        iteration for the learning to take up. Every defocused measurement starts from
-        the exposure and the gain of the frames in focus. The SLM is left showing the
-        hologram measured in focus.
+        The frames in focus are moved as in step 1 of the class description.
+        Each defocused hologram is displayed with its own pointing, and its
+        frames are moved to the place of the frames in focus. One displacement
+        then remains in the first iteration for the learning to take up. Every
+        defocused measurement starts from the exposure and the gain of the
+        frames in focus. The SLM is left showing the hologram measured in
+        focus.
         """
         region = window.region
         sensor_region = window.sensor_region
         prediction = self._normalized_prediction(region)
-        camera_exposure, camera_gain = self._expose(autoexpose, exposure, sensor_region)
+        camera_exposure, camera_gain = self._expose(
+            autoexpose, exposure, sensor_region
+        )
         frame, fits, overexposed, captured = self._aligned_frame(
             averages,
             prediction,
@@ -486,7 +522,9 @@ class ModelLearningFeedbackCorrector(FeedbackCorrectorBase):
             sensor_region,
             None if first_iteration else (0.0, 0.0),
         )
-        landed_shift = tuple(np.mean([fit.shift for fit in fits], axis=0).tolist())
+        landed_shift = tuple(
+            np.mean([fit.shift for fit in fits], axis=0).tolist()
+        )
         destination = landed_shift if first_iteration else (0.0, 0.0)
         defocused_frames: list[_DefocusedFrame] = []
         for added_phase in defocus_phases:
@@ -526,26 +564,31 @@ class ModelLearningFeedbackCorrector(FeedbackCorrectorBase):
         window: SignalWindow,
         gain: float,
     ) -> _Step:
-        """Give the retriever its next target, and start the next retrieval from the
-        displayed hologram moved back onto the target (step 3 of the class
-        description).
+        """Give the retriever its next target, and start the next retrieval
+        from the displayed hologram moved back onto the target (step 3 of the
+        class description).
 
-        The translation that moves the target onto the measured pattern is recorded as
-        where the pattern landed. After the first iteration, the frame sits on the
-        prediction, so the mean translation of its frames is added back. The next
-        pattern is moved back by the offset of the learned prediction from the target,
-        which holds no pointing jitter of the frames. The error moves with the pattern.
+        The translation that moves the target onto the measured pattern is
+        recorded as where the pattern landed. After the first iteration, the
+        frame sits on the prediction, so the mean translation of its frames is
+        added back. The next pattern is moved back by the offset of the learned
+        prediction from the target, which holds no pointing jitter of the
+        frames. The error moves with the pattern.
         """
         target = window.target
         region = window.region
         frame = measurement.frame
-        placed_target, pattern_offset = self._place_target_on(frame, target, region)
+        placed_target, pattern_offset = self._place_target_on(
+            frame, target, region
+        )
         if not first_iteration:
             pattern_offset = (
                 pattern_offset[0] + measurement.landed_shift[0],
                 pattern_offset[1] + measurement.landed_shift[1],
             )
-        model_offset = fit_translation(learned_prediction, target, region).shift
+        model_offset = fit_translation(
+            learned_prediction, target, region
+        ).shift
         back = (-model_offset[0], -model_offset[1])
         self._start_from_moved_hologram(phase, back)
         moved_prediction = self._normalized_prediction(region)
@@ -571,8 +614,8 @@ class ModelLearningFeedbackCorrector(FeedbackCorrectorBase):
         """Refit the learned parameters on the holograms and frames so far
         (:class:`_Learning`), and return the final cost.
 
-        The retriever's hologram is put back afterwards. The parameters are left
-        without gradients, so the retrieval holds the field they describe.
+        The retriever's hologram is put back afterwards. The parameters are
+        left without gradients, so the retrieval holds the field they describe.
         """
         for parameter in self.slm_camera_model.parameters():
             parameter.requires_grad_(False)
@@ -583,8 +626,9 @@ class ModelLearningFeedbackCorrector(FeedbackCorrectorBase):
                 parameter.requires_grad_(False)
 
     def _predict_intensity(self, levels: NDArray) -> Tensor:
-        """The model's intensity of the hologram ``levels``, on the target's device and
-        in its dtype. The retriever's hologram is put back afterwards.
+        """The model's intensity of the hologram ``levels``, on the target's
+        device and in its dtype. The retriever's hologram is put back
+        afterwards.
         """
         virtual_slm = self.slm_camera_model.get(VirtualSLM)
         with virtual_slm.preserve_levels():
@@ -602,22 +646,23 @@ class ModelLearningFeedbackCorrector(FeedbackCorrectorBase):
         sensor_region: NDArray[np.bool_],
         destination: tuple[float, float] | None = None,
     ) -> tuple[_DefocusedFrame, bool]:
-        """Display a defocused hologram and measure it like the hologram in focus, at
-        the camera's current exposure.
+        """Display a defocused hologram and measure it like the hologram in
+        focus, at the camera's current exposure.
 
         Args:
             phase: The hologram plus its defocus, in radians.
-            autoexpose: Autoexpose on the signal region and measure again when a frame
-                is overexposed inside the region.
+            autoexpose: Autoexpose on the signal region and measure again when
+                a frame is overexposed inside the region.
             averages: The number of frames.
-            region: True inside the signal region, on the bounding box of the region.
+            region: True inside the signal region, on the bounding box of the
+                region.
             sensor_region: The signal region on the whole sensor.
             destination: Where every frame is moved relative to the model's
                 prediction (:meth:`_aligned_frame`).
 
         Returns:
-            tuple[_DefocusedFrame, bool]: The measurement, and whether any frame of the
-            last measurement was overexposed inside the region.
+            tuple[_DefocusedFrame, bool]: The measurement, and whether any
+            frame of the last measurement was overexposed inside the region.
         """
         self.slm.set_phase(phase)
         levels = self.slm.phase_to_levels(phase)
@@ -632,62 +677,74 @@ class ModelLearningFeedbackCorrector(FeedbackCorrectorBase):
             frame, _, overexposed, _ = self._aligned_frame(
                 averages, prediction, region, sensor_region, destination
             )
-        return _DefocusedFrame(levels, prediction, frame, reexposed), overexposed
+        return _DefocusedFrame(
+            levels, prediction, frame, reexposed
+        ), overexposed
 
     def _learned_parameter_list(
         self, names: Sequence[str]
     ) -> list[torch.nn.Parameter]:
-        """The model parameters named by ``names``, without the partial affine and
-        the hologram.
+        """The model parameters named by ``names``, without the partial affine
+        and the hologram.
 
         Raises:
-            ValueError: Nothing matches, or the names select a pixelwise SLM field.
+            ValueError: Nothing matches, or the names select a pixelwise SLM
+                field.
         """
         model = self.slm_camera_model
         excluded = {id(model.get(VirtualSLM).levels)}
         partial_affine = model.focal_plane_partial_affine
         if partial_affine is not None:
-            excluded.update(id(parameter) for parameter in partial_affine.parameters())
+            excluded.update(
+                id(parameter) for parameter in partial_affine.parameters()
+            )
 
         chosen = [
             (label, parameter)
             for label, parameter in model.named_parameters()
             if id(parameter) not in excluded
-            and any(label == name or label.startswith(name + ".") for name in names)
+            and any(
+                label == name or label.startswith(name + ".") for name in names
+            )
         ]
         if not chosen:
-            available = ", ".join(label for label, _ in model.named_parameters())
+            available = ", ".join(
+                label for label, _ in model.named_parameters()
+            )
             raise ValueError(
-                f"No parameter of the model matches {list(names)}. Its parameters are "
-                f"{available}."
+                f"No parameter of the model matches {list(names)}. Its "
+                f"parameters are {available}."
             )
         if isinstance(model.slm_field, PixelwiseSLMField) and any(
             label.startswith("slm_field.") for label, _ in chosen
         ):
             raise ValueError(
-                "The model's SLM field is a PixelwiseSLMField, a free value per pixel, "
-                "which the frames of a few holograms cannot determine. Build the model "
-                "with PSFSLMField.from_calibration_data. Its kernel band limits what "
-                "is learned."
+                "The model's SLM field is a PixelwiseSLMField, a free value "
+                "per pixel, which the frames of a few holograms cannot "
+                "determine. Build the model with "
+                "PSFSLMField.from_calibration_data. Its kernel band limits "
+                "what is learned."
             )
         return [parameter for _, parameter in chosen]
 
     def _start_from_moved_hologram(
         self, phase: NDArray, shift: tuple[float, float]
     ) -> None:
-        """Set the model's hologram to ``phase`` plus the linear phase that moves its
-        pattern by ``shift``, so the next retrieval starts from it. ``shift`` is
-        ``(columns, rows)`` in sensor pixels.
+        """Set the model's hologram to ``phase`` plus the linear phase that
+        moves its pattern by ``shift``, so the next retrieval starts from it.
+        ``shift`` is ``(columns, rows)`` in sensor pixels.
 
         The inverse of the camera mapping's linear part
         (:attr:`~hologradpy.calibration.camera_mapping.mapping.CameraMapping.sensor_pixels_per_metre`)
         turns the shift on the sensor into one in the image plane.
-        :meth:`~hologradpy.optics.systems.SLMFourierLensModel.steering_phase` gives the
-        tilt that moves the pattern by it.
+        :meth:`~hologradpy.optics.systems.SLMFourierLensModel.steering_phase`
+        gives the tilt that moves the pattern by it.
         """
         shift_x, shift_y = (
             float(value)
-            for value in np.linalg.solve(self._mapping.sensor_pixels_per_metre, shift)
+            for value in np.linalg.solve(
+                self._mapping.sensor_pixels_per_metre, shift
+            )
         )
         tilt = self.slm_camera_model.steering_phase((shift_x, shift_y))
         self.slm_camera_model.get(VirtualSLM).set_phase(
@@ -696,17 +753,21 @@ class ModelLearningFeedbackCorrector(FeedbackCorrectorBase):
 
     def _psf_kernel_copy(self) -> NDArray | None:
         """The SLM field's PSF kernel, or None for a field without one."""
-        kernel = getattr(self.slm_camera_model.slm_field, "get_psf_kernel", None)
+        kernel = getattr(
+            self.slm_camera_model.slm_field, "get_psf_kernel", None
+        )
         if kernel is None:
             return None
         return gpu_to_numpy(kernel().detach()).copy()
 
 
 class _Learning(ABC):
-    """How the corrector refits its model to the holograms and frames so far."""
+    """How the corrector refits its model to the holograms and frames so
+    far.
+    """
 
-    #: The steps of a learning when :meth:`ModelLearningFeedbackCorrector.run` is given
-    #: none.
+    #: The steps of a learning when :meth:`ModelLearningFeedbackCorrector.run`
+    #: is given none.
     default_steps: int
 
     def __init__(
@@ -725,8 +786,8 @@ class _Learning(ABC):
 
     @abstractmethod
     def learn(self, frames: HologramFrames) -> float:
-        """Refit the parameters on the holograms and frames so far, and return the
-        final cost.
+        """Refit the parameters on the holograms and frames so far, and return
+        the final cost.
         """
 
 
@@ -739,7 +800,9 @@ class _LevenbergMarquardtLearning(_Learning):
     default_steps = 5
 
     def learn(self, frames: HologramFrames) -> float:
-        fitter = ModelFitter(self.corrector.slm_camera_model, frames, self.parameters)
+        fitter = ModelFitter(
+            self.corrector.slm_camera_model, frames, self.parameters
+        )
         costs = fitter.fit_levenberg_marquardt(
             self.steps,
             chunk_size=None,
@@ -753,10 +816,10 @@ class _AdamLearning(_Learning):
     """Adam steps on the masked intensity cost of the wavefront calibration
     (:meth:`~hologradpy.calibration.model_fit.ModelFitter.fit_batches`).
 
-    Every step fits the newest iteration's holograms and as many older ones, drawn at
-    random for each step (:class:`_NewestAndOlderHolograms`). A step then costs the
-    same however many holograms are stored. One fitter, and so one optimizer, serves
-    every learning of a run.
+    Every step fits the newest iteration's holograms and as many older ones,
+    drawn at random for each step (:class:`_NewestAndOlderHolograms`). A step
+    then costs the same however many holograms are stored. One fitter, and so
+    one optimizer, serves every learning of a run.
     """
 
     default_steps = 50
@@ -780,12 +843,15 @@ class _AdamLearning(_Learning):
 
 
 class _NewestAndOlderHolograms(Sampler[list[int]]):
-    """``steps`` batches of positions, each the newest iteration's holograms and as
-    many older ones, drawn at random for each batch.
+    """``steps`` batches of positions, each the newest iteration's holograms
+    and as many older ones, drawn at random for each batch.
     """
 
     def __init__(
-        self, number_of_holograms: int, holograms_per_iteration: int, steps: int
+        self,
+        number_of_holograms: int,
+        holograms_per_iteration: int,
+        steps: int,
     ) -> None:
         self.number_of_holograms = number_of_holograms
         self.holograms_per_iteration = holograms_per_iteration
@@ -812,18 +878,19 @@ _LEARNING_TYPES: dict[str, type[_Learning]] = {
 
 @dataclass
 class _DefocusedFrame:
-    """A defocused copy of an iteration's hologram, measured like the hologram in
-    focus.
+    """A defocused copy of an iteration's hologram, measured like the hologram
+    in focus.
     """
 
     #: The displayed levels.
     levels: NDArray
-    #: The model's intensity of the levels, divided by the mean of its bright pixels.
+    #: The model's intensity of the levels, divided by the mean of its bright
+    #: pixels.
     prediction: Tensor
     #: The aligned frame, divided by the mean of its bright pixels.
     frame: Tensor
-    #: Whether the frame was overexposed at the exposure of the frames in focus, and
-    #: was autoexposed and measured again.
+    #: Whether the frame was overexposed at the exposure of the frames in
+    #: focus, and was autoexposed and measured again.
     reexposed: bool
 
 
@@ -835,12 +902,13 @@ class _RandomDiversity:
 
     #: The band of the phase, on the centred frequency grid of the SLM.
     band_mask: Tensor
-    #: The intensity of the model's beam. It weights the RMS, the piston and the tilt.
+    #: The intensity of the model's beam. It weights the RMS, the piston and
+    #: the tilt.
     weights: Tensor
     #: The RMS of the phase over the beam, in radians.
     rms: float
-    #: The image-plane distance in metres that sets the band. The band is the disc of
-    #: SLM spatial frequency ``band_radius / (lambda f)``.
+    #: The image-plane distance in metres that sets the band. The band is the
+    #: disc of SLM spatial frequency ``band_radius / (lambda f)``.
     band_radius: float
 
     def draw(self) -> NDArray:
@@ -865,7 +933,8 @@ class _Measurement:
     landed_shift: tuple[float, float]
     #: The mean of the frames in focus as captured, on the whole sensor.
     captured: NDArray
-    #: Whether any frame, in focus or defocused, was overexposed inside the region.
+    #: Whether any frame, in focus or defocused, was overexposed inside the
+    #: region.
     overexposed: bool
     #: The exposure in seconds the frames in focus were measured at.
     exposure: float
@@ -881,8 +950,8 @@ class _Step:
 
     #: The target moved onto the measured pattern.
     placed_target: Tensor
-    #: Where the pattern landed relative to the target, ``(columns, rows)`` in sensor
-    #: pixels.
+    #: Where the pattern landed relative to the target, ``(columns, rows)`` in
+    #: sensor pixels.
     pattern_offset: tuple[float, float]
     #: The intensity the next retrieval is given.
     next_target: Tensor
@@ -955,7 +1024,11 @@ def _metadata(
     if diversity is not None:
         metadata["random_diversity_rms"] = diversity.rms
         metadata["random_diversity_band_radius"] = diversity.band_radius
-    kernels = [record.psf_kernel for record in records if record.psf_kernel is not None]
+    kernels = [
+        record.psf_kernel
+        for record in records
+        if record.psf_kernel is not None
+    ]
     if kernels:
         metadata["psf_kernels"] = kernels
     return metadata
@@ -969,21 +1042,25 @@ def _region_rms(image: Tensor, region: Tensor) -> float:
 def _weighted_rms(phase: Tensor, weights: Tensor) -> float:
     """The RMS of ``phase`` about its mean, both weighted by ``weights``."""
     mean = (weights * phase).sum() / weights.sum()
-    return float(torch.sqrt((weights * (phase - mean) ** 2).sum() / weights.sum()))
+    return float(
+        torch.sqrt((weights * (phase - mean) ** 2).sum() / weights.sum())
+    )
 
 
 def _plateau_gap(target: Tensor, sensor_pixels_per_metre: NDArray) -> float:
-    """The smallest image-plane distance in metres between the plateau of ``target``
-    and the edge of its window.
+    """The smallest image-plane distance in metres between the plateau of
+    ``target`` and the edge of its window.
 
-    The plateau is the target above :data:`PLATEAU_FRACTION` of its peak. Each gap is
-    counted in pixels between the plateau's outermost pixel and the window's outermost
-    pixel, along a row or a column. The inverse of the camera mapping's linear part
-    turns a gap across an edge of the window into the distance across the image of
-    that edge, so a rotated or sheared camera is measured in the image plane.
+    The plateau is the target above :data:`PLATEAU_FRACTION` of its peak. Each
+    gap is counted in pixels between the plateau's outermost pixel and the
+    window's outermost pixel, along a row or a column. The inverse of the
+    camera mapping's linear part turns a gap across an edge of the window into
+    the distance across the image of that edge, so a rotated or sheared camera
+    is measured in the image plane.
 
     Args:
-        target: The target on its window, the bounding box of the signal region.
+        target: The target on its window, the bounding box of the signal
+            region.
         sensor_pixels_per_metre: The linear part of the camera mapping
             (:attr:`~hologradpy.calibration.camera_mapping.mapping.CameraMapping.sensor_pixels_per_metre`).
     """
@@ -993,7 +1070,8 @@ def _plateau_gap(target: Tensor, sensor_pixels_per_metre: NDArray) -> float:
     height, width = plateau.shape
     row_gap = min(rows[0], height - 1 - rows[-1])
     column_gap = min(columns[0], width - 1 - columns[-1])
-    # From a sensor (column, row) step to the image-plane (x, y) step in metres.
+    # From a sensor (column, row) step to the image-plane (x, y) step in
+    # metres.
     metres_per_pixel = np.linalg.inv(sensor_pixels_per_metre)
     area = abs(np.linalg.det(metres_per_pixel))
     # A gap across rows meets an edge along the columns, and the reverse.
@@ -1009,8 +1087,8 @@ def _response_ratio(
     measured_change: Tensor, predicted_change: Tensor, region: Tensor
 ) -> float | None:
     """The projection of the measured change onto the predicted one, over the
-    region. One when the model predicted the step's effect, and None when it predicted
-    no change.
+    region. One when the model predicted the step's effect, and None when it
+    predicted no change.
     """
     predicted = predicted_change[region]
     power = float((predicted**2).sum())

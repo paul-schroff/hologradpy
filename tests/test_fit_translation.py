@@ -1,4 +1,6 @@
-"""fit_translation: the translation, scale and offset that fit a pattern to a frame."""
+"""fit_translation: the translation, scale and offset that fit a pattern to a
+frame.
+"""
 
 from __future__ import annotations
 
@@ -54,7 +56,9 @@ def test_recovers_an_offset_on_request() -> None:
 
 
 def test_finds_a_shift_of_many_samples() -> None:
-    """The peak of the cross-correlation starts the steps near a large shift."""
+    """The peak of the cross-correlation starts the steps near a large
+    shift.
+    """
     pattern = _pattern()
     shift = (7.0, -11.4)
     frame = fft_translate(pattern, shift).real
@@ -65,7 +69,9 @@ def test_finds_a_shift_of_many_samples() -> None:
 
 
 def test_light_outside_the_region_plays_no_part() -> None:
-    """The bright spot outside the region represents the zeroth order on a bench."""
+    """The bright spot outside the region represents the zeroth order on a
+    bench.
+    """
     pattern = _pattern()
     frame = fft_translate(pattern, (0.4, 0.6)).real
     frame[0:4, 0:4] = 100.0
@@ -76,8 +82,8 @@ def test_light_outside_the_region_plays_no_part() -> None:
 
 
 def test_the_cross_correlation_peak_is_the_whole_sample_shift() -> None:
-    """In an integer image, a fractional shift is found at the nearest whole sample,
-    with its sign.
+    """In an integer image, a fractional shift is found at the nearest whole
+    sample, with its sign.
     """
     pattern = _pattern()
     frame = fft_translate(pattern, (5.0, -9.4)).real
@@ -92,8 +98,8 @@ def test_the_cross_correlation_peak_is_the_whole_sample_shift() -> None:
 def test_a_pattern_moved_3_columns_right_and_1_row_down_fits_3_1() -> None:
     """The shift is ``(columns, rows)``, the order ``fft_translate`` takes.
 
-    The pattern is wider than it is tall, and ``torch.roll`` moves it, so the order is
-    pinned without ``fft_translate``.
+    The pattern is wider than it is tall, and ``torch.roll`` moves it, so the
+    order is pinned without ``fft_translate``.
     """
     pattern = _pattern()
     frame = torch.roll(pattern, shifts=(1, 3), dims=(-2, -1))
@@ -104,10 +110,15 @@ def test_a_pattern_moved_3_columns_right_and_1_row_down_fits_3_1() -> None:
 
 
 def test_a_pattern_without_structure_is_refused() -> None:
-    """A dark pattern has no scale, and a constant one no scale beside an offset."""
+    """A dark pattern has no scale, and a constant one no scale beside an
+    offset.
+    """
     with pytest.raises(ValueError, match="constant"):
         fit_scale(torch.rand(RESOLUTION), torch.zeros(RESOLUTION), _region())
     with pytest.raises(ValueError, match="constant"):
         fit_scale(
-            torch.rand(RESOLUTION), torch.ones(RESOLUTION), _region(), fit_offset=True
+            torch.rand(RESOLUTION),
+            torch.ones(RESOLUTION),
+            _region(),
+            fit_offset=True,
         )

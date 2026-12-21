@@ -1,8 +1,9 @@
 """Tests for RasterCalibrator's coarse-mapping-driven linear-phase placement.
 
-Covers the model-free tilt/orientation maths on a synthetic CameraMapping (fast)
-and an end-to-end check that the auto-computed tilt actually lands the spot where
-intended on a small simulated setup, for an aligned and a rotated camera.
+Covers the model-free tilt/orientation maths on a synthetic CameraMapping
+(fast) and an end-to-end check that the auto-computed tilt actually lands the
+spot where intended on a small simulated setup, for an aligned and a rotated
+camera.
 """
 
 from __future__ import annotations
@@ -14,7 +15,10 @@ import numpy as np
 import pytest
 import torch
 
-from hologradpy.analysis.fitting import fit_interferometric_fringes, remove_tilt
+from hologradpy.analysis.fitting import (
+    fit_interferometric_fringes,
+    remove_tilt,
+)
 from hologradpy.analysis.unwrapping import unwrap_nonuniform
 from hologradpy.hardware import SimulatedSLMTorch, SimulatedCameraTorch
 from hologradpy.optics.complex_amplitude import (
@@ -48,7 +52,9 @@ pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 
 DEVICE = torch.device("cpu")
 FOCAL_LENGTH = 0.25
-RASTER_MODULE = "hologradpy.calibration.wavefront.raster_calibration.raster_calibrator"
+RASTER_MODULE = (
+    "hologradpy.calibration.wavefront.raster_calibration.raster_calibrator"
+)
 
 
 def _build_setup(
@@ -85,8 +91,9 @@ def _build_setup(
         camera_angle=camera_angle,
         camera_shift=(0, 0),
     )
-    # The ND filter brings the full-aperture spot to half full scale at about 4 us, and
-    # a 32 x 32 superpixel at the edge of the beam within the 1 s bound.
+    # The ND filter brings the full-aperture spot to half full scale at about 4
+    # us, and a 32 x 32 superpixel at the edge of the beam within the 1 s
+    # bound.
     camera = SimulatedCameraTorch(
         hardware,
         exposure_bounds=exposure_bounds,
@@ -100,7 +107,8 @@ def _build_setup(
     return slm, camera
 
 
-# The sensor of _build_setup's camera, and the output plane of a synthetic mapping.
+# The sensor of _build_setup's camera, and the output plane of a synthetic
+# mapping.
 SENSOR_RESOLUTION = (240, 320)
 CAMERA_PITCH = 30e-6
 
@@ -108,11 +116,12 @@ CAMERA_PITCH = 30e-6
 def _synthetic_mapping(
     rotation_deg=0.0, scale=1.5, mirror=False, zeroth=(120.0, 160.0)
 ):
-    """A CameraMapping with a known camera-px -> model-px transform, which sends the
-    zeroth order at ``zeroth``, ``(column, row)``, to the centre of the output plane.
+    """A CameraMapping with a known camera-px -> model-px transform, which
+    sends the zeroth order at ``zeroth``, ``(column, row)``, to the centre of
+    the output plane.
 
-    The output plane is sampled at the camera pitch over ``scale``, so the camera
-    images the focal plane at unit magnification.
+    The output plane is sampled at the camera pitch over ``scale``, so the
+    camera images the focal plane at unit magnification.
     """
     angle = np.radians(rotation_deg)
     linear = scale * np.array(
@@ -139,29 +148,34 @@ def _synthetic_mapping(
     )
 
 
-# --- fast unit tests (synthetic mapping, model-free path) ----------------------
+# --- fast unit tests (synthetic mapping, model-free path) --------------------
 
 
 def test_a_camera_at_unit_magnification_keeps_the_fit_grids_in_metres():
-    """A camera that images the focal plane at unit magnification turns and mirrors
-    the fit grids, and leaves their scale.
+    """A camera that images the focal plane at unit magnification turns and
+    mirrors the fit grids, and leaves their scale.
     """
     slm, camera = _build_setup()
     calibrator = RasterCalibrator(slm, camera, focal_length=FOCAL_LENGTH)
-    calibrator.camera_mapping = _synthetic_mapping(rotation_deg=30.0, scale=2.0)
+    calibrator.camera_mapping = _synthetic_mapping(
+        rotation_deg=30.0, scale=2.0
+    )
     matrix = calibrator._orientation_matrix()
-    # The partial affine is refitted from the point pairs, which holds it to about
-    # 1e-9.
+    # The partial affine is refitted from the point pairs, which holds it to
+    # about 1e-9.
     np.testing.assert_allclose(matrix @ matrix.T, np.eye(2), atol=1e-6)
-    # An aligned camera gives the identity, so the fit grids are left untouched.
+    # An aligned camera gives the identity, so the fit grids are left
+    # untouched.
     calibrator.camera_mapping = _synthetic_mapping(rotation_deg=0.0, scale=1.7)
-    np.testing.assert_allclose(calibrator._orientation_matrix(), np.eye(2), atol=1e-6)
+    np.testing.assert_allclose(
+        calibrator._orientation_matrix(), np.eye(2), atol=1e-6
+    )
 
 
 def test_the_fit_grids_carry_camera_metres_into_focal_plane_metres():
-    """One camera pixel along x moves the focal-plane coordinate by the model pixels the
-    mapping sends it to, at the recorded output pitch. The mapping turns pixels, so
-    those model pixels are converted to the physical frame.
+    """One camera pixel along x moves the focal-plane coordinate by the model
+    pixels the mapping sends it to, at the recorded output pitch. The mapping
+    turns pixels, so those model pixels are converted to the physical frame.
     """
     slm, camera = _build_setup()
     calibrator = RasterCalibrator(slm, camera, focal_length=FOCAL_LENGTH)
@@ -183,10 +197,12 @@ def test_the_fit_grids_carry_camera_metres_into_focal_plane_metres():
 
 
 @pytest.mark.parametrize("rotation_deg", [20.0, -35.0])
-def test_a_turned_camera_turns_the_fit_grids_by_minus_its_pixel_angle(rotation_deg):
-    """A mapping that turns camera pixels by an angle turns physical camera metres by
-    minus that angle, since y increases towards row 0. Both columns of the matrix are
-    checked, so a missing conversion of either axis shows.
+def test_a_turned_camera_turns_the_fit_grids_by_minus_its_pixel_angle(
+    rotation_deg,
+):
+    """A mapping that turns camera pixels by an angle turns physical camera
+    metres by minus that angle, since y increases towards row 0. Both columns
+    of the matrix are checked, so a missing conversion of either axis shows.
     """
     slm, camera = _build_setup()
     calibrator = RasterCalibrator(slm, camera, focal_length=FOCAL_LENGTH)
@@ -195,14 +211,16 @@ def test_a_turned_camera_turns_the_fit_grids_by_minus_its_pixel_angle(rotation_d
     expected = np.array(
         [[np.cos(angle), np.sin(angle)], [-np.sin(angle), np.cos(angle)]]
     )
-    # The partial affine is refitted from the point pairs, which holds it to about
-    # 1e-9.
-    np.testing.assert_allclose(calibrator._orientation_matrix(), expected, atol=1e-6)
+    # The partial affine is refitted from the point pairs, which holds it to
+    # about 1e-9.
+    np.testing.assert_allclose(
+        calibrator._orientation_matrix(), expected, atol=1e-6
+    )
 
 
 def test_a_supplied_model_that_has_not_run_runs_once():
-    """The output geometry of a model is built on its first pass, so a model without
-    one runs once.
+    """The output geometry of a model is built on its first pass, so a model
+    without one runs once.
     """
     slm, camera = _build_setup()
     calibrator = RasterCalibrator(slm, camera, focal_length=FOCAL_LENGTH)
@@ -243,14 +261,18 @@ def test_lattice_placement_same_diagonal_further_out():
     calibrator.camera_mapping = mapping
     zeroth = np.asarray(mapping.zeroth_order_position)
     roi = (20, 20)
-    _, main_target, direction = calibrator._ensure_and_place_main(roi, None, None)
+    _, main_target, direction = calibrator._ensure_and_place_main(
+        roi, None, None
+    )
     main_distance = float(np.hypot(*(np.asarray(main_target) - zeroth)))
     clearance = main_distance + max(roi) + max(roi)
     _, lattice_target = calibrator._auto_phase_tilt(roi, clearance, direction)
 
     lattice_offset = np.asarray(lattice_target) - zeroth
     assert np.hypot(*lattice_offset) > main_distance  # further from the DC
-    assert abs(abs(lattice_offset[0]) - abs(lattice_offset[1])) < 1e-6  # same diagonal
+    assert (
+        abs(abs(lattice_offset[0]) - abs(lattice_offset[1])) < 1e-6
+    )  # same diagonal
 
 
 @pytest.mark.parametrize(
@@ -258,10 +280,13 @@ def test_lattice_placement_same_diagonal_further_out():
     [((360.0, 140.0), (100, 120)), ((600.0, 140.0), (20, 20))],
     ids=["window too wide", "zeroth order far off the sensor"],
 )
-def test_a_pattern_with_no_place_on_the_diagonal_sits_as_far_off_as_fits(zeroth, roi):
-    """The zeroth order lies right of the sensor, and nearer the bottom row than the top
-    one, so the farthest place is at the top left. The pattern keeps three spot radii
-    from the edges, past its own half height and half width.
+def test_a_pattern_with_no_place_on_the_diagonal_sits_as_far_off_as_fits(
+    zeroth, roi
+):
+    """The zeroth order lies right of the sensor, and nearer the bottom row
+    than the top one, so the farthest place is at the top left. The pattern
+    keeps three spot radii from the edges, past its own half height and half
+    width.
     """
     slm, camera = _build_setup()
     calibrator = RasterCalibrator(slm, camera, focal_length=FOCAL_LENGTH)
@@ -272,14 +297,16 @@ def test_a_pattern_with_no_place_on_the_diagonal_sits_as_far_off_as_fits(zeroth,
 
     height, width = roi
     spot_margin = 3 * 8e-6 / CAMERA_PITCH
-    assert target == pytest.approx((width / 2 + spot_margin, height / 2 + spot_margin))
+    assert target == pytest.approx(
+        (width / 2 + spot_margin, height / 2 + spot_margin)
+    )
     addressable = np.asarray(calibrator._addressable_half_extent())
     assert np.all(np.abs(tilt) <= 0.9 * addressable + 1e-9)
 
 
 def test_a_second_spot_with_no_place_on_the_diagonal_still_raises():
-    """Without ``or_farthest``, as for the lattice and the power reference, it could
-    otherwise land on the main pattern.
+    """Without ``or_farthest``, as for the lattice and the power reference, it
+    could otherwise land on the main pattern.
     """
     slm, camera = _build_setup()
     calibrator = RasterCalibrator(slm, camera, focal_length=FOCAL_LENGTH)
@@ -299,13 +326,13 @@ def test_a_window_larger_than_the_sensor_still_raises():
         calibrator._ensure_and_place_main((300, 400), None, None)
 
 
-# --- end-to-end placement (real coarse mapping) --------------------------------
+# --- end-to-end placement (real coarse mapping) ------------------------------
 
 
 @pytest.mark.parametrize("camera_angle", [0.0, 15.0])
 def test_auto_tilt_lands_spot_on_target(camera_angle):
-    """The auto tilt (built from a real coarse mapping) places the diffraction spot
-    at the intended camera pixel, even for a rotated camera.
+    """The auto tilt (built from a real coarse mapping) places the diffraction
+    spot at the intended camera pixel, even for a rotated camera.
     """
     slm, camera = _build_setup(camera_angle=camera_angle)
     calibrator = RasterCalibrator(slm, camera, focal_length=FOCAL_LENGTH)
@@ -323,16 +350,18 @@ def test_auto_tilt_lands_spot_on_target(camera_angle):
     assert calibrator.camera_mapping.camera_angle == pytest.approx(
         camera_angle, abs=1.5
     )
-    # The spot lands at the placement target (a few pixels of detection precision).
+    # The spot lands at the placement target (a few pixels of detection
+    # precision).
     assert np.hypot(spot_x - target[0], spot_y - target[1]) < 6.0
 
 
-# --- lattice steering / fitting robustness to camera noise ---------------------
+# --- lattice steering / fitting robustness to camera noise -------------------
 
 
 def _corner_setup(exposure_bounds: tuple[float, float] = (0.0, 1.0)):
-    """A calibrator with an aligned synthetic camera mapping, plus the corner slices,
-    ROI and centered detection spot used by ``calibrate_lattice_corner_tilts``.
+    """A calibrator with an aligned synthetic camera mapping, plus the corner
+    slices, ROI and centered detection spot used by
+    ``calibrate_lattice_corner_tilts``.
     """
     slm, camera = _build_setup(read_noise=6.0, exposure_bounds=exposure_bounds)
     calibrator = RasterCalibrator(slm, camera, focal_length=FOCAL_LENGTH)
@@ -356,7 +385,9 @@ def _corner_setup(exposure_bounds: tuple[float, float] = (0.0, 1.0)):
 
 
 def test_lattice_corner_slices_span_the_slm_corners():
-    """The four corner regions come from the SLM shape the slicer was built with."""
+    """The four corner regions come from the SLM shape the slicer was built
+    with.
+    """
     slm_shape = (1024, 1280)
     slicer = SuperpixelSlicer(slm_shape, (4, 4), (32, 32))
     size = 16
@@ -381,8 +412,8 @@ def test_lattice_corner_slices_span_the_slm_corners():
 def test_corner_steering_recovers_offset_under_noise(
     monkeypatch, rotation_deg, mirror, camera_to_focal_plane
 ):
-    """The spot offset is measured on the camera and removed in focal-plane axes,
-    for an aligned, a rotated and a mirrored camera.
+    """The spot offset is measured on the camera and removed in focal-plane
+    axes, for an aligned, a rotated and a mirrored camera.
     """
     calibrator, corner_slices, roi, spot_center, window = _corner_setup()
     calibrator.camera_mapping = _synthetic_mapping(
@@ -409,14 +440,16 @@ def test_corner_steering_recovers_offset_under_noise(
     tilts = calibrator.calibrate_lattice_corner_tilts(
         corner_slices, lattice_tilt, roi, spot_center, exposure_time=1e-3
     )
-    # Steering removes the measured offset, so every corner lands on the same tilt.
-    # The offset is converted to the physical frame. The matrices are diagonal, so
-    # they are the same in both frames.
+    # Steering removes the measured offset, so every corner lands on the same
+    # tilt.
+    # The offset is converted to the physical frame. The matrices are diagonal,
+    # so they are the same in both frames.
     camera_offset = np.array(
         pixel_frame_vector((shift_px[0] * pitch_x, shift_px[1] * pitch_y))
     )
     expected = tuple(
-        np.asarray(lattice_tilt) - np.asarray(camera_to_focal_plane) @ camera_offset
+        np.asarray(lattice_tilt)
+        - np.asarray(camera_to_focal_plane) @ camera_offset
     )
     assert len(tilts) == 4
     for tilt in tilts:
@@ -426,13 +459,10 @@ def test_corner_steering_recovers_offset_under_noise(
 def test_plot_full_frame_renders_with_markers():
     import matplotlib.pyplot as plt
 
-    from hologradpy.calibration.wavefront.raster_calibration.visualizer import (
-        RasterVisualizationData,
-        RasterCalibratorVisualizer,
-    )
+    from hologradpy.calibration.wavefront.raster_calibration import visualizer
 
     def _data(**extra):
-        return RasterVisualizationData(
+        return visualizer.RasterVisualizationData(
             camera_images=np.zeros((1, 1, 1)),
             fitted_images=np.zeros((1, 1, 1)),
             measured_phase=np.zeros((1, 1)),
@@ -450,13 +480,13 @@ def test_plot_full_frame_renders_with_markers():
             "zeroth order": (50.0, 5.0),
         },
     )
-    figure = RasterCalibratorVisualizer(data).plot_full_frame()
+    figure = visualizer.RasterCalibratorVisualizer(data).plot_full_frame()
     assert figure is not None
     plt.close(figure)
 
     # No snapshot recorded -> a clear error rather than a blank plot.
     with pytest.raises(RuntimeError):
-        RasterCalibratorVisualizer(_data()).plot_full_frame()
+        visualizer.RasterCalibratorVisualizer(_data()).plot_full_frame()
 
 
 def test_corner_steering_gates_pure_noise(monkeypatch):
@@ -466,7 +496,8 @@ def test_corner_steering_gates_pure_noise(monkeypatch):
     rng = np.random.default_rng(2)
 
     def fake_capture(exposure, frame_averages):
-        # No spot: the validity gate must reject every corner fit and steer none.
+        # No spot: the validity gate must reject every corner fit and steer
+        # none.
         return rng.normal(16.0, 2.0, size=(window_height, window_width))
 
     monkeypatch.setattr(calibrator.camera, "get_averaged_image", fake_capture)
@@ -475,12 +506,16 @@ def test_corner_steering_gates_pure_noise(monkeypatch):
     )
     assert len(tilts) == 4
     for tilt in tilts:
-        assert tilt == pytest.approx(lattice_tilt)  # gated -> shared lattice tilt
+        assert tilt == pytest.approx(
+            lattice_tilt
+        )  # gated -> shared lattice tilt
 
 
-def test_a_corner_overexposed_at_the_shortest_exposure_is_captured_there(monkeypatch):
-    """A corner spot that overexposes the camera at every exposure is captured at the
-    shortest exposure the camera allows.
+def test_a_corner_overexposed_at_the_shortest_exposure_is_captured_there(
+    monkeypatch,
+):
+    """A corner spot that overexposes the camera at every exposure is captured
+    at the shortest exposure the camera allows.
     """
     calibrator, corner_slices, roi, spot_center, window = _corner_setup(
         exposure_bounds=(1e-3, 1.0)
@@ -490,7 +525,9 @@ def test_a_corner_overexposed_at_the_shortest_exposure_is_captured_there(monkeyp
     overexposed_frame = np.full(
         tuple(camera.sensor_resolution), camera.max_pixel_value
     )
-    monkeypatch.setattr(camera, "get_image", lambda *args, **kwargs: overexposed_frame)
+    monkeypatch.setattr(
+        camera, "get_image", lambda *args, **kwargs: overexposed_frame
+    )
     corner_exposures = []
     rng = np.random.default_rng(3)
 
@@ -506,13 +543,14 @@ def test_a_corner_overexposed_at_the_shortest_exposure_is_captured_there(monkeyp
     assert corner_exposures == pytest.approx([1e-3] * 4)
 
 
-# --- power normalization corrects laser drift ----------------------------------
+# --- power normalization corrects laser drift --------------------------------
 
 
 def test_normalize_power_removes_laser_fluctuation(monkeypatch):
-    """A PowerInstability fluctuates the laser power per frame. With normalize_power
-    the reference spot shares each frame, so the recovered map is (almost) the same as
-    with a stable laser; without it the fluctuation clearly changes the map.
+    """A PowerInstability fluctuates the laser power per frame. With
+    normalize_power the reference spot shares each frame, so the recovered map
+    is (almost) the same as with a stable laser; without it the fluctuation
+    clearly changes the map.
     """
     # Noise-free cameras (deterministic sim): one with a fluctuating laser, one
     # stable. Same optics, so their coarse mappings and placements match.
@@ -586,10 +624,14 @@ def test_fitting_a_drawn_beam_gives_it_back():
     """
     slm, camera = _build_setup()
     calibrator = RasterCalibrator(slm, camera, focal_length=FOCAL_LENGTH)
-    gaussian = GaussianBeam(0.8e-3, 0.7e-3, 0.1e-3, -0.05e-3, angle_degrees=30.0)
+    gaussian = GaussianBeam(
+        0.8e-3, 0.7e-3, 0.1e-3, -0.05e-3, angle_degrees=30.0
+    )
     radius = np.sqrt(2) * 0.8e-3
     terms = {(2, 0): 1.5, (2, -2): -0.6, (3, 1): 0.4, (1, -1): 15.0}
-    drawn = GaussianZernikeBeam(gaussian, radius, tuple(terms), tuple(terms.values()))
+    drawn = GaussianZernikeBeam(
+        gaussian, radius, tuple(terms), tuple(terms.values())
+    )
     field = drawn.get_wavefront(slm.resolution, slm.pixel_size).numpy()
 
     beam = calibrator.fit_beam(field)
@@ -616,8 +658,9 @@ def test_fitting_a_drawn_beam_gives_it_back():
 def test_a_raster_calibration_records_its_beam():
     """The beam of a raster calibration is fitted to its measured field.
 
-    The simulated beam is round, with a radius of 2 mm, on the SLM's centre. The 4 x 4
-    scan measures it in blocks of 0.8 x 1 mm, so the fit is only close to it.
+    The simulated beam is round, with a radius of 2 mm, on the SLM's centre.
+    The 4 x 4 scan measures it in blocks of 0.8 x 1 mm, so the fit is only
+    close to it.
     """
     slm, camera = _build_setup()
     calibrator = RasterCalibrator(slm, camera, focal_length=FOCAL_LENGTH)
@@ -635,9 +678,9 @@ def test_a_raster_calibration_records_its_beam():
 
 
 def test_an_intensity_only_calibration_skips_the_phase_scan(monkeypatch):
-    """Its field is the measured amplitude with a flat phase, so the beam's Zernike
-    terms are 0. A scan recorded earlier on the calibrator doesn't go with it. A model
-    and without_defocus() accept the calibration.
+    """Its field is the measured amplitude with a flat phase, so the beam's
+    Zernike terms are 0. A scan recorded earlier on the calibrator doesn't go
+    with it. A model and without_defocus() accept the calibration.
 
     The simulated beam is round, with a radius of 2 mm.
     """
@@ -666,16 +709,18 @@ def test_an_intensity_only_calibration_skips_the_phase_scan(monkeypatch):
     )
     assert np.all(np.angle(field) == 0)
     assert record.beam.gaussian.mean_radius == pytest.approx(2.0e-3, rel=0.1)
-    assert record.beam.zernike_coefficients == pytest.approx([0.0] * 28, abs=1e-6)
+    assert record.beam.zernike_coefficients == pytest.approx(
+        [0.0] * 28, abs=1e-6
+    )
     PixelwiseSLMField.from_calibration_data(record)
     removed = record.without_defocus().metadata["removed_defocus"]
     assert removed == pytest.approx(0.0, abs=1e-6)
 
 
 def test_calibrate_records_the_scan_for_the_animation(tmp_path) -> None:
-    """The animation and the full-frame snapshot read the displayed phases, which
-    only measure_phase recorded, so a calibration run through calibrate() could not be
-    animated.
+    """The animation and the full-frame snapshot read the displayed phases,
+    which only measure_phase recorded, so a calibration run through calibrate()
+    could not be animated.
     """
     from hologradpy.calibration.wavefront.raster_calibration import (
         RasterCalibratorVisualizer,
@@ -701,8 +746,8 @@ def test_calibrate_records_the_scan_for_the_animation(tmp_path) -> None:
 
 
 def test_a_supplied_model_must_match_the_calibrator_focal_length() -> None:
-    """The model describes the same lens as the calibrator, so a different focal length
-    means one of them is wrong.
+    """The model describes the same lens as the calibrator, so a different
+    focal length means one of them is wrong.
     """
     slm, camera = _build_setup()
     calibrator = RasterCalibrator(slm, camera, focal_length=FOCAL_LENGTH)
@@ -721,9 +766,9 @@ def test_a_supplied_model_must_match_the_calibrator_focal_length() -> None:
 def test_addressable_half_extent_needs_no_model() -> None:
     """The addressable extent is analytic, so it builds nothing.
 
-    It is ``wavelength * focal_length / (2 * pitch)`` per axis, which the calibrator can
-    evaluate from the SLM alone. It used to construct a whole SLMFFT on the fly to ask
-    the model for it.
+    It is ``wavelength * focal_length / (2 * pitch)`` per axis, which the
+    calibrator can evaluate from the SLM alone. It used to construct a whole
+    SLMFFT on the fly to ask the model for it.
     """
     slm, camera = _build_setup()
     calibrator = RasterCalibrator(slm, camera, focal_length=FOCAL_LENGTH)
@@ -744,18 +789,19 @@ def test_addressable_half_extent_needs_no_model() -> None:
     )
 
 
-# --- measured phase and fringe fits ----------------------------------------------
+# --- measured phase and fringe fits ------------------------------------------
 
 
 def _aberrated_setup(camera_angle: float = 0.0, magnification: float = 1.0):
-    """A setup whose beam carries a known phase, with a camera fine enough to resolve
-    the fringes of the most distant superpixels.
+    """A setup whose beam carries a known phase, with a camera fine enough to
+    resolve the fringes of the most distant superpixels.
 
-    A relay of ``magnification`` sits between the focal plane and the sensor, so each
-    camera pixel is that many times the focal-plane distance it samples.
+    A relay of ``magnification`` sits between the focal plane and the sensor,
+    so each camera pixel is that many times the focal-plane distance it
+    samples.
 
-    Returns the SLM, the camera, the injected phase in radians and the 1/e^2 region of
-    the beam.
+    Returns the SLM, the camera, the injected phase in radians and the 1/e^2
+    region of the beam.
     """
     beam_radius = 2.0e-3
     geometry = FieldGeometry(
@@ -765,7 +811,9 @@ def _aberrated_setup(camera_angle: float = 0.0, magnification: float = 1.0):
     )
     slm = SimulatedSLMTorch(input_geometry=geometry, bitdepth=8)
     grid_x, grid_y = geometry.get_spatial_grid()
-    intensity = gaussian_beam_intensity(grid_x, grid_y, beam_radius_major=beam_radius)
+    intensity = gaussian_beam_intensity(
+        grid_x, grid_y, beam_radius_major=beam_radius
+    )
     x = grid_x / beam_radius
     y = grid_y / beam_radius
     injected_phase = 3.0 * (x**2 + y**2) + 2.0 * x * y + 1.5 * x**3
@@ -788,8 +836,8 @@ def _aberrated_setup(camera_angle: float = 0.0, magnification: float = 1.0):
     )
     # The ND filter of _build_setup, which keeps the exposures realistic.
     camera = SimulatedCameraTorch(hardware, nd_filter_optical_density=6.0)
-    # The simulator samples the focal plane at its model's pitch, so the relay only
-    # changes the pitch the camera reports.
+    # The simulator samples the focal plane at its model's pitch, so the relay
+    # only changes the pitch the camera reports.
     pitch_y, pitch_x = camera._pixel_size
     camera._pixel_size = (pitch_y * magnification, pitch_x * magnification)
     camera.set_exposure(1e-3)
@@ -799,11 +847,11 @@ def _aberrated_setup(camera_angle: float = 0.0, magnification: float = 1.0):
 
 @pytest.mark.parametrize("camera_angle", [0.0, 180.0])
 def test_the_measured_phase_is_that_of_the_incident_field(camera_angle):
-    """measure_phase returns the phase of the incident field, the convention of every
-    calibration record, so it follows the phase injected on the beam.
+    """measure_phase returns the phase of the incident field, the convention of
+    every calibration record, so it follows the phase injected on the beam.
 
-    No mapping is supplied, so a coarse mapping is measured and used to orient the
-    fringe fits, also on a camera rotated by 180 degrees.
+    No mapping is supplied, so a coarse mapping is measured and used to orient
+    the fringe fits, also on a camera rotated by 180 degrees.
     """
     slm, camera, injected_phase, beam_region = _aberrated_setup(camera_angle)
     calibrator = RasterCalibrator(slm, camera, focal_length=FOCAL_LENGTH)
@@ -815,19 +863,19 @@ def test_the_measured_phase_is_that_of_the_incident_field(camera_angle):
         verbose=False,
     )
 
-    # The piston and tilt depend on the reference superpixel and on the centring of
-    # the camera window, so both are removed.
+    # The piston and tilt depend on the reference superpixel and on the
+    # centring of the camera window, so both are removed.
     measured = remove_tilt(phase, mask=beam_region)[beam_region]
     injected = remove_tilt(injected_phase, mask=beam_region)[beam_region]
     assert np.corrcoef(measured, injected)[0, 1] > 0.7
 
 
 @pytest.mark.parametrize("magnification", [1.5, 0.6])
-def test_the_measured_phase_follows_the_injected_phase_through_a_magnifying_relay(
+def test_the_measured_phase_follows_the_injected_phase_via_a_magnifying_relay(
     magnification,
 ):
-    """The coarse mapping records the output pitch of its model, so the fringe fits
-    take camera distances back into the focal plane through the relay.
+    """The coarse mapping records the output pitch of its model, so the fringe
+    fits take camera distances back into the focal plane through the relay.
     """
     slm, camera, injected_phase, beam_region = _aberrated_setup(
         magnification=magnification
@@ -853,13 +901,16 @@ def _compensated_scan(
 ):
     """A phase scan with pointing compensation on :func:`_aberrated_setup`.
 
-    The lattice sits opposite the main pattern, across the zeroth order. Returns the
-    calibrator, the measured phase, the injected phase and the beam region.
+    The lattice sits opposite the main pattern, across the zeroth order.
+    Returns the calibrator, the measured phase, the injected phase and the beam
+    region.
     """
     slm, camera, injected_phase, beam_region = _aberrated_setup(camera_angle)
     calibrator = RasterCalibrator(slm, camera, focal_length=FOCAL_LENGTH)
     grid_x, grid_y = slm.input_geometry.get_spatial_grid()
-    beam_intensity = gaussian_beam_intensity(grid_x, grid_y, beam_radius_major=2.0e-3)
+    beam_intensity = gaussian_beam_intensity(
+        grid_x, grid_y, beam_radius_major=2.0e-3
+    )
     phase, _, _ = calibrator.measure_phase(
         number_of_superpixels=(6, 8),
         superpixel_size=(42, 40),
@@ -876,14 +927,14 @@ def _compensated_scan(
 
 @pytest.mark.parametrize("camera_angle", [0.0, 180.0])
 def test_a_compensated_scan_crops_the_lattice_around_its_spot(camera_angle):
-    """With ``compensate_pointing``, four corner superpixels form the lattice, and its
-    window is cropped around the ``(column, row)`` of the lattice spot. The window holds
-    the lattice, and the measured phase follows the injected one, also on a camera
-    rotated by 180 degrees.
+    """With ``compensate_pointing``, four corner superpixels form the lattice,
+    and its window is cropped around the ``(column, row)`` of the lattice spot.
+    The window holds the lattice, and the measured phase follows the injected
+    one, also on a camera rotated by 180 degrees.
 
-    The corners search for the lattice in a window 4 times as wide as the lattice
-    window. A lattice window of 24 pixels keeps that search clear of the zeroth order
-    of the 240 x 320 sensor.
+    The corners search for the lattice in a window 4 times as wide as the
+    lattice window. A lattice window of 24 pixels keeps that search clear of
+    the zeroth order of the 240 x 320 sensor.
     """
     calibrator, phase, injected_phase, beam_region = _compensated_scan(
         camera_angle, lattice_superpixel_size=48, lattice_roi_size=(24, 24)
@@ -897,9 +948,9 @@ def test_a_compensated_scan_crops_the_lattice_around_its_spot(camera_angle):
 
 
 def test_the_default_lattice_window_is_the_central_lobe_of_a_corner():
-    """Without ``lattice_roi_size``, the lattice window is the central lobe of the
-    sinc^2 of a corner superpixel (:meth:`RasterCalibrator.get_roi_size`), and it holds
-    the lattice.
+    """Without ``lattice_roi_size``, the lattice window is the central lobe of
+    the sinc^2 of a corner superpixel (:meth:`RasterCalibrator.get_roi_size`),
+    and it holds the lattice.
     """
     calibrator, _, _, _ = _compensated_scan(
         0.0, lattice_superpixel_size=96, lattice_roi_size=None
@@ -910,13 +961,15 @@ def test_the_default_lattice_window_is_the_central_lobe_of_a_corner():
     assert lattice_images.max() > 50
 
 
-def _fail_fringe_fits(monkeypatch, number_of_failures: int | None = None) -> list[int]:
-    """Make the first ``number_of_failures`` fringe fits of scanned superpixels raise,
-    or all of them when None.
+def _fail_fringe_fits(
+    monkeypatch, number_of_failures: int | None = None
+) -> list[int]:
+    """Make the first ``number_of_failures`` fringe fits of scanned superpixels
+    raise, or all of them when None.
 
-    The reference superpixel is fitted at zero separation and every scanned superpixel
-    at a nonzero one. Without pointing compensation, the scan fits each superpixel
-    once, in scan order.
+    The reference superpixel is fitted at zero separation and every scanned
+    superpixel at a nonzero one. Without pointing compensation, the scan fits
+    each superpixel once, in scan order.
 
     Returns the scan indices of the failed fits, filled in as the scan runs.
     """
@@ -929,7 +982,8 @@ def _fail_fringe_fits(monkeypatch, number_of_failures: int | None = None) -> lis
         fit_count += 1
         is_reference = separation_x == 0 and separation_y == 0
         if not is_reference and (
-            number_of_failures is None or len(failed_indices) < number_of_failures
+            number_of_failures is None
+            or len(failed_indices) < number_of_failures
         ):
             failed_indices.append(index)
             raise RuntimeError("Optimal parameters not found.")
@@ -937,13 +991,15 @@ def _fail_fringe_fits(monkeypatch, number_of_failures: int | None = None) -> lis
             x, y, image, separation_x, separation_y, *args, **kwargs
         )
 
-    monkeypatch.setattr(f"{RASTER_MODULE}.fit_interferometric_fringes", fit_or_fail)
+    monkeypatch.setattr(
+        f"{RASTER_MODULE}.fit_interferometric_fringes", fit_or_fail
+    )
     return failed_indices
 
 
 def test_a_failed_fringe_fit_is_left_out_of_the_unwrapping(monkeypatch):
-    """A superpixel whose fringe fit fails has no phase, so the unwrapping runs on the
-    other superpixels and the phase map stays finite.
+    """A superpixel whose fringe fit fails has no phase, so the unwrapping runs
+    on the other superpixels and the phase map stays finite.
     """
     slm, camera = _build_setup()
     calibrator = RasterCalibrator(slm, camera, focal_length=FOCAL_LENGTH)
@@ -973,8 +1029,8 @@ def test_a_failed_fringe_fit_is_left_out_of_the_unwrapping(monkeypatch):
 
 
 def test_a_scan_with_too_few_valid_fringe_fits_raises(monkeypatch):
-    """The unwrapping needs three superpixels with a phase, and a scan in which every
-    fit but the reference fails has one.
+    """The unwrapping needs three superpixels with a phase, and a scan in which
+    every fit but the reference fails has one.
     """
     slm, camera = _build_setup()
     calibrator = RasterCalibrator(slm, camera, focal_length=FOCAL_LENGTH)
@@ -990,7 +1046,7 @@ def test_a_scan_with_too_few_valid_fringe_fits_raises(monkeypatch):
         )
 
 
-# --- superpixel grid order ---------------------------------------------------------
+# --- superpixel grid order ---------------------------------------------------
 
 
 def test_the_grid_helpers_and_the_slicer_are_row_first():
@@ -1015,8 +1071,9 @@ def test_the_grid_helpers_and_the_slicer_are_row_first():
 
 def test_calibrate_passes_the_grid_and_the_camera_roi_row_first(monkeypatch):
     """Both scans get the grid as ``(rows, columns)``, the superpixel size as
-    ``(height, width)`` and the camera ROI as ``(height, width)``. The phase scan's
-    superpixels are half the size. Non-square superpixels tell the orders apart.
+    ``(height, width)`` and the camera ROI as ``(height, width)``. The phase
+    scan's superpixels are half the size. Non-square superpixels tell the
+    orders apart.
     """
     slm, camera = _build_setup()
     calibrator = RasterCalibrator(slm, camera, focal_length=FOCAL_LENGTH)
@@ -1036,7 +1093,9 @@ def test_calibrate_passes_the_grid_and_the_camera_roi_row_first(monkeypatch):
     # The stand-in scans measure a flat field, which has no beam to fit.
     monkeypatch.setattr(calibrator, "fit_beam", lambda field: None)
     calibration = calibrator.calibrate(
-        superpixel_size=(64, 40), camera_mapping=_synthetic_mapping(), verbose=False
+        superpixel_size=(64, 40),
+        camera_mapping=_synthetic_mapping(),
+        verbose=False,
     )
 
     roi_size = calibrator.get_roi_size((64, 40))
@@ -1056,14 +1115,15 @@ def test_calibrate_passes_the_grid_and_the_camera_roi_row_first(monkeypatch):
     ],
     ids=["8 by 16", "default"],
 )
-def test_the_intensity_scan_slices_the_slm_into_the_rows_and_columns_of_the_grid(
+def test_the_intensity_scan_slices_the_slm_into_the_grids_rows_and_columns(
     monkeypatch, grid_arguments, grid
 ):
-    """``number_of_superpixels`` is ``(rows, columns)``. On the 256 x 320 SLM, a grid of
-    8 rows and 16 columns takes superpixels 32 pixels high and 20 pixels wide, and the
-    intensity scan slices the SLM into 8 rows and 16 columns of them. With neither
-    ``number_of_superpixels`` nor ``superpixel_size``, the grid has 16 rows and 16
-    columns of superpixels 16 pixels high and 20 pixels wide.
+    """``number_of_superpixels`` is ``(rows, columns)``. On the 256 x 320 SLM,
+    a grid of 8 rows and 16 columns takes superpixels 32 pixels high and 20
+    pixels wide, and the intensity scan slices the SLM into 8 rows and 16
+    columns of them. With neither ``number_of_superpixels`` nor
+    ``superpixel_size``, the grid has 16 rows and 16 columns of superpixels 16
+    pixels high and 20 pixels wide.
     """
     slm, camera = _build_setup()
     calibrator = RasterCalibrator(slm, camera, focal_length=FOCAL_LENGTH)
@@ -1092,18 +1152,21 @@ def test_the_intensity_scan_slices_the_slm_into_the_rows_and_columns_of_the_grid
     slicer = SuperpixelSlicer(tuple(slm.resolution), *grids[0])
     row_starts = {rows.start for rows, _ in slicer.slices}
     column_starts = {columns.start for _, columns in slicer.slices}
-    assert (len(row_starts), len(column_starts)) == (number_of_rows, number_of_columns)
+    assert (len(row_starts), len(column_starts)) == (
+        number_of_rows,
+        number_of_columns,
+    )
     assert calibration.name == (
         f"Raster Calibration - {number_of_rows}x{number_of_columns}"
     )
 
 
-# --- camera settings -------------------------------------------------------------
+# --- camera settings ---------------------------------------------------------
 
 
 def test_the_spot_search_autoexposes(monkeypatch):
-    """measure_intensity finds its spot on an autoexposed frame, below full scale and
-    where the tilt places it.
+    """measure_intensity finds its spot on an autoexposed frame, below full
+    scale and where the tilt places it.
     """
     slm, camera = _build_setup()
     calibrator = RasterCalibrator(slm, camera, focal_length=FOCAL_LENGTH)
@@ -1116,7 +1179,9 @@ def test_the_spot_search_autoexposes(monkeypatch):
         found_spots.append((position, float(np.max(crop))))
         return result
 
-    monkeypatch.setattr(f"{RASTER_MODULE}.get_diffraction_spot_position", find_spot)
+    monkeypatch.setattr(
+        f"{RASTER_MODULE}.get_diffraction_spot_position", find_spot
+    )
     calibrator.measure_intensity(
         number_of_superpixels=(2, 2),
         superpixel_size=(32, 32),
@@ -1124,7 +1189,9 @@ def test_the_spot_search_autoexposes(monkeypatch):
         verbose=False,
     )
 
-    column, row = metres_to_pixel(tilt, camera.pixel_size, camera.sensor_resolution)
+    column, row = metres_to_pixel(
+        tilt, camera.pixel_size, camera.sensor_resolution
+    )
     assert len(found_spots) == 1
     (spot_x, spot_y), peak = found_spots[0]
     assert peak < camera.max_pixel_value
@@ -1132,9 +1199,9 @@ def test_the_spot_search_autoexposes(monkeypatch):
 
 
 def test_the_default_window_of_the_intensity_scan_is_the_central_lobe():
-    """Without a camera_roi_size, the intensity scan reads out the central lobe of the
-    superpixel's sinc^2 (get_roi_size). This is the window that calibrate passes to the
-    scan.
+    """Without a camera_roi_size, the intensity scan reads out the central lobe
+    of the superpixel's sinc^2 (get_roi_size). This is the window that
+    calibrate passes to the scan.
     """
     slm, camera = _build_setup()
     calibrator = RasterCalibrator(slm, camera, focal_length=FOCAL_LENGTH)
@@ -1150,8 +1217,8 @@ def test_the_default_window_of_the_intensity_scan_is_the_central_lobe():
 
 
 def test_the_scans_put_the_camera_settings_back():
-    """The intensity scan, the phase scan and the corner steering each leave the
-    camera's exposure and region of interest as they found them.
+    """The intensity scan, the phase scan and the corner steering each leave
+    the camera's exposure and region of interest as they found them.
     """
     calibrator, corner_slices, roi, spot_center, _ = _corner_setup()
     camera = calibrator.camera
@@ -1182,23 +1249,25 @@ def test_the_scans_put_the_camera_settings_back():
 
 
 def test_the_superpixel_sides_are_divisors_of_the_slm_sides() -> None:
-    """The superpixel sides are the divisors of the SLM sides closest to what is asked,
-    so the superpixels tile the SLM.
+    """The superpixel sides are the divisors of the SLM sides closest to what
+    is asked, so the superpixels tile the SLM.
     """
     slm_shape = (1024, 1280)
 
     assert SuperpixelSlicer.size_for_counts(slm_shape, (16, 16)) == (64, 80)
-    # 1024 / 12 = 85.3 lies nearer 64 than 128, and 1280 / 12 = 106.7 nearer 128.
+    # 1024 / 12 = 85.3 lies nearer 64 than 128, and 1280 / 12 = 106.7
+    # nearer 128.
     assert SuperpixelSlicer.size_for_counts(slm_shape, (12, 12)) == (64, 128)
     assert SuperpixelSlicer.counts_for_size(slm_shape, (30, 33)) == (32, 40)
 
 
-def test_the_superpixel_average_is_the_mean_over_the_superpixels_at_each_pixel():
+def test_the_superpixel_average_is_the_mean_of_the_superpixels_at_each_pixel():
     slicer = SuperpixelSlicer((4, 6), (2, 2), (2, 4))
 
     average, covered = slicer.average([2.0, 6.0, 2.0, 6.0], slicer.slices)
 
-    # The superpixels of a row span columns 0 to 3 and 2 to 5, and overlap in 2 and 3.
+    # The superpixels of a row span columns 0 to 3 and 2 to 5, and overlap in 2
+    # and 3.
     np.testing.assert_array_equal(average[0], [2.0, 2.0, 4.0, 4.0, 6.0, 6.0])
     assert covered.all()
     assert SuperpixelSlicer.center(slicer.slices[1]) == (4.0, 1.0)

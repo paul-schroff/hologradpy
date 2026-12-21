@@ -1,9 +1,9 @@
 """Tests for the line-search optimizers of :mod:`hologradpy.optimization`.
 
-The searches run on costs with known minimizers, in float32 and float64. The tests
-check the minimizer a search reaches, the conditions every accepted step meets, the
-reads from the device, the first trial step, and the reason a search stops. The last
-tests run a phase retrieval with each line-search method.
+The searches run on costs with known minimizers, in float32 and float64. The
+tests check the minimizer a search reaches, the conditions every accepted step
+meets, the reads from the device, the first trial step, and the reason a search
+stops. The last tests run a phase retrieval with each line-search method.
 """
 
 from __future__ import annotations
@@ -15,7 +15,9 @@ import torch
 from torch.overrides import TorchFunctionMode
 
 from hologradpy.holography.phase_retrieval import PixelwisePhaseRetriever
-from hologradpy.holography.phase_retrieval.abstract import LINE_SEARCH_OPTIMIZERS
+from hologradpy.holography.phase_retrieval.abstract import (
+    LINE_SEARCH_OPTIMIZERS,
+)
 from hologradpy.optics.complex_amplitude import ComplexAmplitude, FieldGeometry
 from hologradpy.optics.modules.slm_fields import PixelwiseSLMField
 from hologradpy.optics.modules.virtual_slms import VirtualSLM
@@ -30,8 +32,8 @@ from hologradpy.profiles.amplitude import gaussian_beam_intensity
 OPTIMIZERS = [NonlinearConjugateGradient, LimitedMemoryBFGS]
 PROBLEMS = ["quadratic", "ill-conditioned quadratic", "Rosenbrock"]
 SIZE = 100
-# The parameters of the Wolfe and approximate Wolfe conditions of Hager and Zhang
-# (2006), delta, sigma and epsilon.
+# The parameters of the Wolfe and approximate Wolfe conditions of Hager and
+# Zhang (2006), delta, sigma and epsilon.
 SUFFICIENT_DECREASE = 0.1
 CURVATURE = 0.9
 RELATIVE_COST_ERROR = 1e-6
@@ -76,7 +78,9 @@ def _problem(
 def _objective(
     cost: Callable[[torch.Tensor], torch.Tensor], parameter: torch.nn.Parameter
 ) -> Callable[[], torch.Tensor]:
-    """Evaluates ``cost`` at the parameter and leaves its gradient in ``.grad``."""
+    """Evaluates ``cost`` at the parameter and leaves its gradient in
+    ``.grad``.
+    """
 
     def objective() -> torch.Tensor:
         parameter.grad = None
@@ -90,9 +94,9 @@ def _objective(
 class _Search:
     """A search on ``cost`` from ``start``.
 
-    It records the cost and the parameters at every evaluation, and the parameters,
-    the gradient and the cost at the start and after every iteration, with the index
-    of their evaluation.
+    It records the cost and the parameters at every evaluation, and the
+    parameters, the gradient and the cost at the start and after every
+    iteration, with the index of their evaluation.
     """
 
     def __init__(
@@ -140,9 +144,9 @@ class _Search:
 @pytest.mark.parametrize("problem", PROBLEMS)
 @pytest.mark.parametrize("optimizer_class", OPTIMIZERS)
 def test_a_search_reaches_the_minimizer(optimizer_class, problem, dtype):
-    """In float64, every search stops at the gradient tolerance. In float32, a search
-    can stop earlier, once a line search along the negative gradient reaches the
-    resolution of the parameters.
+    """In float64, every search stops at the gradient tolerance. In float32, a
+    search can stop earlier, once a line search along the negative gradient
+    reaches the resolution of the parameters.
     """
     cost, start = _problem(problem, dtype)
 
@@ -162,14 +166,14 @@ def test_a_search_reaches_the_minimizer(optimizer_class, problem, dtype):
 
 @pytest.mark.parametrize("problem", PROBLEMS)
 @pytest.mark.parametrize("optimizer_class", OPTIMIZERS)
-def test_every_accepted_step_meets_the_wolfe_or_the_approximate_wolfe_conditions(
+def test_every_accepted_step_meets_the_wolfe_or_approximate_wolfe_conditions(
     optimizer_class, problem
 ):
-    """The conditions are checked on the moves of the parameters, ``s = x_{k+1} -
-    x_k``. The cost error of the approximate Wolfe conditions, ``epsilon_k``, is at
-    most a millionth of the largest cost magnitude so far. The test runs in float64,
-    since a float32 move rounds the parameters by more than the slopes resolve near
-    the minimizer.
+    """The conditions are checked on the moves of the parameters,
+    ``s = x_{k+1} - x_k``. The cost error of the approximate Wolfe conditions,
+    ``epsilon_k``, is at most a millionth of the largest cost magnitude so far.
+    The test runs in float64, since a float32 move rounds the parameters by
+    more than the slopes resolve near the minimizer.
     """
     cost, start = _problem(problem, torch.float64)
 
@@ -209,12 +213,14 @@ class _HostReadCounter(TorchFunctionMode):
 
 @pytest.mark.parametrize("problem", ["quadratic", "between floats"])
 @pytest.mark.parametrize("optimizer_class", OPTIMIZERS)
-def test_a_search_reads_the_device_once_per_evaluation(optimizer_class, problem):
-    """The cost, the slope and the largest gradient magnitude of an evaluation reach
-    the host in one transfer, with the slope at step zero of a new direction. A search
-    on a GPU therefore waits for the device once per evaluation. The float32 search on
-    the cost between floats restarts, so the evaluations of a restart are counted as
-    well.
+def test_a_search_reads_the_device_once_per_evaluation(
+    optimizer_class, problem
+):
+    """The cost, the slope and the largest gradient magnitude of an evaluation
+    reach the host in one transfer, with the slope at step zero of a new
+    direction. A search on a GPU therefore waits for the device once per
+    evaluation. The float32 search on the cost between floats restarts, so the
+    evaluations of a restart are counted as well.
     """
     if problem == "quadratic":
         cost, start = _problem("quadratic", torch.float64)
@@ -231,9 +237,9 @@ def test_a_search_reads_the_device_once_per_evaluation(optimizer_class, problem)
 
 @pytest.mark.parametrize("optimizer_class", OPTIMIZERS)
 def test_a_float32_search_descends_on_a_cost_of_billions(optimizer_class):
-    """A float32 cost of 3e9, as at the flat start of an SLMCZT search, resolves 256.
-    The line search runs on float64 copies of the cost and of the slopes summed in
-    float64, so the search still reaches the minimizer.
+    """A float32 cost of 3e9, as at the flat start of an SLMCZT search,
+    resolves 256. The line search runs on float64 copies of the cost and of the
+    slopes summed in float64, so the search still reaches the minimizer.
     """
     centres = torch.linspace(-1.0, 1.0, 1000)
 
@@ -251,10 +257,10 @@ def test_a_float32_search_descends_on_a_cost_of_billions(optimizer_class):
 def test_from_parameters_at_zero_the_first_step_changes_one_by_a_hundredth(
     optimizer_class, offset
 ):
-    """The first step a search evaluates changes the largest parameter by a hundredth
-    of the largest parameter magnitude (Hager and Zhang 2006, I0). At parameters of
-    zero, the magnitude is one. The step follows the gradient alone, so a constant added
-    to the cost leaves it unchanged.
+    """The first step a search evaluates changes the largest parameter by a
+    hundredth of the largest parameter magnitude (Hager and Zhang 2006, I0). At
+    parameters of zero, the magnitude is one. The step follows the gradient
+    alone, so a constant added to the cost leaves it unchanged.
     """
     quadratic, start = _problem("quadratic", torch.float64)
 
@@ -268,20 +274,25 @@ def test_from_parameters_at_zero_the_first_step_changes_one_by_a_hundredth(
 
 
 def test_the_first_cg_trial_step_minimizes_the_quadratic_with_the_cost_at_i0():
-    """The CG evaluates the step I0 as a probe, then the minimizer of the quadratic
-    with the cost and the slope at step zero and the cost at I0. On a quadratic cost
-    with equal scales, the negative gradient points at the minimizer and the quadratic
-    is exact, so the first iteration ends at the minimizer after three evaluations.
+    """The CG evaluates the step I0 as a probe, then the minimizer of the
+    quadratic with the cost and the slope at step zero and the cost at I0. On a
+    quadratic cost with equal scales, the negative gradient points at the
+    minimizer and the quadratic is exact, so the first iteration ends at the
+    minimizer after three evaluations.
     """
     cost = _quadratic(torch.full((SIZE,), 4.0, dtype=torch.float64))
     start = torch.zeros(SIZE, dtype=torch.float64)
 
-    search = _Search(NonlinearConjugateGradient, cost, start, max_iterations=1).run()
+    search = _Search(
+        NonlinearConjugateGradient, cost, start, max_iterations=1
+    ).run()
 
     assert len(search.costs) == 3
     probe = search.evaluated_parameters[1]
     assert float(probe.abs().max()) == pytest.approx(0.01, rel=1e-12)
-    torch.testing.assert_close(search.parameter.detach(), torch.ones_like(start))
+    torch.testing.assert_close(
+        search.parameter.detach(), torch.ones_like(start)
+    )
 
 
 @pytest.mark.parametrize("optimizer_class", OPTIMIZERS)
@@ -295,7 +306,9 @@ def test_a_search_stops_after_its_iterations(optimizer_class):
 
 
 @pytest.mark.parametrize("optimizer_class", OPTIMIZERS)
-def test_a_search_from_the_minimizer_stops_at_its_first_evaluation(optimizer_class):
+def test_a_search_from_the_minimizer_stops_at_its_first_evaluation(
+    optimizer_class,
+):
     cost, _ = _problem("quadratic", torch.float64)
     minimizer = torch.ones(SIZE, dtype=torch.float64)
 
@@ -310,13 +323,17 @@ def test_a_search_from_the_minimizer_stops_at_its_first_evaluation(optimizer_cla
 def test_a_search_stops_at_the_first_iteration_within_the_step_tolerance(
     optimizer_class,
 ):
-    """The search stops at the first iteration that moves no parameter by more than
-    the step tolerance.
+    """The search stops at the first iteration that moves no parameter by more
+    than the step tolerance.
     """
     cost, start = _problem("quadratic", torch.float64)
 
     search = _Search(
-        optimizer_class, cost, start, gradient_tolerance=0.0, step_tolerance=1e-6
+        optimizer_class,
+        cost,
+        start,
+        gradient_tolerance=0.0,
+        step_tolerance=1e-6,
     ).run()
 
     largest_moves = [
@@ -328,7 +345,9 @@ def test_a_search_stops_at_the_first_iteration_within_the_step_tolerance(
 
 
 @pytest.mark.parametrize("optimizer_class", OPTIMIZERS)
-def test_an_iteration_callback_that_returns_true_stops_the_search(optimizer_class):
+def test_an_iteration_callback_that_returns_true_stops_the_search(
+    optimizer_class,
+):
     cost, start = _problem("Rosenbrock", torch.float64)
     parameter = torch.nn.Parameter(start.clone())
     costs = []
@@ -349,27 +368,28 @@ def test_an_iteration_callback_that_returns_true_stops_the_search(optimizer_clas
     assert len(costs) == 2
 
 
-# The minimizers of the float32 searches lie a third of the way between two integers,
-# between two float32 values.
+# The minimizers of the float32 searches lie a third of the way between two
+# integers, between two float32 values.
 MINIMIZERS_BETWEEN_FLOATS = torch.arange(SIZE, dtype=torch.float64) + 1.0 / 3.0
 
 
 def _quadratic_between_floats(x: torch.Tensor) -> torch.Tensor:
-    """The cost of the float32 searches, evaluated in float64. Its scale keeps the
-    gradient at the nearest float32 values above the tolerance.
+    """The cost of the float32 searches, evaluated in float64. Its scale keeps
+    the gradient at the nearest float32 values above the tolerance.
     """
     return 1e6 * ((x.double() - MINIMIZERS_BETWEEN_FLOATS) ** 2).sum()
 
 
 @pytest.mark.parametrize("optimizer_class", OPTIMIZERS)
-def test_a_float32_search_stops_once_its_line_search_reaches_the_parameter_resolution(
+def test_a_float32_search_stops_at_the_resolution_of_the_parameters(
     optimizer_class,
 ):
-    """The gradient stays above the tolerance at every float32 point. A line search
-    along a later direction can narrow its bracket below the resolution of the
-    parameters, and the search then restarts along the negative gradient. The search
-    ends once a line search along the negative gradient narrows its bracket below the
-    resolution, at the lowest cost evaluated from its last iteration on.
+    """The gradient stays above the tolerance at every float32 point. A line
+    search along a later direction can narrow its bracket below the resolution
+    of the parameters, and the search then restarts along the negative
+    gradient. The search ends once a line search along the negative gradient
+    narrows its bracket below the resolution, at the lowest cost evaluated from
+    its last iteration on.
     """
     cost = _quadratic_between_floats
     search = _Search(optimizer_class, cost, torch.zeros(SIZE)).run()
@@ -377,15 +397,17 @@ def test_a_float32_search_stops_once_its_line_search_reaches_the_parameter_resol
     assert search.optimizer.stop_reason == "line search"
     assert search.optimizer.restarts >= 1
     from_the_last_iteration = search.costs[search.iterate_evaluations[-1] :]
-    assert float(cost(search.parameter.detach())) == min(from_the_last_iteration)
+    assert float(cost(search.parameter.detach())) == min(
+        from_the_last_iteration
+    )
 
 
 @pytest.mark.parametrize("optimizer_class", OPTIMIZERS)
 def test_a_restart_takes_no_iteration(optimizer_class):
     """The float32 search on the cost between floats restarts after its last
-    iteration. A budget of one iteration more than the search accepted covers the
-    line search after its last iteration. The search then restarts and stops as with
-    the default budget.
+    iteration. A budget of one iteration more than the search accepted covers
+    the line search after its last iteration. The search then restarts and
+    stops as with the default budget.
     """
     cost = _quadratic_between_floats
     full = _Search(optimizer_class, cost, torch.zeros(SIZE)).run()
@@ -403,15 +425,17 @@ def test_a_restart_takes_no_iteration(optimizer_class):
 
 
 def test_a_float32_conjugate_gradient_search_reaches_the_resolution():
-    """Every parameter ends within the float32 resolution of its minimizer. L-BFGS
-    reaches the resolution as well, and then takes steps that the approximate Wolfe
-    conditions accept within the cost error, so the float32 values it stops at depend
-    on the rounding of the platform.
+    """Every parameter ends within the float32 resolution of its minimizer.
+    L-BFGS reaches the resolution as well, and then takes steps that the
+    approximate Wolfe conditions accept within the cost error, so the float32
+    values it stops at depend on the rounding of the platform.
     """
     cost = _quadratic_between_floats
     search = _Search(NonlinearConjugateGradient, cost, torch.zeros(SIZE)).run()
 
-    error = (search.parameter.detach().double() - MINIMIZERS_BETWEEN_FLOATS).abs()
+    error = (
+        search.parameter.detach().double() - MINIMIZERS_BETWEEN_FLOATS
+    ).abs()
     resolution = torch.finfo(torch.float32).eps * MINIMIZERS_BETWEEN_FLOATS
     assert bool((error <= resolution).all())
 
@@ -435,10 +459,14 @@ def test_a_search_along_an_ascent_direction_stops_where_the_direction_starts():
 
 
 @pytest.mark.parametrize("optimizer_class", OPTIMIZERS)
-def test_a_search_from_a_non_finite_cost_stops_where_it_starts(optimizer_class):
+def test_a_search_from_a_non_finite_cost_stops_where_it_starts(
+    optimizer_class,
+):
     start = torch.ones(3)
 
-    search = _Search(optimizer_class, lambda x: (x * torch.nan).sum(), start).run()
+    search = _Search(
+        optimizer_class, lambda x: (x * torch.nan).sum(), start
+    ).run()
 
     assert search.optimizer.stop_reason == "non-finite"
     assert len(search.costs) == 1
@@ -447,13 +475,13 @@ def test_a_search_from_a_non_finite_cost_stops_where_it_starts(optimizer_class):
 
 @pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
 @pytest.mark.parametrize("optimizer_class", OPTIMIZERS)
-def test_a_search_towards_a_non_finite_cost_stops_at_the_last_finite_parameters(
+def test_a_search_towards_a_non_finite_cost_stops_at_the_lowest_finite_cost(
     optimizer_class, dtype
 ):
-    """The cost falls as the parameters grow, and it turns NaN once one passes one.
-    The line search narrows onto that limit, and the search stops at the lowest
-    finite cost it evaluated, within the resolution of the parameters below the
-    limit.
+    """The cost falls as the parameters grow, and it turns NaN once one passes
+    one. The line search narrows onto that limit, and the search stops at the
+    lowest finite cost it evaluated, within the resolution of the parameters
+    below the limit.
     """
 
     def cost(x: torch.Tensor) -> torch.Tensor:
@@ -479,7 +507,9 @@ PADDED = (64, 64)
 
 
 def _spot_retriever() -> PixelwisePhaseRetriever:
-    """A retriever that focuses a Gaussian beam on a small SLM into one spot."""
+    """A retriever that focuses a Gaussian beam on a small SLM into one
+    spot.
+    """
     geometry = FieldGeometry(
         resolution=RESOLUTION,
         pixel_size=torch.tensor([12.5e-6, 12.5e-6]),
@@ -487,7 +517,8 @@ def _spot_retriever() -> PixelwisePhaseRetriever:
     )
     x, y = geometry.get_spatial_grid()
     beam = ComplexAmplitude.from_geometry(
-        geometry, data=gaussian_beam_intensity(x, y, beam_radius_major=1e-4).sqrt() + 0j
+        geometry,
+        data=gaussian_beam_intensity(x, y, beam_radius_major=1e-4).sqrt() + 0j,
     )
     model = SLMFFT(
         input_geometry=geometry,

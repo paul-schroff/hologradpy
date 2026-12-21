@@ -49,6 +49,9 @@ class CalibratorBase(ABC):
         """
         beam_radius_guess = min(self.slm.aperture_extent) / 2
         gaussian = Gaussian(
-            self.slm.resolution, torch.tensor(self.slm.pixel_size, dtype=torch.float64)
+            self.slm.resolution,
+            torch.tensor(self.slm.pixel_size, dtype=torch.float64),
         )
-        return gaussian.fit(measured_intensity, beam_radius_guess, blur_sigma=10).beam
+        return gaussian.fit(
+            measured_intensity, beam_radius_guess, blur_sigma=10
+        ).beam

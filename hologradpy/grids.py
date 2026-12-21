@@ -1,18 +1,19 @@
 """Centred coordinate grids sharing one convention.
 
-The origin of a plane of length ``n`` is the sample at index ``n // 2``. Column ``i``
-sits at ``x = (i - n // 2) * pitch``, and row ``i`` at ``y = (n // 2 - i) * pitch``.
-So y points up when row 0 is drawn at the top, and a positive angle, from +x towards
-+y, turns counterclockwise.
+The origin of a plane of length ``n`` is the sample at index ``n // 2``. Column
+``i`` sits at ``x = (i - n // 2) * pitch``, and row ``i`` at
+``y = (n // 2 - i) * pitch``. So y points up when row 0 is drawn at the top,
+and a positive angle, from +x towards +y, turns counterclockwise.
 
-The grid of an even-length axis is asymmetric. x runs from ``-n/2`` to ``n/2 - 1``
-pitches, and y from ``n/2`` down to ``-(n/2 - 1)``.
+The grid of an even-length axis is asymmetric. x runs from ``-n/2`` to
+``n/2 - 1`` pitches, and y from ``n/2`` down to ``-(n/2 - 1)``.
 
-Arrays are indexed ``image[row, column]``, with shapes ``(height, width)`` and pitches
-``(y, x)``. Pixel positions and pixel-frame displacements are ``(column, row)``, in the
-order of ``(x, y)``. Coordinates ``(x, y)`` are physical. :func:`pixel_frame_vector` and
-:func:`pixel_frame_angle` convert vectors and angles between the two frames, and
-:func:`metres_to_pixel` and :func:`pixel_to_metres` convert positions.
+Arrays are indexed ``image[row, column]``, with shapes ``(height, width)`` and
+pitches ``(y, x)``. Pixel positions and pixel-frame displacements are
+``(column, row)``, in the order of ``(x, y)``. Coordinates ``(x, y)`` are
+physical. :func:`pixel_frame_vector` and :func:`pixel_frame_angle` convert
+vectors and angles between the two frames, and :func:`metres_to_pixel` and
+:func:`pixel_to_metres` convert positions.
 """
 
 from __future__ import annotations
@@ -31,12 +32,12 @@ from .utils import FloatOrTensor, resolve_device
 def pixel_frame_vector(
     vector: Iterable[FloatOrTensor],
 ) -> tuple[FloatOrTensor, FloatOrTensor]:
-    """The ``(column, row)`` components of an ``(x, y)`` vector, or the ``(x, y)``
-    components of a ``(column, row)`` vector.
+    """The ``(column, row)`` components of an ``(x, y)`` vector, or the
+    ``(x, y)`` components of a ``(column, row)`` vector.
 
-    The row component is minus the y component, since y increases with decreasing row
-    index. The function is its own inverse. It takes floats or tensors, and gradients
-    pass through it.
+    The row component is minus the y component, since y increases with
+    decreasing row index. The function is its own inverse. It takes floats or
+    tensors, and gradients pass through it.
 
     Args:
         vector: The two components.
@@ -49,11 +50,11 @@ def pixel_frame_vector(
 
 
 def pixel_frame_angle(angle_degrees: FloatOrTensor) -> FloatOrTensor:
-    """The angle in the pixel frame, from +column towards +row, of an angle in the
-    physical frame, from +x towards +y, or the other way round.
+    """The angle in the pixel frame, from +column towards +row, of an angle in
+    the physical frame, from +x towards +y, or the other way round.
 
-    The pixel frame is the mirror image of the physical one, so the angle is negated.
-    The function is its own inverse. It takes floats or tensors.
+    The pixel frame is the mirror image of the physical one, so the angle is
+    negated. The function is its own inverse. It takes floats or tensors.
 
     Args:
         angle_degrees: The angle in degrees.
@@ -69,18 +70,24 @@ def centered_indices(
     device: torch.device | None = None,
     dtype: torch.dtype | None = None,
 ) -> Tensor:
-    """The centred indices ``i - length // 2`` of an axis of ``length`` samples.
+    """The centred indices ``i - length // 2`` of an axis of ``length``
+    samples.
 
-    The indices are pixel-frame offsets, so along the rows they grow down the screen,
-    towards -y. :func:`get_pixel_grid` converts them to ``(x, y)`` pixels.
+    The indices are pixel-frame offsets, so along the rows they grow down the
+    screen, towards -y. :func:`get_pixel_grid` converts them to ``(x, y)``
+    pixels.
 
     Args:
         length: The number of samples.
         device: Where to build the indices, the CPU for None.
-        dtype: Dtype of the indices. Defaults to the integer one ``arange`` picks.
+        dtype: Dtype of the indices. Defaults to the integer one ``arange``
+            picks.
     """
     return torch.arange(
-        -(length // 2), length - length // 2, device=resolve_device(device), dtype=dtype
+        -(length // 2),
+        length - length // 2,
+        device=resolve_device(device),
+        dtype=dtype,
     )
 
 
@@ -89,13 +96,14 @@ def get_pixel_grid(
     device: torch.device | None = None,
     dtype: torch.dtype | None = None,
 ) -> tuple[Tensor, Tensor]:
-    """Centred ``(x, y)`` coordinates in pixels, as a pair of grids. y increases with
-    decreasing row index, so row 0 holds the largest y.
+    """Centred ``(x, y)`` coordinates in pixels, as a pair of grids. y
+    increases with decreasing row index, so row 0 holds the largest y.
 
     Args:
         resolution: ``(height, width)`` in pixels.
         device: Where to build the grid, the CPU for None.
-        dtype: Dtype of the indices. Defaults to the integer one ``arange`` picks.
+        dtype: Dtype of the indices. Defaults to the integer one ``arange``
+            picks.
 
     Returns:
         tuple[Tensor, Tensor]: The ``x`` and ``y`` grids.
@@ -155,8 +163,8 @@ def plane_center(resolution: tuple[int, int]) -> tuple[int, int]:
 
 
 def odd_sample_count(extent: float, pitch: float) -> int:
-    """The number of samples at ``pitch`` that cover ``extent``, rounded up to an odd
-    number of at least 3, so the grid has a centre sample.
+    """The number of samples at ``pitch`` that cover ``extent``, rounded up to
+    an odd number of at least 3, so the grid has a centre sample.
 
     Args:
         extent: The length to cover, in the units of ``pitch``.
@@ -190,13 +198,13 @@ def metres_to_pixel(
     pixel_size: tuple[float, float],
     resolution: tuple[int, int],
 ) -> tuple[float | NDArray, float | NDArray]:
-    """Plane ``(x, y)`` metres (relative to the center) to the pixel ``(column, row)``,
-    the inverse of :func:`get_spatial_grid`.
+    """Plane ``(x, y)`` metres (relative to the center) to the pixel
+    ``(column, row)``, the inverse of :func:`get_spatial_grid`.
 
-    ``pixel_size`` is ``(y, x)`` metres and ``resolution`` is ``(height, width)``, so
-    x uses the width pitch and y the height pitch. The row index decreases as y
-    increases. The components of ``position`` are floats or arrays, and the pixel is
-    returned as two values of the same kind.
+    ``pixel_size`` is ``(y, x)`` metres and ``resolution`` is
+    ``(height, width)``, so x uses the width pitch and y the height pitch. The
+    row index decreases as y increases. The components of ``position`` are
+    floats or arrays, and the pixel is returned as two values of the same kind.
     """
     center_column, center_row = plane_center(resolution)
     column = position[0] / pixel_size[1] + center_column
@@ -210,12 +218,12 @@ def metres_to_pixels(
 ) -> tuple[float, float]:
     """A shift ``(x, y)`` in metres as a shift ``(x, y)`` in pixels.
 
-    ``pixel_size`` is ``(y, x)`` metres, so x is divided by the width pitch and y by
-    the height pitch. The result stays a physical ``(x, y)`` shift with y pointing up,
-    as a
+    ``pixel_size`` is ``(y, x)`` metres, so x is divided by the width pitch and
+    y by the height pitch. The result stays a physical ``(x, y)`` shift with y
+    pointing up, as a
     :class:`~hologradpy.optics.modules.learnable_partial_affine.LearnablePartialAffine`
-    takes its ``shift``. :func:`metres_to_pixel` converts a position to the pixel
-    ``(column, row)``.
+    takes its ``shift``. :func:`metres_to_pixel` converts a position to the
+    pixel ``(column, row)``.
     """
     return (
         float(shift[0]) / float(pixel_size[1]),
@@ -244,11 +252,11 @@ def pixel_to_metres(
     pixel_size: tuple[float, float],
     resolution: tuple[int, int],
 ) -> tuple[float | NDArray, float | NDArray]:
-    """The pixel ``(column, row)`` to plane ``(x, y)`` metres from the center. The
-    inverse of :func:`metres_to_pixel`.
+    """The pixel ``(column, row)`` to plane ``(x, y)`` metres from the center.
+    The inverse of :func:`metres_to_pixel`.
 
-    The components of ``pixel`` are floats or arrays, and the position is returned as
-    two values of the same kind.
+    The components of ``pixel`` are floats or arrays, and the position is
+    returned as two values of the same kind.
     """
     center_column, center_row = plane_center(resolution)
     x = (pixel[0] - center_column) * pixel_size[1]
@@ -267,8 +275,8 @@ def get_frequency_grid(
 
     Args:
         resolution: ``(height, width)`` in pixels.
-        pixel_size: ``(height, width)`` pitch in metres, as a pair or a tensor. The
-            grid comes back in its dtype.
+        pixel_size: ``(height, width)`` pitch in metres, as a pair or a tensor.
+            The grid comes back in its dtype.
         device: Where to build the grid, the CPU for None.
 
     Returns:
@@ -303,9 +311,9 @@ def coordinates_to_indices(
             ``coordinates[:, 1]``.
 
     Returns:
-        list[tuple[Tensor, Tensor]]: The ``(row, column)`` index of the pixel nearest
-        each coordinate, as ``image[row, column]`` takes it. Each index is a 0-d
-        tensor on the device of ``x``.
+        list[tuple[Tensor, Tensor]]: The ``(row, column)`` index of the pixel
+        nearest each coordinate, as ``image[row, column]`` takes it. Each index
+        is a 0-d tensor on the device of ``x``.
     """
     indices: list[tuple[Tensor, Tensor]] = []
     for i in range(coordinates.shape[0]):

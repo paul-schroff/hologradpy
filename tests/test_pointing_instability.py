@@ -32,7 +32,9 @@ def test_tilt_is_zero_mean_gaussian():
         samples.append(module.last_angle[0].item())  # sampled beam angle [rad]
     samples = torch.tensor(samples)
     assert samples.mean().abs() < 0.1 * std  # ~zero mean
-    assert torch.isclose(samples.std(), torch.tensor(std), rtol=0.1)  # std matches
+    assert torch.isclose(
+        samples.std(), torch.tensor(std), rtol=0.1
+    )  # std matches
 
 
 def test_preserves_type_and_geometry():

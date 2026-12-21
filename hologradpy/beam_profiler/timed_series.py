@@ -25,8 +25,8 @@ from ..serialization import SaveableRecord, record_type
 from .fitting import _PERIODS, _ellipse_outline, _within_half_turn
 from .panel_text import _table
 
-# Each number a recording keeps, by key: label, unit on the page, and the unit's size
-# in SI units.
+# Each number a recording keeps, by key: label, unit on the page, and the
+# unit's size in SI units.
 _NUMBERS = {
     "centre_x": ("Centre x", "\N{MICRO SIGN}m", 1e-6),
     "centre_y": ("Centre y", "\N{MICRO SIGN}m", 1e-6),
@@ -71,19 +71,20 @@ class TimedSeries(SaveableRecord):
     """A beam's fits over a recording of
     :func:`~hologradpy.beam_profiler.window.profile_beam`.
 
-    ``values`` and ``errors`` hold one array per number of the fit, with one entry per
-    sample, in SI units. A sample without a beam holds NaN. The numbers' keys are:
+    ``values`` and ``errors`` hold one array per number of the fit, with one
+    entry per sample, in SI units. A sample without a beam holds NaN. The
+    numbers' keys are:
 
-    - Every fit: ``centre_x`` and ``centre_y`` from the sensor's centre with y up, and
-      ``peak`` and ``power`` in counts.
-    - Gaussian: ``beam_radius_major``, ``beam_radius_minor``, ``beam_radius_x``,
-      ``beam_radius_y`` and ``angle_degrees``.
+    - Every fit: ``centre_x`` and ``centre_y`` from the sensor's centre with y
+      up, and ``peak`` and ``power`` in counts.
+    - Gaussian: ``beam_radius_major``, ``beam_radius_minor``,
+      ``beam_radius_x``, ``beam_radius_y`` and ``angle_degrees``.
     - Top hat: ``plateau_width_x``, ``plateau_width_y``, ``shoulder_radius_x``,
       ``shoulder_radius_y``, ``angle_degrees`` and ``rms_error``.
-    - Line: ``plateau_width``, ``shoulder_radius``, ``beam_radius``, ``angle_degrees``
-      and ``rms_error``.
-    - A fit of the user's: ``centre_x``, ``centre_y`` and ``power``, then each parameter
-      by its name, in the function's units.
+    - Line: ``plateau_width``, ``shoulder_radius``, ``beam_radius``,
+      ``angle_degrees`` and ``rms_error``.
+    - A fit of the user's: ``centre_x``, ``centre_y`` and ``power``, then each
+      parameter by its name, in the function's units.
 
     Attributes:
         fit: "Gaussian", "Top hat", "Line" or the name of a fit of the user's.
@@ -96,11 +97,12 @@ class TimedSeries(SaveableRecord):
         region: The part of the sensor that each stored frame shows.
         times: Each sample's time from the start, in seconds.
         values: Each number's values, by its key.
-        errors: Each number's standard deviations from the fit, by its key. ``power``,
-            ``rms_error`` and held numbers have NaN.
-        rms_width: The width of the plateau the RMS error covered, in metres, or None
-            for the fitted plateau.
-        fixed: The value of each parameter that the Parameters table held, by its key.
+        errors: Each number's standard deviations from the fit, by its key.
+            ``power``, ``rms_error`` and held numbers have NaN.
+        rms_width: The width of the plateau the RMS error covered, in metres,
+            or None for the fitted plateau.
+        fixed: The value of each parameter that the Parameters table held, by
+            its key.
     """
 
     fit: str
@@ -137,8 +139,8 @@ class _Recording:
         self._values: dict[str, list[float]] = {key: [] for key in keys}
         self._errors: dict[str, list[float]] = {key: [] for key in keys}
         self._part = self.path.with_suffix(".part" + self.path.suffix)
-        # The whole recording is written here at the end, and then replaces the file at
-        # path.
+        # The whole recording is written here at the end, and then replaces the
+        # file at path.
         self._replacement = self.path.with_suffix(".new" + self.path.suffix)
         region = series.region
         self._store = CaptureStore.capture(
@@ -174,8 +176,8 @@ class _Recording:
         frame: NDArray,
         numbers: dict[str, tuple[float, float]],
     ) -> None:
-        """Keep a sample of the stored part of ``frame`` and of ``numbers``, with NaN
-        for each number that ``numbers`` lacks.
+        """Keep a sample of the stored part of ``frame`` and of ``numbers``,
+        with NaN for each number that ``numbers`` lacks.
         """
         elapsed = self.elapsed(clock)
         self._store.append(self._series.region.crop(frame))
@@ -200,15 +202,17 @@ class _Recording:
         )
 
     def finish(self) -> TimedSeries | None:
-        """Write the file at ``path``, delete the temporary file, and return the series.
-        The file is written beside ``path`` first, and then replaces it, so a failed
-        write leaves an earlier file at ``path`` as it was.
+        """Write the file at ``path``, delete the temporary file, and return
+        the series. The file is written beside ``path`` first, and then
+        replaces it, so a failed write leaves an earlier file at ``path`` as it
+        was.
 
         - If the recording holds no sample, write nothing, and return None.
 
         Raises:
-            OSError: The file can't be written, or can't replace the file at ``path``.
-                The error names the file that keeps the frames, or the whole recording.
+            OSError: The file can't be written, or can't replace the file at
+                ``path``. The error names the file that keeps the frames, or
+                the whole recording.
         """
         self._store.close()
         series = self.series()
@@ -217,15 +221,22 @@ class _Recording:
             return None
         region = series.region
         try:
-            with CaptureStore.open(self._part) as part, CaptureStore.capture(
-                self._replacement, series, frame_shape=(region.height, region.width)
-            ) as final:
+            with (
+                CaptureStore.open(self._part) as part,
+                CaptureStore.capture(
+                    self._replacement,
+                    series,
+                    frame_shape=(region.height, region.width),
+                ) as final,
+            ):
                 for index in range(len(part)):
                     final.append(part.read(index)["camera_image"])
         except OSError as error:
             with suppress(OSError):
                 self._replacement.unlink(missing_ok=True)
-            raise OSError(f"{error}. The frames are kept in {self._part}.") from error
+            raise OSError(
+                f"{error}. The frames are kept in {self._part}."
+            ) from error
         try:
             os.replace(self._replacement, self.path)
         except OSError as error:
@@ -237,11 +248,11 @@ class _Recording:
 
 
 def _recording_text(recording: _Recording, clock: float) -> str:
-    """Return the status of ``recording`` at ``clock``: its time so far, and the rate
-    it reaches.
+    """Return the status of ``recording`` at ``clock``: its time so far, and
+    the rate it reaches.
 
-    - If the rate reached falls below 95 % of the rate asked for, add the rate asked
-      for.
+    - If the rate reached falls below 95 % of the rate asked for, add the rate
+      asked for.
     """
     elapsed = min(recording.elapsed(clock), recording.duration)
     text = f"Recording: {elapsed:.0f} s of {recording.duration:.0f}"
@@ -267,7 +278,9 @@ def _saved_text(path: Path, series: TimedSeries | None) -> str:
     return f"Saved {path.name}: {count} sample."
 
 
-def _samples_per_second(times: Sequence[float] | NDArray[np.float64]) -> float | None:
+def _samples_per_second(
+    times: Sequence[float] | NDArray[np.float64],
+) -> float | None:
     """Return the samples per second of the sample ``times`` in seconds.
 
     - If the times span no time, return None.
@@ -280,9 +293,9 @@ def _samples_per_second(times: Sequence[float] | NDArray[np.float64]) -> float |
 def _unwrapped_values(series: TimedSeries, key: str) -> NDArray[np.float64]:
     """Return the values of the number ``key`` of ``series``.
 
-    - If ``key`` is the angle of one of the window's own fits, unwrap its finite values
-      over the fit's period, so an angle that crosses the end of the fit's range
-      continues past it.
+    - If ``key`` is the angle of one of the window's own fits, unwrap its
+      finite values over the fit's period, so an angle that crosses the end of
+      the fit's range continues past it.
     """
     values = series.values[key]
     period = _PERIODS.get(series.fit)
@@ -295,7 +308,8 @@ def _unwrapped_values(series: TimedSeries, key: str) -> NDArray[np.float64]:
 
 
 def _decimals(value: float) -> int:
-    """Return how many decimals round ``value`` at its second significant digit.
+    """Return how many decimals round ``value`` at its second significant
+    digit.
 
     - If ``value`` is 0, return 0.
     """
@@ -322,7 +336,8 @@ def _mean_and_deviation(values: NDArray[np.float64], unit: str) -> str:
         return f"{mean:.4g} \N{PLUS-MINUS SIGN} 0 {unit}".strip()
     decimals = _decimals(deviation)
     return (
-        f"{mean:.{decimals}f} \N{PLUS-MINUS SIGN} {deviation:.{decimals}f} {unit}"
+        f"{mean:.{decimals}f} \N{PLUS-MINUS SIGN} {deviation:.{decimals}f} "
+        f"{unit}"
     ).strip()
 
 
@@ -341,7 +356,11 @@ class _Spread:
     def outline(self) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         """Return ``(x, y)`` points on the ellipse, closed."""
         return _ellipse_outline(
-            self.centre_x, self.centre_y, self.major, self.minor, self.angle_degrees
+            self.centre_x,
+            self.centre_y,
+            self.major,
+            self.minor,
+            self.angle_degrees,
         )
 
 
@@ -355,8 +374,8 @@ def _spread(x: NDArray[np.float64], y: NDArray[np.float64]) -> _Spread | None:
         return None
     x, y = x[finite], y[finite]
     variances, axes = np.linalg.eigh(np.cov(x, y))
-    # eigh sorts the variances from the smallest, so the long axis comes last. Rounding
-    # can leave a zero variance slightly negative.
+    # eigh sorts the variances from the smallest, so the long axis comes last.
+    # Rounding can leave a zero variance slightly negative.
     minor, major = np.sqrt(np.clip(variances, 0.0, None))
     along_x, along_y = axes[:, 1]
     angle = math.degrees(math.atan2(along_y, along_x))
@@ -370,17 +389,19 @@ def _spread(x: NDArray[np.float64], y: NDArray[np.float64]) -> _Spread | None:
 
 
 def _rounded(value: float) -> str:
-    """Return ``value`` rounded at its second significant digit, like the +/- values."""
+    """Return ``value`` rounded at its second significant digit, like the +/-
+    values.
+    """
     return f"{value:.{_decimals(value)}f}"
 
 
 def _number(key: str, diameters: bool) -> tuple[str, str, float]:
-    """Return the label of the number ``key``, its unit on the page, and the SI units in
-    one of that unit.
+    """Return the label of the number ``key``, its unit on the page, and the SI
+    units in one of that unit.
 
     - If ``_NUMBERS`` lacks ``key``, return the key, no unit and 1.
-    - If ``diameters`` is True and the number is a radius, return the diameter's label
-      and half the SI units.
+    - If ``diameters`` is True and the number is a radius, return the
+      diameter's label and half the SI units.
     """
     label, unit, scale = _NUMBERS.get(key, (key, "", 1.0))
     if diameters and key in _DIAMETERS:
@@ -391,8 +412,9 @@ def _number(key: str, diameters: bool) -> tuple[str, str, float]:
 def _statistics_text(
     series: TimedSeries, key: str, spread: _Spread | None, diameters: bool
 ) -> str:
-    """Return the statistics of ``series`` as HTML: the samples, Centre x and Centre y,
-    the centres' 1 sigma ellipse ``spread`` and mean fit errors, and ``key``.
+    """Return the statistics of ``series`` as HTML: the samples, Centre x and
+    Centre y, the centres' 1 sigma ellipse ``spread`` and mean fit errors, and
+    ``key``.
 
     - If ``spread`` is None, leave out the ellipse's row.
     - If no sample has fit errors of its centre, leave out the fit errors' row.
@@ -408,8 +430,8 @@ def _statistics_text(
     centre_rows = []
     if spread is not None:
         text = (
-            f"{_rounded(spread.major)} and {_rounded(spread.minor)} \N{MICRO SIGN}m, "
-            f"{round(spread.angle_degrees)}\N{DEGREE SIGN}"
+            f"{_rounded(spread.major)} and {_rounded(spread.minor)} "
+            f"\N{MICRO SIGN}m, {round(spread.angle_degrees)}\N{DEGREE SIGN}"
         )
         centre_rows.append(("1\N{GREEK SMALL LETTER SIGMA} ellipse", text))
     errors = [series.errors[name] / 1e-6 for name in ("centre_x", "centre_y")]
@@ -476,7 +498,11 @@ class _SeriesPage:
         self._scatter_ellipse = pg.PlotCurveItem(pen=pg.mkPen("w", width=2))
         for item in (self._time_bars, self._time_curve, self._time_points):
             self.time_plot.addItem(item)
-        for item in (self._scatter_bars, self._scatter_points, self._scatter_ellipse):
+        for item in (
+            self._scatter_bars,
+            self._scatter_points,
+            self._scatter_ellipse,
+        ):
             self.scatter_plot.addItem(item)
         _match_window(graphics)
 
@@ -521,8 +547,8 @@ class _SeriesPage:
         layout.addWidget(panel)
 
     def set_keys(self, keys: tuple[str, ...]) -> None:
-        """Offer the numbers ``keys`` in the Plot box. Keep the chosen number if it is
-        among them.
+        """Offer the numbers ``keys`` in the Plot box. Keep the chosen number
+        if it is among them.
         """
         chosen = self.plot_box.currentData()
         self.plot_box.blockSignals(True)
@@ -541,11 +567,13 @@ class _SeriesPage:
 
     def show(self, series: TimedSeries | None) -> None:
         """Draw ``series``: the chosen number against time with its errors, the
-        centres with their errors and their 1 sigma ellipse, and the statistics.
+        centres with their errors and their 1 sigma ellipse, and the
+        statistics.
 
         - If ``series`` is None or lacks the chosen number, clear the plots.
         - If fewer than two samples have a beam, draw no ellipse.
-        - Unwrap an angle over the fit's period, in the plot and in the statistics.
+        - Unwrap an angle over the fit's period, in the plot and in the
+          statistics.
         """
         key = self.plot_box.currentData()
         if series is None or key not in series.values:
@@ -577,7 +605,9 @@ class _SeriesPage:
                 top=errors[barred],
                 bottom=errors[barred],
             )
-        x, y = (series.values[name] / 1e-6 for name in ("centre_x", "centre_y"))
+        x, y = (
+            series.values[name] / 1e-6 for name in ("centre_x", "centre_y")
+        )
         error_x, error_y = (
             series.errors[name] / 1e-6 for name in ("centre_x", "centre_y")
         )

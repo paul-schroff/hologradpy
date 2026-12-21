@@ -1,9 +1,11 @@
-"""Pixel crosstalk: the four models of Schroff et al., Optics Express 32, 48957 (2024).
+"""Pixel crosstalk: the four models of Schroff et al., Optics Express 32, 48957
+(2024).
 
-The properties that decide whether a fitted kernel means anything are checked here:
-a flat phase survives, the models conserve optical power, the phase the model believes
-the SLM displays is the phase the gray levels sent to the device impose, and the whole
-sub-pixel grid leaves the focal plane exactly where it was.
+The properties that decide whether a fitted kernel means anything are checked
+here: a flat phase survives, the models conserve optical power, the phase the
+model believes the SLM displays is the phase the gray levels sent to the device
+impose, and the whole sub-pixel grid leaves the focal plane exactly where it
+was.
 """
 
 from __future__ import annotations
@@ -64,7 +66,9 @@ def _geometry(resolution: tuple[int, int] = RESOLUTION) -> FieldGeometry:
 def _system(crosstalk=None, **kwargs) -> SLMFFT:
     return SLMFFT(
         input_geometry=_geometry(),
-        virtual_slm=VirtualSLM(full_scale_cycles=1.0, pixel_crosstalk=crosstalk),
+        virtual_slm=VirtualSLM(
+            full_scale_cycles=1.0, pixel_crosstalk=crosstalk
+        ),
         slm_field=PixelwiseSLMField(),
         focal_length=FOCAL_LENGTH,
         padded_resolution=(32, 32),
@@ -72,7 +76,7 @@ def _system(crosstalk=None, **kwargs) -> SLMFFT:
     )
 
 
-# --- the models themselves -------------------------------------------------------
+# --- the models themselves ---------------------------------------------------
 
 
 @pytest.mark.parametrize("upscale_factor", UPSCALE_FACTORS)
@@ -83,16 +87,18 @@ def test_a_flat_phase_comes_through_flat(
 ) -> None:
     """Nothing to smear, so nothing changes, right up to the border.
 
-    Exact for the neighbour model whatever its weights, since every difference is
-    zero, and exact for the convolutional ones through the normalized kernel and the
-    replicated edge.
+    Exact for the neighbour model whatever its weights, since every difference
+    is zero, and exact for the convolutional ones through the normalized kernel
+    and the replicated edge.
     """
     model = _models(upscale_factor)[name]
     smeared = model(torch.full(shape, 0.7))
 
     expected = (*shape[:-2], 6 * upscale_factor, 6 * upscale_factor)
     assert tuple(smeared.shape) == expected
-    torch.testing.assert_close(smeared, torch.full(expected, 0.7), atol=1e-5, rtol=0)
+    torch.testing.assert_close(
+        smeared, torch.full(expected, 0.7), atol=1e-5, rtol=0
+    )
 
 
 @pytest.mark.parametrize("upscale_factor", UPSCALE_FACTORS)
@@ -110,11 +116,14 @@ def test_the_kernel_is_the_right_size_and_sums_to_one(
 
 
 @pytest.mark.parametrize("name", MODEL_IDS)
-def test_one_pixel_reaches_only_as_far_as_the_fringing_field(name: str) -> None:
+def test_one_pixel_reaches_only_as_far_as_the_fringing_field(
+    name: str,
+) -> None:
     """A phase step on one SLM pixel leaves the rest of the grid untouched.
 
-    The kernel spans three SLM pixels, so the reach beyond that pixel's own block is
-    half a kernel, and everything past it stays exactly as the flat background.
+    The kernel spans three SLM pixels, so the reach beyond that pixel's own
+    block is half a kernel, and everything past it stays exactly as the flat
+    background.
     """
     upscale_factor = 3
     model = _models(upscale_factor)[name]
@@ -143,13 +152,14 @@ def test_one_pixel_reaches_only_as_far_as_the_fringing_field(name: str) -> None:
 def test_a_batch_is_the_same_as_one_pattern_at_a_time(
     name: str, leading: tuple[int, ...]
 ) -> None:
-    """Every leading axis is carried through untouched, with content that would show a
-    mix-up.
+    """Every leading axis is carried through untouched, with content that would
+    show a mix-up.
 
     The models collapse the leading axes to reach ``conv2d`` and put them back
     afterwards. A flat phase, or a kernel left at its identity, hides a wrong
-    reshape, so this uses random patterns and a random kernel. The two leading ranks
-    are the batch of patterns and the per-wavelength phase ``ZernikeSLM`` produces.
+    reshape, so this uses random patterns and a random kernel. The two leading
+    ranks are the batch of patterns and the per-wavelength phase ``ZernikeSLM``
+    produces.
     """
     generator = torch.Generator().manual_seed(4)
     patterns = torch.rand((*leading, 7, 7), generator=generator) * 2 * torch.pi
@@ -161,7 +171,9 @@ def test_a_batch_is_the_same_as_one_pattern_at_a_time(
             3, 3, init_kernel=torch.rand((9, 9), generator=generator)
         ),
         "neighbour": lambda: NeighbourDifferenceCrosstalk(
-            3, 3, init_transitions=torch.rand((8, 3, 3), generator=generator) * 0.2
+            3,
+            3,
+            init_transitions=torch.rand((8, 3, 3), generator=generator) * 0.2,
         ),
     }[name]()
 
@@ -172,11 +184,13 @@ def test_a_batch_is_the_same_as_one_pattern_at_a_time(
 
 
 def test_model_one_matches_the_published_kernel_construction() -> None:
-    """Model I against a plain transcription of Eq. 9, at the fitted values of the
-    paper. Pins the frequency grid, the magnitude, and the normalization.
+    """Model I against a plain transcription of Eq. 9, at the fitted values of
+    the paper. Pins the frequency grid, the magnitude, and the normalization.
     """
 
-    def published(pitch: float, upscale: int, extent: int, order, width) -> np.ndarray:
+    def published(
+        pitch: float, upscale: int, extent: int, order, width
+    ) -> np.ndarray:
         size = upscale * extent
         maximum = 1 / (pitch * extent)
         line = np.arange(-size / 2, size / 2, 1.0) * maximum
@@ -188,10 +202,17 @@ def test_model_one_matches_the_published_kernel_construction() -> None:
         kernel = np.abs(np.fft.fftshift(np.fft.ifft2(profile)))
         return kernel / kernel.sum()
 
-    # The pitch cancels out of the construction, so the same kernel comes out of both.
+    # The pitch cancels out of the construction, so the same kernel comes out
+    # of both.
     for pitch in (12.5e-6, 8e-6):
-        for upscale, order, width in [(3, 1.20, 2.03), (5, 2.3, 0.92), (7, 1.8, 1.24)]:
-            model = SuperGaussianCrosstalk(upscale, 3, order=order, width=width)
+        for upscale, order, width in [
+            (3, 1.20, 2.03),
+            (5, 2.3, 0.92),
+            (7, 1.8, 1.24),
+        ]:
+            model = SuperGaussianCrosstalk(
+                upscale, 3, order=order, width=width
+            )
             np.testing.assert_allclose(
                 model.kernel().detach().numpy(),
                 published(pitch, upscale, 3, order, width),
@@ -199,7 +220,7 @@ def test_model_one_matches_the_published_kernel_construction() -> None:
             )
 
 
-def test_the_piecewise_model_with_equal_half_axes_is_the_symmetric_one() -> None:
+def test_the_piecewise_model_with_equal_half_axes_is_symmetric() -> None:
     """Model II collapses onto Model I when the four half-axes agree."""
     symmetric = SuperGaussianCrosstalk(3, 3, order=1.4, width=1.7)
     piecewise = PiecewiseSuperGaussianCrosstalk(
@@ -214,10 +235,12 @@ def test_the_piecewise_model_with_equal_half_axes_is_the_symmetric_one() -> None
 
 
 def test_the_piecewise_model_puts_its_widths_on_the_axes_it_names() -> None:
-    """A narrow horizontal half-axis in frequency spreads the kernel horizontally.
+    """A narrow horizontal half-axis in frequency spreads the kernel
+    horizontally.
 
     A transposed frequency grid would put ``width_columns`` on the rows and go
-    unnoticed everywhere else, mirroring any asymmetric kernel loaded from a fit.
+    unnoticed everywhere else, mirroring any asymmetric kernel loaded from a
+    fit.
     """
 
     def spreads(width_rows, width_columns) -> tuple[float, float]:
@@ -255,8 +278,8 @@ def test_the_neighbour_model_starts_as_the_plain_upscale() -> None:
 
 
 def test_a_neighbour_weight_moves_phase_from_the_pixel_it_names() -> None:
-    """Turning on one transition matrix pulls each sub-pixel towards that neighbour
-    alone, by the fraction the matrix says.
+    """Turning on one transition matrix pulls each sub-pixel towards that
+    neighbour alone, by the fraction the matrix says.
     """
     upscale_factor = 3
     model = NeighbourDifferenceCrosstalk(upscale_factor, 3)
@@ -268,8 +291,8 @@ def test_a_neighbour_weight_moves_phase_from_the_pixel_it_names() -> None:
     phase[1, 2] = 1.0
     smeared = model(phase)
 
-    # Pixel (1, 1) sits one column left of the raised pixel, so its sub-pixel (1, 2)
-    # moves a quarter of the way there. Its other sub-pixels do not.
+    # Pixel (1, 1) sits one column left of the raised pixel, so its sub-pixel
+    # (1, 2) moves a quarter of the way there. Its other sub-pixels do not.
     assert float(smeared[1 * 3 + 1, 1 * 3 + 2]) == pytest.approx(0.25)
     assert float(smeared[1 * 3 + 0, 1 * 3 + 2]) == pytest.approx(0.0)
     # Pixel (1, 3) sits on the other side, so this weight does nothing for it.
@@ -281,7 +304,9 @@ def test_gradients_reach_every_parameter(name: str) -> None:
     """The fitting work that follows needs something to optimize."""
     model = _models(3)[name]
     generator = torch.Generator().manual_seed(1)
-    phase = (torch.rand((5, 5), generator=generator) * 2 * torch.pi).requires_grad_()
+    phase = (
+        torch.rand((5, 5), generator=generator) * 2 * torch.pi
+    ).requires_grad_()
 
     model(phase).pow(2).sum().backward()
 
@@ -295,10 +320,10 @@ def test_gradients_reach_every_parameter(name: str) -> None:
 def test_gradients_reach_the_slm_plane_through_the_sub_pixel_grid() -> None:
     """The grid adapter has to hand its output on as an on-graph field.
 
-    The stage after it multiplies through ``__torch_dispatch__``, so an adapter that
-    wrapped its result as an autograd leaf would strand every SLM-plane parameter with
-    no gradient and no error at all. The wavefront fit turns on exactly those
-    parameters, so it would silently optimize nothing.
+    The stage after it multiplies through ``__torch_dispatch__``, so an adapter
+    that wrapped its result as an autograd leaf would strand every SLM-plane
+    parameter with no gradient and no error at all. The wavefront fit turns on
+    exactly those parameters, so it would silently optimize nothing.
     """
 
     def slm_field_gradients(crosstalk):
@@ -312,12 +337,17 @@ def test_gradients_reach_the_slm_plane_through_the_sub_pixel_grid() -> None:
         for parameter in system.slm_field.parameters():
             parameter.requires_grad_(True)
         image = system().intensity
-        # Weighted by position, so where the light lands matters and the phase counts.
+        # Weighted by position, so where the light lands matters and the phase
+        # counts.
         weights = torch.linspace(0.0, 1.0, image.shape[-1])
         (image * weights).sum().backward()
         return system.slm_field.amplitude.grad, system.slm_field.phase.grad
 
-    for crosstalk in (None, SuperGaussianCrosstalk(3, 3), FreeKernelCrosstalk(2, 3)):
+    for crosstalk in (
+        None,
+        SuperGaussianCrosstalk(3, 3),
+        FreeKernelCrosstalk(2, 3),
+    ):
         amplitude, phase = slm_field_gradients(crosstalk)
         label = type(crosstalk).__name__
         assert amplitude is not None, label
@@ -343,13 +373,18 @@ def test_crosstalk_grows_with_the_spatial_frequency_of_the_pattern() -> None:
         phase = (2 * torch.pi * cycles / 32 * columns).expand(32, 32)
         wrapped = phase % (2 * torch.pi)
         smearing.append(
-            float((model(wrapped) - model.repeat_pixels(wrapped)).pow(2).mean().sqrt())
+            float(
+                (model(wrapped) - model.repeat_pixels(wrapped))
+                .pow(2)
+                .mean()
+                .sqrt()
+            )
         )
 
     assert smearing[0] < smearing[1] < smearing[2]
 
 
-# --- resampling ------------------------------------------------------------------
+# --- resampling --------------------------------------------------------------
 
 
 @pytest.mark.parametrize("resolution", [7, 8, 9, 16])
@@ -357,7 +392,9 @@ def test_crosstalk_grows_with_the_spatial_frequency_of_the_pattern() -> None:
 def test_fft_resample_is_exact_for_what_the_coarse_grid_resolves(
     resolution: int, factor: int
 ) -> None:
-    """A mode the coarse grid already carries lands on the fine grid untouched."""
+    """A mode the coarse grid already carries lands on the fine grid
+    untouched.
+    """
     fine = resolution * factor
 
     def mode(size: int) -> torch.Tensor:
@@ -384,7 +421,10 @@ def test_fft_resample_returns_a_complex_field_to_where_it_started(
 
     upscaled = fft_resample(field, (resolution * 3, resolution * 3))
     torch.testing.assert_close(
-        fft_resample(upscaled, (resolution, resolution)), field, atol=1e-12, rtol=0
+        fft_resample(upscaled, (resolution, resolution)),
+        field,
+        atol=1e-12,
+        rtol=0,
     )
 
 
@@ -403,7 +443,8 @@ def test_the_grid_adapter_keeps_the_plane_the_same_size(factor: int) -> None:
         length * factor for length in RESOLUTION
     )
     torch.testing.assert_close(
-        resampled.pixel_size * torch.tensor(resampled.resolution, dtype=torch.float32),
+        resampled.pixel_size
+        * torch.tensor(resampled.resolution, dtype=torch.float32),
         field.pixel_size * torch.tensor(RESOLUTION, dtype=torch.float32),
     )
     if factor == 1:
@@ -430,18 +471,18 @@ def test_the_grid_adapter_caches_only_when_asked() -> None:
     assert uncached(field) is not uncached(field)
 
 
-# --- the wrap has to be the one the hardware uses --------------------------------
+# --- the wrap has to be the one the hardware uses ----------------------------
 
 
 @pytest.mark.parametrize("full_scale_cycles", [0.6, 1.0, 1.5, 2.0])
 def test_the_model_and_the_device_wrap_on_the_same_pixels(
     full_scale_cycles: float,
 ) -> None:
-    """The phase a simulation believes it displays is the phase the levels sent to the
-    device impose.
+    """The phase a simulation believes it displays is the phase the levels sent
+    to the device impose.
 
-    Without this the crosstalk convolution smears across a step the SLM puts somewhere
-    else, and a fitted kernel means nothing.
+    Without this the crosstalk convolution smears across a step the SLM puts
+    somewhere else, and a fitted kernel means nothing.
     """
     virtual_slm = VirtualSLM(full_scale_cycles=full_scale_cycles)
     virtual_slm(
@@ -460,7 +501,9 @@ def test_the_model_and_the_device_wrap_on_the_same_pixels(
 
     believed = virtual_slm.get_phase().double()
     sent = virtual_slm.phase_to_levels(believed)
-    imposed = virtual_slm.levels_to_phase(torch.as_tensor(sent.astype(np.float64)))
+    imposed = virtual_slm.levels_to_phase(
+        torch.as_tensor(sent.astype(np.float64))
+    )
 
     # One gray level of slack, since the levels are whole numbers.
     number_of_levels = virtual_slm.phase_response.number_of_levels
@@ -477,7 +520,9 @@ def test_a_measured_response_wraps_where_its_table_ends() -> None:
     levels = np.arange(256)
     response = LookupResponse(
         bitdepth=8,
-        phases=-2.4 * np.pi * (0.5 - 0.5 * np.cos(np.pi * levels / levels[-1])),
+        phases=-2.4
+        * np.pi
+        * (0.5 - 0.5 * np.cos(np.pi * levels / levels[-1])),
     )
     virtual_slm = VirtualSLM(phase_response=response)
     virtual_slm(
@@ -498,9 +543,11 @@ def test_a_measured_response_wraps_where_its_table_ends() -> None:
 
 
 @pytest.mark.parametrize("full_scale_cycles", [0.6, 1.0, 1.5])
-def test_a_level_means_the_phase_the_response_says(full_scale_cycles: float) -> None:
-    """A response is at zero phase at level zero and ``full_scale_cycles`` cycles of
-    delay at full scale.
+def test_a_level_means_the_phase_the_response_says(
+    full_scale_cycles: float,
+) -> None:
+    """A response is at zero phase at level zero and ``full_scale_cycles``
+    cycles of delay at full scale.
     """
     response = LinearResponse(bitdepth=8, full_scale_cycles=full_scale_cycles)
 
@@ -520,7 +567,9 @@ def test_quantizing_holds_the_phase_on_whole_levels() -> None:
         )
     )
     generator = torch.Generator().manual_seed(5)
-    virtual_slm.set_phase(torch.rand(RESOLUTION, generator=generator) * 2 * torch.pi)
+    virtual_slm.set_phase(
+        torch.rand(RESOLUTION, generator=generator) * 2 * torch.pi
+    )
 
     quantized = virtual_slm.apply_phase_transforms(virtual_slm.get_phase())
     levels = virtual_slm.phase_response.to_levels(quantized)
@@ -528,11 +577,14 @@ def test_quantizing_holds_the_phase_on_whole_levels() -> None:
     torch.testing.assert_close(levels, levels.round(), atol=1e-4, rtol=0)
     # Applying it again changes nothing.
     torch.testing.assert_close(
-        virtual_slm.apply_phase_transforms(quantized), quantized, atol=1e-5, rtol=0
+        virtual_slm.apply_phase_transforms(quantized),
+        quantized,
+        atol=1e-5,
+        rtol=0,
     )
 
 
-# --- the SLM stage on a sub-pixel grid -------------------------------------------
+# --- the SLM stage on a sub-pixel grid ---------------------------------------
 
 
 def test_the_slm_keeps_one_pattern_value_per_real_pixel() -> None:
@@ -558,7 +610,8 @@ def test_the_slm_keeps_one_pattern_value_per_real_pixel() -> None:
     with pytest.raises(ValueError, match="does not match the SLM resolution"):
         virtual_slm.set_phase(torch.zeros(fine))
 
-    # The pattern grid is the SLM's own, coarser than the field's by the factor.
+    # The pattern grid is the SLM's own, coarser than the field's by the
+    # factor.
     grid_x, _ = virtual_slm.get_slm_grid()
     assert tuple(grid_x.shape) == RESOLUTION
     fine_x, _ = virtual_slm.get_spatial_grid_input()
@@ -567,7 +620,8 @@ def test_the_slm_keeps_one_pattern_value_per_real_pixel() -> None:
 
 def test_an_slm_stage_refuses_a_field_it_cannot_divide() -> None:
     virtual_slm = VirtualSLM(
-        full_scale_cycles=1.0, pixel_crosstalk=FreeKernelCrosstalk(upscale_factor=3)
+        full_scale_cycles=1.0,
+        pixel_crosstalk=FreeKernelCrosstalk(upscale_factor=3),
     )
     with pytest.raises(ValueError, match="GridAdapter"):
         virtual_slm(
@@ -580,8 +634,8 @@ def test_an_slm_stage_refuses_a_field_it_cannot_divide() -> None:
 
 
 def test_an_slm_stage_refuses_a_factor_that_divides_but_disagrees() -> None:
-    """A factor that happens to divide the resolution still has to land on the real
-    pitch, or the model is describing a different SLM.
+    """A factor that happens to divide the resolution still has to land on the
+    real pitch, or the model is describing a different SLM.
     """
 
     class _Device:
@@ -601,7 +655,7 @@ def test_an_slm_stage_refuses_a_factor_that_divides_but_disagrees() -> None:
         )
 
 
-# --- whole systems ---------------------------------------------------------------
+# --- whole systems -----------------------------------------------------------
 
 
 @pytest.mark.parametrize("name", MODEL_IDS)
@@ -609,11 +663,13 @@ def test_an_slm_stage_refuses_a_factor_that_divides_but_disagrees() -> None:
 def test_the_focal_plane_stays_put_under_the_sub_pixel_grid(
     name: str, upscale_factor: int
 ) -> None:
-    """A blazed grating lands in the same place with the sub-pixel grid as without it.
+    """A blazed grating lands in the same place with the sub-pixel grid as
+    without it.
 
-    The sub-pixel grid makes the focal plane larger, so the position is measured from
-    its center. The check that the padded resolution scaled with the upscale factor:
-    without that the focal-plane pixel would grow and the spot would move in.
+    The sub-pixel grid makes the focal plane larger, so the position is
+    measured from its center. The check that the padded resolution scaled with
+    the upscale factor: without that the focal-plane pixel would grow and the
+    spot would move in.
     """
 
     def first_order(crosstalk) -> tuple[int, int]:
@@ -645,12 +701,14 @@ def test_no_optical_power_is_created_or_lost(name: str) -> None:
     plain()
     plain.virtual_slm.set_phase(system.virtual_slm.get_phase())
 
-    assert float(system().power()) == pytest.approx(float(plain().power()), rel=1e-4)
+    assert float(system().power()) == pytest.approx(
+        float(plain().power()), rel=1e-4
+    )
 
 
 def test_the_reorder_leaves_a_system_without_crosstalk_alone() -> None:
-    """The beam and the displayed phase are diagonal multiplies, so running the beam
-    first is the same calculation.
+    """The beam and the displayed phase are diagonal multiplies, so running the
+    beam first is the same calculation.
     """
     system = _system(None)
     system()
@@ -703,9 +761,9 @@ def test_the_crosstalk_follows_the_field_onto_its_device_and_dtype() -> None:
     """The kernel is sized at construction, so it starts on the CPU in single
     precision and has to catch up with the field on the first forward.
 
-    A system built for CUDA is never moved with ``.to(device)`` in the examples: its
-    geometry carries the device and every module builds its state to match. A kernel
-    left behind makes ``conv2d`` raise on the first frame.
+    A system built for CUDA is never moved with ``.to(device)`` in the
+    examples: its geometry carries the device and every module builds its state
+    to match. A kernel left behind makes ``conv2d`` raise on the first frame.
     """
     virtual_slm = VirtualSLM(
         full_scale_cycles=1.0, pixel_crosstalk=FreeKernelCrosstalk(2, 3)
@@ -739,11 +797,13 @@ def test_a_system_with_crosstalk_survives_a_checkpoint(tmp_path) -> None:
     torch.testing.assert_close(reopened().as_tensor(), system().as_tensor())
 
 
-# --- the simulated SLM carries it, the retrieval model does not ------------------
+# --- the simulated SLM carries it, the retrieval model does not --------------
 
 
 def _simulated_pair(pixel_crosstalk: PixelCrosstalk | None):
-    """An SLM and a simulated camera sharing it, as the feedback example builds them."""
+    """An SLM and a simulated camera sharing it, as the feedback example builds
+    them.
+    """
     geometry = _geometry()
     slm = SimulatedSLMTorch(
         input_geometry=geometry, bitdepth=8, pixel_crosstalk=pixel_crosstalk
@@ -772,11 +832,14 @@ def _simulated_pair(pixel_crosstalk: PixelCrosstalk | None):
     return slm, camera, model
 
 
-def test_the_slm_carries_crosstalk_the_retrieval_model_knows_nothing_about() -> None:
-    slm, camera, model = _simulated_pair(SuperGaussianCrosstalk(upscale_factor=3))
+def test_the_slm_carries_crosstalk_unknown_to_the_retrieval_model() -> None:
+    slm, camera, model = _simulated_pair(
+        SuperGaussianCrosstalk(upscale_factor=3)
+    )
     crosstalk = model.virtual_slm.pixel_crosstalk
 
-    # The camera keeps the model it was handed, on the sub-pixel grid of the SLM.
+    # The camera keeps the model it was handed, on the sub-pixel grid of the
+    # SLM.
     assert camera.slm_camera_model is model
     assert model.virtual_slm is slm.virtual_slm
     assert isinstance(crosstalk, SuperGaussianCrosstalk)
@@ -810,8 +873,8 @@ def test_crosstalk_leaves_the_camera_geometry_unchanged() -> None:
 
 
 def test_a_phase_set_before_any_capture_reaches_the_sub_pixel_camera() -> None:
-    """``SimulatedSLMTorch`` builds its virtual SLM from the SLM plane, which is
-    coarser than the field the stage reads once crosstalk is fitted.
+    """``SimulatedSLMTorch`` builds its virtual SLM from the SLM plane, which
+    is coarser than the field the stage reads once crosstalk is fitted.
     """
     slm, camera, _ = _simulated_pair(SuperGaussianCrosstalk(upscale_factor=3))
 
@@ -824,12 +887,12 @@ def test_a_phase_set_before_any_capture_reaches_the_sub_pixel_camera() -> None:
 
 
 def test_crosstalk_costs_a_blazed_grating_its_efficiency() -> None:
-    """The mechanism the paper describes: crosstalk takes light out of the first order
-    of a blazed grating and leaves it undiffracted, and the loss grows with the spatial
-    frequency of the grating.
+    """The mechanism the paper describes: crosstalk takes light out of the
+    first order of a blazed grating and leaves it undiffracted, and the loss
+    grows with the spatial frequency of the grating.
 
-    Measured as the excess over the same system without crosstalk, since a finite
-    aperture puts light at the center whatever the SLM does.
+    Measured as the excess over the same system without crosstalk, since a
+    finite aperture puts light at the center whatever the SLM does.
     """
     slm_resolution = (96, 120)
     camera_resolution = (240, 240)
@@ -837,7 +900,9 @@ def test_crosstalk_costs_a_blazed_grating_its_efficiency() -> None:
     def undiffracted_fraction(crosstalk, cycles: float) -> float:
         system = SLMCZT(
             input_geometry=_geometry(slm_resolution),
-            virtual_slm=VirtualSLM(full_scale_cycles=1.0, pixel_crosstalk=crosstalk),
+            virtual_slm=VirtualSLM(
+                full_scale_cycles=1.0, pixel_crosstalk=crosstalk
+            ),
             camera_resolution=camera_resolution,
             camera_pixel_size=(20e-6, 20e-6),
             focal_length=FOCAL_LENGTH,
@@ -856,8 +921,9 @@ def test_crosstalk_costs_a_blazed_grating_its_efficiency() -> None:
         ].sum()
         return float(undiffracted / image.sum())
 
-    # The square pixel on its own leaves the undiffracted order where it was. Only the
-    # smearing feeds it, so the excess over that baseline is the crosstalk.
+    # The square pixel on its own leaves the undiffracted order where it was.
+    # Only the smearing feeds it, so the excess over that baseline is the
+    # crosstalk.
     def excess(cycles: float) -> float:
         smeared = undiffracted_fraction(SuperGaussianCrosstalk(3, 3), cycles)
         square_pixel = undiffracted_fraction(FreeKernelCrosstalk(3, 3), cycles)

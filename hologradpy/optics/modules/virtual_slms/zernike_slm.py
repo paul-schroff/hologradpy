@@ -30,9 +30,9 @@ class ZernikeSLM(VirtualSLMBase):
     """A virtual SLM with its phase parametrized by learnable Zernike
     coefficients, with an independent set of coefficients per wavelength.
 
-    It learns ``(n_wavelengths, n_coefficients)`` Zernike coefficients. The desired
-    phase is reconstructed from a fixed Zernike basis built lazily for the input
-    field's resolution.
+    It learns ``(n_wavelengths, n_coefficients)`` Zernike coefficients. The
+    desired phase is reconstructed from a fixed Zernike basis built lazily for
+    the input field's resolution.
     """
 
     def __init__(
@@ -46,8 +46,8 @@ class ZernikeSLM(VirtualSLMBase):
     ) -> None:
         """
         Args:
-            full_scale_cycles: The phase the SLM reaches at full scale, in cycles.
-                Ignored when ``phase_response`` is given.
+            full_scale_cycles: The phase the SLM reaches at full scale, in
+                cycles. Ignored when ``phase_response`` is given.
             number_of_radial_orders: Number of radial Zernike orders to
                 include (orders ``0 .. number_of_radial_orders - 1``).
             initial_coefficients: Optional initial coefficients. May be a 1D
@@ -58,8 +58,9 @@ class ZernikeSLM(VirtualSLMBase):
             unit_disk_mode: How the unit disk maps onto the resolution
                 (``"fill"`` covers the corners, ``"fit"`` inscribes it).
             phase_response: The gray level to phase curve of the device, which
-                :meth:`apply_phase_transforms` wraps the reconstructed phase into.
-                Defaults to a linear response built from ``full_scale_cycles``.
+                :meth:`apply_phase_transforms` wraps the reconstructed phase
+                into. Defaults to a linear response built from
+                ``full_scale_cycles``.
         """
         super().__init__(
             full_scale_cycles=full_scale_cycles, phase_response=phase_response
@@ -70,7 +71,9 @@ class ZernikeSLM(VirtualSLMBase):
         self.convention: Conventions = convention
         self.unit_disk_mode: UnitDiskMode = unit_disk_mode
 
-    def lazy_init(self: ZernikeSLM, complex_amplitude: ComplexAmplitude) -> None:
+    def lazy_init(
+        self: ZernikeSLM, complex_amplitude: ComplexAmplitude
+    ) -> None:
         self.prepare_crosstalk(complex_amplitude)
         number_of_wavelengths = complex_amplitude.number_of_wavelengths
 
@@ -116,9 +119,11 @@ class ZernikeSLM(VirtualSLMBase):
         wrapped = response.phase_at(response.fraction_at(phase))
         return super().apply_phase_transforms(wrapped)
 
-    def align_phase(self, phase: torch.Tensor, field_ndim: int) -> torch.Tensor:
-        """The phase here is per wavelength, so the wavelength axis goes at dim -3 and
-        broadcasts over any leading batch axes.
+    def align_phase(
+        self, phase: torch.Tensor, field_ndim: int
+    ) -> torch.Tensor:
+        """The phase here is per wavelength, so the wavelength axis goes at dim
+        -3 and broadcasts over any leading batch axes.
         """
         return broadcast_wavelength_operand(phase, field_ndim)
 

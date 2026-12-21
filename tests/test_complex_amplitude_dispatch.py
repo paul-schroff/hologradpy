@@ -1,9 +1,9 @@
 """Dispatch paths of :class:`ComplexAmplitude`.
 
 The layout is ``(*batch, component, wavelength, H, W)``, and an operation that
-removes one of the two reserved axes leaves it. What these pin is where the boundary
-sits: which operations still return a field, which hand back plain values, and which
-argument lists the special-cased branches have to accept.
+removes one of the two reserved axes leaves it. What these pin is where the
+boundary sits: which operations still return a field, which hand back plain
+values, and which argument lists the special-cased branches have to accept.
 """
 
 from __future__ import annotations
@@ -16,7 +16,9 @@ from hologradpy.optics.complex_amplitude import ComplexAmplitude, require_field
 PIXEL_SIZE = (10e-6, 10e-6)
 
 
-def _field(shape: tuple[int, ...], number_of_wavelengths: int) -> ComplexAmplitude:
+def _field(
+    shape: tuple[int, ...], number_of_wavelengths: int
+) -> ComplexAmplitude:
     generator = torch.Generator().manual_seed(1)
     data = torch.randn(*shape, generator=generator, dtype=torch.complex64)
     wavelength = (
@@ -28,8 +30,9 @@ def _field(shape: tuple[int, ...], number_of_wavelengths: int) -> ComplexAmplitu
 
 
 def test_a_slice_with_the_schema_defaults_left_out_is_accepted() -> None:
-    """``torch.gradient`` calls ``aten.slice.Tensor(self, dim, start)`` with three
-    arguments, so ``end`` and ``step`` have to take their schema defaults.
+    """``torch.gradient`` calls ``aten.slice.Tensor(self, dim, start)`` with
+    three arguments, so ``end`` and ``step`` have to take their schema
+    defaults.
     """
     field = _field((1, 2, 8, 8), 2)
 
@@ -50,7 +53,7 @@ def test_slicing_the_wavelength_axis_carries_its_metadata() -> None:
     torch.testing.assert_close(one.pixel_size, field.pixel_size[1:])
 
 
-def test_slicing_the_component_axis_keeps_a_field_while_the_count_is_legal() -> None:
+def test_slicing_the_component_axis_keeps_a_field_for_a_legal_count() -> None:
     field = _field((3, 2, 8, 8), 2)
 
     one = field[0:1]
@@ -63,7 +66,9 @@ def test_slicing_the_component_axis_keeps_a_field_while_the_count_is_legal() -> 
 
 
 def test_selecting_a_reserved_axis_gives_plain_values() -> None:
-    """Selecting drops the axis, which leaves the layout. ``narrow`` keeps the rank."""
+    """Selecting drops the axis, which leaves the layout. ``narrow`` keeps the
+    rank.
+    """
     field = _field((3, 2, 8, 8), 2)
 
     assert not isinstance(field[0], ComplexAmplitude)
@@ -83,9 +88,9 @@ def test_selecting_a_batch_element_keeps_the_field() -> None:
 
 
 def test_reducing_a_reserved_axis_gives_plain_values() -> None:
-    """A sum over the components or the wavelengths is not a field, whatever the
-    resulting shape looks like. The batch length here is three, which the shape rule
-    alone mistakes for a field vector.
+    """A sum over the components or the wavelengths is not a field, whatever
+    the resulting shape looks like. The batch length here is three, which the
+    shape rule alone mistakes for a field vector.
     """
     field = _field((3, 1, 2, 8, 8), 2)
 
@@ -114,14 +119,16 @@ def test_with_geometry_keeps_the_pose() -> None:
 
     moved = field.with_geometry(pixel_size=(20e-6, 20e-6))
 
-    torch.testing.assert_close(moved.geometry.origin, torch.tensor([0.0, 0.0, 1e-3]))
+    torch.testing.assert_close(
+        moved.geometry.origin, torch.tensor([0.0, 0.0, 1e-3])
+    )
     torch.testing.assert_close(moved.geometry.rotation, torch.eye(3))
     assert float(moved.pixel_size[0, 0]) == pytest.approx(20e-6)
 
 
 def test_a_scalar_field_modulates_a_field_vector() -> None:
-    """A lens, a mask and an SLM phase are scalar, so they must broadcast over the
-    components of a field vector.
+    """A lens, a mask and an SLM phase are scalar, so they must broadcast over
+    the components of a field vector.
     """
     vector = _field((3, 1, 8, 8), 1)
     scalar = _field((1, 1, 8, 8), 1)
@@ -136,8 +143,8 @@ def test_a_scalar_field_modulates_a_field_vector() -> None:
 
 
 def test_require_field_returns_a_field_and_rejects_plain_values() -> None:
-    """``require_field`` returns a result that kept the layout of a field, and raises a
-    TypeError for a selection that dropped a reserved axis.
+    """``require_field`` returns a result that kept the layout of a field, and
+    raises a TypeError for a selection that dropped a reserved axis.
     """
     field = _field((3, 2, 8, 8), 2)
     scaled = field * 2.0

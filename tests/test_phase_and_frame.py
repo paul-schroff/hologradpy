@@ -1,8 +1,10 @@
-"""The last phase of an SLM, the last frame of a camera, and the record pairing them.
+"""The last phase of an SLM, the last frame of a camera, and the record pairing
+them.
 
-``SLM.set_phase`` keeps the phase it displayed and ``Camera.get_image`` the frame it
-captured, so both are still there after a routine raises. ``PhaseAndFrame`` records the
-two together, saves them, and draws them side by side.
+``SLM.set_phase`` keeps the phase it displayed and ``Camera.get_image`` the
+frame it captured, so both are still there after a routine raises.
+``PhaseAndFrame`` records the two together, saves them, and draws them side by
+side.
 """
 
 from __future__ import annotations
@@ -52,7 +54,9 @@ def _slm():
 
 
 def _ramp() -> NDArray[np.float64]:
-    return np.linspace(0.0, 3.0, np.prod(SLM_RESOLUTION)).reshape(SLM_RESOLUTION)
+    return np.linspace(0.0, 3.0, np.prod(SLM_RESOLUTION)).reshape(
+        SLM_RESOLUTION
+    )
 
 
 def test_the_slm_keeps_the_phase_as_given_without_the_corrections() -> None:
@@ -81,7 +85,9 @@ def test_the_kept_phase_is_a_copy_that_levels_leave_alone() -> None:
 
 
 def test_the_camera_keeps_a_copy_of_the_frame_with_its_settings() -> None:
-    camera = _FixedCountsCamera(SENSOR_COUNTS, gain_bounds=(0.0, 10.0), gain=2.0)
+    camera = _FixedCountsCamera(
+        SENSOR_COUNTS, gain_bounds=(0.0, 10.0), gain=2.0
+    )
     assert camera.last_capture is None
     camera.set_exposure(2e-3)
     camera.set_roi(ROI(0, 0, 2, 4))
@@ -151,10 +157,14 @@ def test_an_empty_record_survives_a_save_and_a_load(tmp_path) -> None:
     PhaseAndFrame(None, None, None).save(tmp_path / "empty.asdf")
     loaded = PhaseAndFrame.load(tmp_path / "empty.asdf")
 
-    assert (loaded.phase, loaded.phase_timestamp, loaded.capture) == (None, None, None)
+    assert (loaded.phase, loaded.phase_timestamp, loaded.capture) == (
+        None,
+        None,
+        None,
+    )
 
 
-def test_the_visualizer_states_the_settings_and_the_overexposed_pixels() -> None:
+def test_the_visualizer_states_the_settings_and_overexposed_pixels() -> None:
     camera = _FixedCountsCamera(SENSOR_COUNTS)
     camera.get_image()
     capture = camera.last_capture

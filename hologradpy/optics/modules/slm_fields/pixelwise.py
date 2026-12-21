@@ -30,16 +30,20 @@ class PixelwiseSLMField(SLMField):
     ) -> None:
         """
         Args:
-            init_field: The field to start from. Defaults to a uniform one, built on the
-                first forward pass once the geometry is known.
+            init_field: The field to start from. Defaults to a uniform one,
+                built on the first forward pass once the geometry is known.
         """
         super().__init__()
         self.init_field: ComplexAmplitude | None = init_field
 
-    def lazy_init(self: PixelwiseSLMField, complex_amplitude: ComplexAmplitude) -> None:
+    def lazy_init(
+        self: PixelwiseSLMField, complex_amplitude: ComplexAmplitude
+    ) -> None:
         if self.init_field is None:
             self.init_field = ComplexAmplitude.from_geometry(
-                replace(complex_amplitude.geometry, number_of_components=SCALAR),
+                replace(
+                    complex_amplitude.geometry, number_of_components=SCALAR
+                ),
                 dtype=complex_amplitude.dtype,
             )
 
@@ -57,9 +61,9 @@ class PixelwiseSLMField(SLMField):
     def _stored_wavefront(
         init_field: ComplexAmplitude,
     ) -> Complex[Tensor, "H W"] | Complex[Tensor, "n_wavelengths H W"]:
-        """The values of ``init_field`` in the layout the parameters keep, which is
-        ``(H, W)`` for one wavelength and ``(n_wavelengths, H, W)`` otherwise, whatever
-        rank the field arrived with.
+        """The values of ``init_field`` in the layout the parameters keep,
+        which is ``(H, W)`` for one wavelength and ``(n_wavelengths, H, W)``
+        otherwise, whatever rank the field arrived with.
         """
         flat, _ = init_field.flatten_batch()  # (N, n_wavelengths, H, W)
         if flat.shape[0] != 1:
@@ -79,8 +83,8 @@ class PixelwiseSLMField(SLMField):
     def get_transmission(
         self: PixelwiseSLMField,
     ) -> Complex[Tensor, "H W"] | Complex[Tensor, "n_wavelengths H W"]:
-        """Complex transmission ``amplitude * exp(i * phase)``. The stored constant
-        field, applied as a per-pixel diagonal multiply.
+        """Complex transmission ``amplitude * exp(i * phase)``. The stored
+        constant field, applied as a per-pixel diagonal multiply.
         """
         return self.amplitude * torch.exp(1j * self.phase)
 
@@ -89,11 +93,9 @@ class PixelwiseSLMField(SLMField):
     ) -> Complex[Tensor, "H W"] | Complex[Tensor, "n_wavelengths H W"]:
         """The SLM-plane field this module represents.
 
-        The same thing as the transmission here, since the field is stored directly.
-        Named alongside :meth:`PSFSLMField.get_wavefront`, where the two differ, so a
-        caller can ask any SLM-plane field module for its wavefront without knowing how
-        it is parameterized.
+        The same thing as the transmission here, since the field is stored
+        directly. Named alongside :meth:`PSFSLMField.get_wavefront`, where the
+        two differ, so a caller can ask any SLM-plane field module for its
+        wavefront without knowing how it is parameterized.
         """
         return self.get_transmission()
-
-

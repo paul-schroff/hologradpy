@@ -1,28 +1,29 @@
-"""Gradient correctness for every OpticsModule, via ``torch.autograd.gradcheck``.
+"""Gradient correctness for every OpticsModule, via
+``torch.autograd.gradcheck``.
 
-``gradcheck`` compares the analytic gradient against central finite differences.
-For complex tensors it checks the conjugate Wirtinger derivative, which is the
-convention ``.grad`` uses, so a dropped conjugation, a flipped sign, a severed
-graph (gradient identically zero) and a NaN gradient are all first-class
-failures. That makes it a far stronger check than the ``torch.isfinite(grad)``
-assertions used elsewhere in this suite, which pass happily on a wildly wrong
-gradient.
+``gradcheck`` compares the analytic gradient against central finite
+differences. For complex tensors it checks the conjugate Wirtinger derivative,
+which is the convention ``.grad`` uses, so a dropped conjugation, a flipped
+sign, a severed graph (gradient identically zero) and a NaN gradient are all
+first-class failures. That makes it a far stronger check than the
+``torch.isfinite(grad)`` assertions used elsewhere in this suite, which pass
+happily on a wildly wrong gradient.
 
 Two details of the setup are load-bearing, and getting either wrong silently
 hides real bugs:
 
 1. **The probe field is built by dispatch**, as
-   ``ComplexAmplitude(constant) * exp(1j * phase)``, so the autograd graph lands
-   on the *wrapper* and ``_data`` is detached. That is what happens in a real
-   forward pass. Building the field directly from the leaf instead
-   (``ComplexAmplitude(exp(1j * phase))``) puts the graph on ``_data``, takes the
-   ``as_tensor`` fast path, and hides the whole severed-graph bug class.
+   ``ComplexAmplitude(constant) * exp(1j * phase)``, so the autograd graph
+   lands on the *wrapper* and ``_data`` is detached. That is what happens in a
+   real forward pass. Building the field directly from the leaf instead
+   (``ComplexAmplitude(exp(1j * phase))``) puts the graph on ``_data``, takes
+   the ``as_tensor`` fast path, and hides the whole severed-graph bug class.
 2. **Ordered pairs of modules are checked, not just single modules.** Every
    module passes on its own. The defects live at the seam between two modules,
    because the two families move the autograd graph differently.
 
-Everything runs in float64: ``gradcheck`` warns and fails on complex64 even when
-the gradient is correct.
+Everything runs in float64: ``gradcheck`` warns and fails on complex64 even
+when the gradient is correct.
 """
 
 from __future__ import annotations
@@ -59,8 +60,9 @@ PIXEL_SIZE: tuple[float, float] = (10e-6, 10e-6)
 WAVELENGTH = torch.tensor(800e-9, dtype=torch.float64)
 
 # gradcheck cost scales with the number of leaf elements, so the grid is kept
-# small. fast_mode uses a random projection instead of the full Jacobian: it was
-# verified to give an identical pass/fail verdict here at roughly 6x the speed.
+# small. fast_mode uses a random projection instead of the full Jacobian: it
+# was verified to give an identical pass/fail verdict here at roughly 6x the
+# speed.
 GRADCHECK_KWARGS = dict(
     eps=1e-6,
     atol=1e-7,
@@ -72,13 +74,13 @@ GRADCHECK_KWARGS = dict(
     nondet_tol=0.0,
 )
 
-# FINUFFT spreads and interpolates across threads, so the order it sums in varies
-# from run to run and the backward pass is not bit-reproducible. Measured over
-# eight repeats in float64 the spread is 1e-17 absolute against a gradient of
-# 2.6e-2 -- four ulps, i.e. summation order and nothing else. The tolerance below
-# is far above that and far below any error worth catching, and it applies only
-# to the chains that contain the NUFFT so every other module still has to be
-# exactly reproducible.
+# FINUFFT spreads and interpolates across threads, so the order it sums in
+# varies from run to run and the backward pass is not bit-reproducible.
+# Measured over eight repeats in float64 the spread is 1e-17 absolute against a
+# gradient of 2.6e-2 -- four ulps, i.e. summation order and nothing else. The
+# tolerance below is far above that and far below any error worth catching, and
+# it applies only to the chains that contain the NUFFT so every other module
+# still has to be exactly reproducible.
 NONDETERMINISTIC_MODULES = frozenset({"FourierLensNUFFT"})
 NONDETERMINISM_TOLERANCE = 1e-12
 
@@ -100,7 +102,9 @@ def double_precision():
 
 
 MODULE_FACTORIES: dict[str, callable] = {
-    "AngularSpectrum": lambda: AngularSpectrumMethod(propagation_distance=1e-3),
+    "AngularSpectrum": lambda: AngularSpectrumMethod(
+        propagation_distance=1e-3
+    ),
     "FourierLensCZT": lambda: FourierLensCZT(
         focal_length=0.1,
         resolution_out=RESOLUTION,
@@ -135,22 +139,24 @@ MODULE_FACTORIES: dict[str, callable] = {
 # The modules fall into two families that carry the autograd graph differently,
 # and the ordered-pair cases below exist to cover the seam between them:
 #
-# * resampling modules (the two Fourier lenses that zoom, and the warp) take the
-#   field out to a plain tensor through ``flatten_batch``, then rebuild a field
-#   with ``unflatten_batch``;
+# * resampling modules (the two Fourier lenses that zoom, and the warp) take
+#   the field out to a plain tensor through ``flatten_batch``, then rebuild a
+#   field with ``unflatten_batch``;
 # * every other module stays inside ``__torch_dispatch__``.
 #
-# A resampling module followed by a dispatch-based one used to lose the gradient
-# entirely, because ``unflatten_batch`` built the new field straight from the
-# constructor and ``_make_wrapper_subclass`` produces an autograd leaf.
-# ``ComplexAmplitude.from_tensor`` now bridges that crossing.
+# A resampling module followed by a dispatch-based one used to lose the
+# gradient entirely, because ``unflatten_batch`` built the new field straight
+# from the constructor and ``_make_wrapper_subclass`` produces an autograd
+# leaf. ``ComplexAmplitude.from_tensor`` now bridges that crossing.
 RESAMPLING_MODULES = frozenset(
     {"FourierLensCZT", "FourierLensNUFFT", "GeometricWarp"}
 )
 
 
 def _constant_field_data() -> torch.Tensor:
-    """A fixed, non-degenerate complex field to modulate the leaf phase onto."""
+    """A fixed, non-degenerate complex field to modulate the leaf phase
+    onto.
+    """
     generator = torch.Generator().manual_seed(0)
     amplitude = 0.6 + 0.4 * torch.rand(RESOLUTION, generator=generator)
     phase = 0.3 * torch.randn(RESOLUTION, generator=generator)
@@ -180,7 +186,9 @@ def _make_function(names: list[str]):
 def _check(names: list[str]) -> None:
     function = _make_function(names)
     generator = torch.Generator().manual_seed(1)
-    phase = (0.2 * torch.randn(RESOLUTION, generator=generator)).requires_grad_(True)
+    phase = (
+        0.2 * torch.randn(RESOLUTION, generator=generator)
+    ).requires_grad_(True)
 
     # Run once so every lazily initialized module builds its parameters before
     # the finite differences start.
@@ -197,7 +205,9 @@ def _check(names: list[str]) -> None:
     "name", [nufft_case(name) for name in sorted(MODULE_FACTORIES)]
 )
 def test_single_module_gradient_is_correct(name: str) -> None:
-    """Each module on its own differentiates correctly w.r.t. the input field."""
+    """Each module on its own differentiates correctly w.r.t. the input
+    field.
+    """
     _check([name])
 
 
@@ -205,22 +215,23 @@ def test_single_module_gradient_is_correct(name: str) -> None:
 def test_nufft_geometry_parameters_are_learnable() -> None:
     """The NUFFT lens learns its own focal-plane affine.
 
-    FINUFFT differentiates with respect to its sample points, so a gradient runs
-    all the way back through the trajectory to ``scale_factor`` / ``shift`` /
-    ``angle``. Two things have to hold and both are pinned here: the gradient
-    must exist at all (these are ordinary parameters, so a severed graph raises
-    nothing -- it silently yields ``None``), and it must be the right value,
-    which central differences supply.
+    FINUFFT differentiates with respect to its sample points, so a gradient
+    runs all the way back through the trajectory to ``scale_factor`` /
+    ``shift`` / ``angle``. Two things have to hold and both are pinned here:
+    the gradient must exist at all (these are ordinary parameters, so a severed
+    graph raises nothing -- it silently yields ``None``), and it must be the
+    right value, which central differences supply.
 
     The finite differences need the transform at ``eps=1e-14``. At the ``1e-6``
-    FINUFFT defaults to, the interpolation error is the same size as the change a
-    small step produces and the difference measures noise -- which is a statement
-    about the reference, not about the gradient, and the analytic values here are
-    identical either way.
+    FINUFFT defaults to, the interpolation error is the same size as the change
+    a small step produces and the difference measures noise -- which is a
+    statement about the reference, not about the gradient, and the analytic
+    values here are identical either way.
 
     The Kaiser-Bessel backend this replaced could not do any of it: its kernel
-    interpolation was not differentiable in the trajectory, so all three stayed at
-    ``None`` and the focal-plane affine could only be calibrated on the CZT lens.
+    interpolation was not differentiable in the trajectory, so all three stayed
+    at ``None`` and the focal-plane affine could only be calibrated on the CZT
+    lens.
     """
     field = ComplexAmplitude(_constant_field_data(), WAVELENGTH, PIXEL_SIZE)
     names = ("scale_factor", "shift", "angle")
@@ -239,7 +250,9 @@ def test_nufft_geometry_parameters_are_learnable() -> None:
         return lens(field).as_tensor().abs().pow(2).sum()
 
     lens = build()
-    parameters = [getattr(lens.focal_plane_partial_affine, name) for name in names]
+    parameters = [
+        getattr(lens.focal_plane_partial_affine, name) for name in names
+    ]
     for parameter in parameters:
         parameter.requires_grad_(True)
     analytic = torch.autograd.grad(cost(lens), parameters, allow_unused=True)
@@ -274,19 +287,22 @@ def test_nufft_geometry_parameters_are_learnable() -> None:
 def test_nufft_and_czt_agree_on_the_scale_and_shift_gradients() -> None:
     """Two independent evaluations of the same derivative, to seven digits.
 
-    ``scale_factor`` and ``shift`` move the focal-plane sample points in exactly
-    the same way for both lenses, so the exact chirp-z lens is a reference for the
-    interpolating one that shares none of its machinery. ``angle`` is left out:
-    the chirp-z lens rotates by shearing the padded field and the NUFFT rotates
-    its trajectory, which are the same map only up to the shear's own resampling,
-    so their derivatives in the angle are not the same number and never were.
+    ``scale_factor`` and ``shift`` move the focal-plane sample points in
+    exactly the same way for both lenses, so the exact chirp-z lens is a
+    reference for the interpolating one that shares none of its machinery.
+    ``angle`` is left out: the chirp-z lens rotates by shearing the padded
+    field and the NUFFT rotates its trajectory, which are the same map only up
+    to the shear's own resampling, so their derivatives in the angle are not
+    the same number and never were.
     """
     field = ComplexAmplitude(_constant_field_data(), WAVELENGTH, PIXEL_SIZE)
     names = ("scale_factor", "shift")
 
     def geometry_gradient(lens):
         lens(field)  # lazily initialize, on the device and dtype of the field
-        parameters = [getattr(lens.focal_plane_partial_affine, name) for name in names]
+        parameters = [
+            getattr(lens.focal_plane_partial_affine, name) for name in names
+        ]
         for parameter in parameters:
             parameter.requires_grad_(True)
         return torch.autograd.grad(
@@ -340,7 +356,9 @@ def test_from_tensor_keeps_the_graph_across_a_dispatch_op() -> None:
     assert bridged.abs().sum() > 0
 
     # The constructor is documented as leaving the field disconnected.
-    plain = gradient(lambda data: ComplexAmplitude(data, WAVELENGTH, PIXEL_SIZE))
+    plain = gradient(
+        lambda data: ComplexAmplitude(data, WAVELENGTH, PIXEL_SIZE)
+    )
     assert plain is None
 
 

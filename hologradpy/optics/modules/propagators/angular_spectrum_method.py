@@ -23,17 +23,22 @@ from ...complex_amplitude import (
 try:
     from pytorch_finufft.functional import finufft_type1
 except ImportError:
-    # Only propagate_to() needs it, so the propagator itself imports without it.
+    # Only propagate_to() needs it, so the propagator itself imports without
+    # it.
     finufft_type1 = None
 
 NUFFT_INSTALL_HINT = (
-    "AngularSpectrumMethod.propagate_to needs pytorch-finufft, which is an optional "
-    "dependency."
+    "AngularSpectrumMethod.propagate_to needs pytorch-finufft, which is an "
+    "optional dependency."
 )
 
 
-def _pose(geometry: FieldGeometry, device: torch.device) -> tuple[Tensor, Tensor]:
-    """A geometry's rotation and origin as float64 tensors with defaults when absent."""
+def _pose(
+    geometry: FieldGeometry, device: torch.device
+) -> tuple[Tensor, Tensor]:
+    """A geometry's rotation and origin as float64 tensors with defaults when
+    absent.
+    """
     rotation = (
         torch.eye(3, dtype=torch.float64, device=device)
         if geometry.rotation is None
@@ -54,12 +59,15 @@ QUANTILE_BUCKETS = 1024
 def _phase_step_quantile(
     step: Tensor, energy: Tensor, enclosed_energy: float
 ) -> Tensor:
-    """The phase step ``enclosed_energy`` of the energy stays inside, per wavelength.
+    """The phase step ``enclosed_energy`` of the energy stays inside, per
+    wavelength.
 
     Args:
-        step: ``(n_wavelengths, n_waves)`` phase steps per sample, non-negative.
+        step: ``(n_wavelengths, n_waves)`` phase steps per sample,
+            non-negative.
         energy: ``(n_wavelengths, n_waves)`` weight of each wave.
-        enclosed_energy: The share of the energy that has to sit inside the answer.
+        enclosed_energy: The share of the energy that has to sit inside the
+            answer.
 
     Returns:
         Tensor: ``(n_wavelengths,)`` phase steps in radians.
@@ -73,33 +81,51 @@ def _phase_step_quantile(
         .clamp(max=QUANTILE_BUCKETS - 1)
     )
     histogram = torch.zeros(
-        step.shape[0], QUANTILE_BUCKETS, dtype=energy.dtype, device=energy.device
+        step.shape[0],
+        QUANTILE_BUCKETS,
+        dtype=energy.dtype,
+        device=energy.device,
     ).scatter_add_(1, bucket, energy)
     # Energy in this bucket and every one beyond it.
     tail_energy = histogram.flip(-1).cumsum(-1).flip(-1)
-    within_allowance = tail_energy <= (1.0 - enclosed_energy) * tail_energy[:, :1]
+    within_allowance = (
+        tail_energy <= (1.0 - enclosed_energy) * tail_energy[:, :1]
+    )
     edge_bucket = torch.where(
         within_allowance.any(dim=-1),
         within_allowance.to(torch.uint8).argmax(dim=-1),
-        torch.full_like(within_allowance[:, 0], QUANTILE_BUCKETS, dtype=torch.long),
+        torch.full_like(
+            within_allowance[:, 0], QUANTILE_BUCKETS, dtype=torch.long
+        ),
     )
-    return edge_bucket.to(step.dtype) / QUANTILE_BUCKETS * largest_step.squeeze(-1)
+    return (
+        edge_bucket.to(step.dtype)
+        / QUANTILE_BUCKETS
+        * largest_step.squeeze(-1)
+    )
 
 
 def _nyquist_ratio(
-    points: Tensor, coefficients: Tensor, propagating: Tensor,
-    enclosed_energy: float
+    points: Tensor,
+    coefficients: Tensor,
+    propagating: Tensor,
+    enclosed_energy: float,
 ) -> tuple[float, float]:
     """The pitch as a multiple of the Nyquist pitch, per output axis."""
     energy = (coefficients.abs() ** 2 * propagating).sum(dim=0)
     steps = torch.stack(
         [
-            _phase_step_quantile(points[:, axis].abs(), energy, enclosed_energy)
+            _phase_step_quantile(
+                points[:, axis].abs(), energy, enclosed_energy
+            )
             for axis in range(2)
         ],
         dim=-1,
     )
-    return (float(steps[:, 0].max()) / torch.pi, float(steps[:, 1].max()) / torch.pi)
+    return (
+        float(steps[:, 0].max()) / torch.pi,
+        float(steps[:, 1].max()) / torch.pi,
+    )
 
 
 class AngularSpectrumMethod(OpticsModule):
@@ -110,9 +136,9 @@ class AngularSpectrumMethod(OpticsModule):
     zero-padded to ``padded_resolution`` before the transform to avoid circular
     convolution wraparound, then cropped back.
 
-    The transform to and from the angular-spectrum domain is an orthonormal FFT,
-    so it conserves energy and :meth:`adjoint`, which back-propagates with the
-    conjugate transfer function, is the exact conjugate transpose of
+    The transform to and from the angular-spectrum domain is an orthonormal
+    FFT, so it conserves energy and :meth:`adjoint`, which back-propagates with
+    the conjugate transfer function, is the exact conjugate transpose of
     :meth:`forward`. A zoomed or off-axis angular spectrum is
     :class:`AngularSpectrumSAFT`.
     """
@@ -128,7 +154,9 @@ class AngularSpectrumMethod(OpticsModule):
         super().__init__()
 
         self.propagation_distance: float = propagation_distance
-        self._padded_resolution_init: tuple[int, int] | None = padded_resolution
+        self._padded_resolution_init: tuple[int, int] | None = (
+            padded_resolution
+        )
 
     def lazy_init(
         self: AngularSpectrumMethod, complex_amplitude: ComplexAmplitude
@@ -137,7 +165,9 @@ class AngularSpectrumMethod(OpticsModule):
             self._padded_resolution_init, complex_amplitude.resolution
         )
 
-        self.register_buffer("phase_factor", self._get_phase_factor(complex_amplitude))
+        self.register_buffer(
+            "phase_factor", self._get_phase_factor(complex_amplitude)
+        )
 
     def _get_phase_factor(
         self: AngularSpectrumMethod, complex_amplitude: ComplexAmplitude
@@ -154,7 +184,9 @@ class AngularSpectrumMethod(OpticsModule):
         )
 
         # Per-wavelength wavenumber broadcast over the (padded) frequency grid.
-        wavenumber = complex_amplitude.wavenumber.reshape(-1, 1, 1).to(torch.float64)
+        wavenumber = complex_amplitude.wavenumber.reshape(-1, 1, 1).to(
+            torch.float64
+        )
         axial_frequency_squared = (
             wavenumber**2
             - frequency_grid_x.unsqueeze(0) ** 2
@@ -162,10 +194,13 @@ class AngularSpectrumMethod(OpticsModule):
         )
         # ``+ 0j`` allows the square root to go imaginary for evanescent waves.
         transfer_function = torch.exp(
-            1j * self.propagation_distance
+            1j
+            * self.propagation_distance
             * torch.sqrt(axial_frequency_squared + 0j)
         )
-        return ifftshift(transfer_function, dim=(-2, -1)).to(complex_amplitude.dtype_c)
+        return ifftshift(transfer_function, dim=(-2, -1)).to(
+            complex_amplitude.dtype_c
+        )
 
     def _propagate(
         self: AngularSpectrumMethod,
@@ -204,36 +239,42 @@ class AngularSpectrumMethod(OpticsModule):
         complex_amplitude: ComplexAmplitude,
         geometry: FieldGeometry,
     ) -> tuple[Tensor, Tensor, Tensor, Tensor]:
-        """Where to evaluate the plane-wave sum, ``E(p) = sum_j A_j exp(i k_j . p)``.
+        """Where to evaluate the plane-wave sum,
+        ``E(p) = sum_j A_j exp(i k_j . p)``.
 
-        Each wave vector is projected onto the two axes of the output grid, ``(k . u,
-        k . v)``. The result is a non-uniform point cloud, since the axial frequency,
-        ``kz = sqrt(k^2 - kx^2 - ky^2)``, varies nonlinearly across the frequency grid.
-        The sum is therefore evaluated with one type-1 NUFFT. On a plane of constant z,
-        the projection is the frequency grid itself, so the usual route is an inverse
-        FFT.
+        Each wave vector is projected onto the two axes of the output grid,
+        ``(k . u, k . v)``. The result is a non-uniform point cloud, since the
+        axial frequency, ``kz = sqrt(k^2 - kx^2 - ky^2)``, varies nonlinearly
+        across the frequency grid. The sum is therefore evaluated with one
+        type-1 NUFFT. On a plane of constant z, the projection is the frequency
+        grid itself, so the usual route is an inverse FFT.
 
-        The carrier, ``exp(i k z)``, is divided out before the transform, so one sample
-        along z only has to resolve the bandwidth of ``kz`` (:meth:`nyquist_ratio`).
+        The carrier, ``exp(i k z)``, is divided out before the transform, so
+        one sample along z only has to resolve the bandwidth of ``kz``
+        (:meth:`nyquist_ratio`).
 
         Returns:
             tuple: Four tensors.
 
-                - The sample points, ``(n_wavelengths, 2, n_waves)``, in radians per
-                  output sample.
-                - The phase carrying the section's centre away from the source plane,
-                  ``(n_wavelengths, n_waves)``.
+                - The sample points, ``(n_wavelengths, 2, n_waves)``, in
+                  radians per output sample.
+                - The phase carrying the section's centre away from the source
+                  plane, ``(n_wavelengths, n_waves)``.
                 - Which waves propagate, same shape.
                 - The carrier, ``(n_wavelengths, *geometry.resolution)``.
         """
         device = complex_amplitude.device
-        pitch_in = complex_amplitude.pixel_size.reshape(-1, 2)[0].to(torch.float64)
+        pitch_in = complex_amplitude.pixel_size.reshape(-1, 2)[0].to(
+            torch.float64
+        )
         frequency_x, frequency_y = get_frequency_grid(
             self._padded_resolution, pitch_in, device
         )
         frequency_x = frequency_x.reshape(-1)
         frequency_y = frequency_y.reshape(-1)
-        wavenumber = complex_amplitude.wavenumber.reshape(-1, 1).to(torch.float64)
+        wavenumber = complex_amplitude.wavenumber.reshape(-1, 1).to(
+            torch.float64
+        )
 
         transverse_squared = frequency_x**2 + frequency_y**2
         propagating = transverse_squared <= wavenumber**2
@@ -262,17 +303,18 @@ class AngularSpectrumMethod(OpticsModule):
         _, source_origin = _pose(complex_amplitude.geometry, device)
         pitch_out = geometry.pixel_size.reshape(-1, 2)[0].to(torch.float64)
 
-        # The wave vectors are projected onto the grid's x and y axes, the first two
-        # columns of its rotation, and scaled to radians per sample. The samples run
-        # along the columns and the rows, so the projections are converted to the
-        # pixel frame.
+        # The wave vectors are projected onto the grid's x and y axes, the
+        # first two columns of its rotation, and scaled to radians per sample.
+        # The samples run along the columns and the rows, so the projections
+        # are converted to the pixel frame.
         projected = torch.einsum("da,wdm->wam", rotation[:, :2], wave_vectors)
         column_points, row_points = pixel_frame_vector(
             (projected[:, 0] * pitch_out[1], projected[:, 1] * pitch_out[0])
         )
         points = torch.stack((row_points, column_points), dim=1)
         phase = torch.exp(
-            1j * torch.einsum("wdm,d->wm", wave_vectors, origin - source_origin)
+            1j
+            * torch.einsum("wdm,d->wm", wave_vectors, origin - source_origin)
         )
 
         geometry_in_double = replace(
@@ -286,12 +328,15 @@ class AngularSpectrumMethod(OpticsModule):
     def _spectrum(
         self: AngularSpectrumMethod, complex_amplitude: ComplexAmplitude
     ) -> tuple[Tensor, BatchSpec]:
-        """The padded field as plane-wave coefficients ``(n_images, n_wl, n_waves)``,
-        with the batch layout needed to put the result back together.
+        """The padded field as plane-wave coefficients
+        ``(n_images, n_wl, n_waves)``, with the batch layout needed to put the
+        result back together.
         """
         padded = to_canvas(complex_amplitude, self._padded_resolution)
         images, spec = padded.flatten_batch()
-        number_of_modes = self._padded_resolution[0] * self._padded_resolution[1]
+        number_of_modes = (
+            self._padded_resolution[0] * self._padded_resolution[1]
+        )
         coefficients = (fft_2d(images) / number_of_modes).reshape(
             images.shape[0], images.shape[1], -1
         )
@@ -303,21 +348,22 @@ class AngularSpectrumMethod(OpticsModule):
         geometry: FieldGeometry,
         enclosed_energy: float = DEFAULT_ENCLOSED_ENERGY,
     ) -> tuple[float, float]:
-        """The pitch of ``geometry`` as a multiple of the Nyquist pitch, per output
-        axis, rows before columns.
+        """The pitch of ``geometry`` as a multiple of the Nyquist pitch, per
+        output axis, rows before columns.
 
-        A ratio of at most 1 on both axes means the section resolves the field, since
-        one sample then advances the phase of the fastest wave by at most ``pi``. A
-        ratio of 3 means the pitch is three times too coarse, so the picture between
-        the samples is a moire of the field. The sample values themselves stay exact at
-        any pitch, since the sum is evaluated at the sample points
-        (:meth:`propagate_to`).
+        A ratio of at most 1 on both axes means the section resolves the field,
+        since one sample then advances the phase of the fastest wave by at most
+        ``pi``. A ratio of 3 means the pitch is three times too coarse, so the
+        picture between the samples is a moire of the field. The sample values
+        themselves stay exact at any pitch, since the sum is evaluated at the
+        sample points (:meth:`propagate_to`).
 
-        The fastest wave is taken at the quantile inside which ``enclosed_energy`` of
-        the field's energy sits. Across a transverse output the ratio is plain Nyquist
-        and reaches 1 when the output pitch matches the input pitch and the field fills
-        the band. Along z it is set by the bandwidth of ``kz``, which for a beam of
-        numerical aperture ``NA`` requires ``dz < pi / (k (1 - sqrt(1 - NA^2)))``.
+        The fastest wave is taken at the quantile inside which
+        ``enclosed_energy`` of the field's energy sits. Across a transverse
+        output the ratio is plain Nyquist and reaches 1 when the output pitch
+        matches the input pitch and the field fills the band. Along z it is set
+        by the bandwidth of ``kz``, which for a beam of numerical aperture
+        ``NA`` requires ``dz < pi / (k (1 - sqrt(1 - NA^2)))``.
 
         Args:
             complex_amplitude: The field that would be propagated.
@@ -327,13 +373,18 @@ class AngularSpectrumMethod(OpticsModule):
                 millionth of the power weighs a millionth as much.
 
         Returns:
-            tuple[float, float]: The ratio along the rows and along the columns.
+            tuple[float, float]: The ratio along the rows and along the
+            columns.
         """
         if not self.initialized:
             self._lazy_initialize(complex_amplitude)
-        points, _, propagating, _ = self._plane_wave_sum(complex_amplitude, geometry)
+        points, _, propagating, _ = self._plane_wave_sum(
+            complex_amplitude, geometry
+        )
         coefficients, _ = self._spectrum(complex_amplitude)
-        return _nyquist_ratio(points, coefficients, propagating, enclosed_energy)
+        return _nyquist_ratio(
+            points, coefficients, propagating, enclosed_energy
+        )
 
     def _warn_if_unresolved(
         self: AngularSpectrumMethod,
@@ -344,14 +395,14 @@ class AngularSpectrumMethod(OpticsModule):
             return
         pitch = geometry.pixel_size.reshape(-1, 2)[0]
         warnings.warn(
-            "This section does not resolve the field it samples. Nyquist ratio "
-            f"({ratio[0]:.2f}, {ratio[1]:.2f}) down the rows and across the "
-            "columns, which has to be at most 1. The values returned are still "
-            "exact, but a pitch of "
-            f"{float(pitch[0]) * 1e6:.3f} x {float(pitch[1]) * 1e6:.3f} um steps "
-            "over more than half a period of what is there, so the picture between "
-            "the samples is a moire of the field. Ask for a finer pitch on "
-            "the axis over 1. See nyquist_ratio().",
+            "This section does not resolve the field it samples. Nyquist "
+            f"ratio ({ratio[0]:.2f}, {ratio[1]:.2f}) down the rows and across "
+            "the columns, which has to be at most 1. The values returned are "
+            f"still exact, but a pitch of {float(pitch[0]) * 1e6:.3f} x "
+            f"{float(pitch[1]) * 1e6:.3f} um steps over more than half a "
+            "period of what is there, so the picture between the samples is a "
+            "moire of the field. Ask for a finer pitch on the axis over 1. "
+            "See nyquist_ratio().",
             RuntimeWarning,
             stacklevel=3,
         )
@@ -364,8 +415,8 @@ class AngularSpectrumMethod(OpticsModule):
     ) -> ComplexAmplitude:
         """Propagate the field onto a grid at any location and angle.
 
-        The targets are a regular grid placed and oriented in three dimensions by
-        ``geometry``, usually an x-z or y-z cross section built by
+        The targets are a regular grid placed and oriented in three dimensions
+        by ``geometry``, usually an x-z or y-z cross section built by
         :meth:`~hologradpy.optics.complex_amplitude.FieldGeometry.cross_section`.
 
         Args:
@@ -384,18 +435,19 @@ class AngularSpectrumMethod(OpticsModule):
             raise ImportError(NUFFT_INSTALL_HINT)
         if complex_amplitude.is_vector:
             raise NotImplementedError(
-                "The components of a field vector are given in the plane's own frame, "
-                "and the target plane has a frame of its own, so they need rotating "
-                "into it. Propagate a scalar field."
+                "The components of a field vector are given in the plane's "
+                "own frame, and the target plane has a frame of its own, so "
+                "they need rotating into it. Propagate a scalar field."
             )
         if not self.initialized:
             self._lazy_initialize(complex_amplitude)
         if not complex_amplitude.geometry.is_transverse:
             raise ValueError(
-                "The angular spectrum decomposes a field over a transverse plane, and "
-                "this input is sampled on one tilted out of x-y. Propagate from a "
-                "transverse plane, or use RayleighSommerfeld.propagate_to, whose sum "
-                "needs no plane at all."
+                "The angular spectrum decomposes a field over a transverse "
+                "plane, and this input is sampled on one tilted out of x-y. "
+                "Propagate from a transverse plane, or use "
+                "RayleighSommerfeld.propagate_to, whose sum needs no plane at "
+                "all."
             )
 
         points, phase, propagating, carrier = self._plane_wave_sum(
@@ -403,10 +455,12 @@ class AngularSpectrumMethod(OpticsModule):
         )
         coefficients, spec = self._spectrum(complex_amplitude)
         self._warn_if_unresolved(
-            _nyquist_ratio(points, coefficients, propagating, enclosed_energy), geometry
+            _nyquist_ratio(points, coefficients, propagating, enclosed_energy),
+            geometry,
         )
-        # The modes a type-1 NUFFT sums against are integers, so a point outside one
-        # period is the same point inside and the fold changes nothing.
+        # The modes a type-1 NUFFT sums against are integers, so a point
+        # outside one period is the same point inside and the fold changes
+        # nothing.
         points = torch.remainder(points + torch.pi, 2 * torch.pi) - torch.pi
 
         resolution_out = tuple(geometry.resolution)

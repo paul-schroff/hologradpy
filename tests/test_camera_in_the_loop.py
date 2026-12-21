@@ -1,9 +1,10 @@
-"""CameraInTheLoopCorrector: gradient steps on the hologram, with the error measured on
-the camera and its gradient taken through the model.
+"""CameraInTheLoopCorrector: gradient steps on the hologram, with the error
+measured on the camera and its gradient taken through the model.
 
-The steps run on the 64 by 64 bench of test_model_learning_feedback.py. The model
-carries the bench's own aberrated beam, since the steps need a good model. The start
-is a short CG retrieval, which leaves the pattern 3 % from the target.
+The steps run on the 64 by 64 bench of test_model_learning_feedback.py. The
+model carries the bench's own aberrated beam, since the steps need a good
+model. The start is a short CG retrieval, which leaves the pattern 3 % from the
+target.
 """
 
 from __future__ import annotations
@@ -14,7 +15,11 @@ import numpy as np
 import pytest
 import torch
 
-from hologradpy.hardware import SimulatedCameraTorch, SimulatedSLMTorch, open_slm
+from hologradpy.hardware import (
+    SimulatedCameraTorch,
+    SimulatedSLMTorch,
+    open_slm,
+)
 from hologradpy.holography.camera_feedback import (
     CameraFeedbackData,
     CameraInTheLoopCorrector,
@@ -34,8 +39,9 @@ from tests.test_model_learning_feedback import (
     _target,
 )
 
-# Ten times the default, which was chosen on a 1272 by 1024 SLM. On this 64 by 64 one,
-# 20 steps at 1e-3 lowered the error from 3.0 to 2.1 %, and 20 steps at 1e-4 to 2.6 %.
+# Ten times the default, which was chosen on a 1272 by 1024 SLM. On this 64 by
+# 64 one, 20 steps at 1e-3 lowered the error from 3.0 to 2.1 %, and 20 steps at
+# 1e-4 to 2.6 %.
 LEARNING_RATE = 1e-3
 STEPS = 20
 START_CG_STEPS = 20
@@ -65,7 +71,9 @@ def _bench(camera_shift: tuple[float, float] = (0.0, 0.0)) -> SimpleNamespace:
 
 
 def _started(bench: SimpleNamespace) -> CameraInTheLoopCorrector:
-    """The corrector, with the model holding a short CG retrieval to start from."""
+    """The corrector, with the model holding a short CG retrieval to start
+    from.
+    """
     corrector = CameraInTheLoopCorrector(
         slm=bench.slm,
         camera=bench.camera,
@@ -77,7 +85,9 @@ def _started(bench: SimpleNamespace) -> CameraInTheLoopCorrector:
         loss_scale=LOSS_SCALE,
         camera_mapping=_identity_mapping(),
     )
-    corrector.phase_retriever.retrieve(START_CG_STEPS, method="cg", verbose=False)
+    corrector.phase_retriever.retrieve(
+        START_CG_STEPS, method="cg", verbose=False
+    )
     return corrector
 
 
@@ -100,7 +110,8 @@ def citl_run() -> SimpleNamespace:
         if parameter is not model.virtual_slm.levels
     }
     held_gradients = {
-        name: parameter.requires_grad for name, parameter in model.named_parameters()
+        name: parameter.requires_grad
+        for name, parameter in model.named_parameters()
     }
     data = _run(corrector)
     return SimpleNamespace(
@@ -117,8 +128,8 @@ def test_the_steps_lower_the_error(citl_run: SimpleNamespace) -> None:
 
 
 def test_only_the_levels_change(citl_run: SimpleNamespace) -> None:
-    """The other parameters of the model keep their values, and every parameter keeps
-    its ``requires_grad`` flag.
+    """The other parameters of the model keep their values, and every parameter
+    keeps its ``requires_grad`` flag.
     """
     for name, parameter in citl_run.bench.model.named_parameters():
         assert parameter.requires_grad == citl_run.held_gradients[name]
@@ -145,9 +156,9 @@ def test_the_record_holds_the_first_and_the_last_hologram(
 
 
 def test_a_displaced_camera_leaves_the_steps_working() -> None:
-    """The camera is displaced by 1.5 pixels along x. Every frame is moved onto the
-    prediction, and the target onto the frame. The displacement is then not taken for
-    an error of the pattern.
+    """The camera is displaced by 1.5 pixels along x. Every frame is moved onto
+    the prediction, and the target onto the frame. The displacement is then not
+    taken for an error of the pattern.
     """
     bench = _bench(camera_shift=(1.5 * CAMERA_PIXEL_SIZE, 0.0))
     data = _run(_started(bench))
@@ -157,7 +168,9 @@ def test_a_displaced_camera_leaves_the_steps_working() -> None:
 
 
 def test_an_overexposed_step_is_reported() -> None:
-    """At the longest exposure the camera accepts, every frame is overexposed."""
+    """At the longest exposure the camera accepts, every frame is
+    overexposed.
+    """
     bench = _bench()
     corrector = _started(bench)
     longest = bench.camera.exposure_bounds[1]

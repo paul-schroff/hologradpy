@@ -46,9 +46,7 @@ from hologradpy.calibration.camera_mapping import (
     CoarseVisualizationData,
     SpotArrayMapper,
 )
-from hologradpy.calibration.camera_mapping.coarse_mapping.coarse_mapper import (
-    _PROBE_SPACING_FRACTION,
-)
+from hologradpy.calibration.camera_mapping.coarse_mapping import coarse_mapper
 from hologradpy.calibration.spot_detection import (
     DETECTION_HALF_WIDTH_RADII,
     brightest_pixel,
@@ -89,7 +87,9 @@ def _build_setup(
     slm = SimulatedSLMTorch(
         input_geometry=geometry, bitdepth=8, pixel_crosstalk=pixel_crosstalk
     )
-    intensity = gaussian_beam_intensity(*geometry.get_spatial_grid(), beam_radius)
+    intensity = gaussian_beam_intensity(
+        *geometry.get_spatial_grid(), beam_radius
+    )
     beam = ComplexAmplitude(
         intensity.sqrt() + 0j,
         wavelength=geometry.wavelength,
@@ -103,8 +103,8 @@ def _build_setup(
         focal_length=0.25,
         slm_field=PixelwiseSLMField(beam),
         camera_angle=camera_angle,
-        # The tests give the zeroth order's position on the sensor in camera pixels,
-        # and the systems take it in metres at the camera's pitch.
+        # The tests give the zeroth order's position on the sensor in camera
+        # pixels, and the systems take it in metres at the camera's pitch.
         camera_shift=tuple(
             s * p for s, p in zip(camera_shift, (30e-6, 30e-6))
         ),
@@ -132,22 +132,25 @@ def _build_setup(
 
 
 def test_the_zeroth_order_is_located_through_an_overexposed_camera():
-    """The probe that finds the spot at zero tilt stops as soon as it is detectable,
-    which a saturated frame already is, so it leaves the camera far overexposed.
+    """The probe that finds the spot at zero tilt stops as soon as it is
+    detectable, which a saturated frame already is, so it leaves the camera far
+    overexposed.
 
-    An SLM that leaves light undiffracted then reads the same overexposed peak under the
-    suppressing grating as without it. Pixel crosstalk leaves about a tenth of it, which
-    is plenty to overexpose the sensor. The zeroth order is therefore located on a frame
-    of its own below full scale.
+    An SLM that leaves light undiffracted then reads the same overexposed peak
+    under the suppressing grating as without it. Pixel crosstalk leaves about a
+    tenth of it, which is plenty to overexpose the sensor. The zeroth order is
+    therefore located on a frame of its own below full scale.
     """
     slm, camera, model = _build_setup(
-        pixel_crosstalk=SuperGaussianCrosstalk(upscale_factor=3, order=2.0, width=1.0)
+        pixel_crosstalk=SuperGaussianCrosstalk(
+            upscale_factor=3, order=2.0, width=1.0
+        )
     )
     mapper = CoarseMapper(slm, camera, model)
     spot_radius = 2.0 * float(min(camera.pixel_size))
 
-    # The exposure handed over by the probe. It overexposes the zeroth order by a wide
-    # margin, with and without the grating.
+    # The exposure handed over by the probe. It overexposes the zeroth order by
+    # a wide margin, with and without the grating.
     flat = np.zeros(slm.resolution, dtype=np.float32)
     slm.set_phase(flat)
     camera.set_exposure(1e-3)
@@ -161,26 +164,30 @@ def test_the_zeroth_order_is_located_through_an_overexposed_camera():
     assert located == pytest.approx(ALIGNED_ZEROTH_ORDER, abs=1.0)
 
 
-# The zeroth order of the aligned bench, (column, row), at the centre of the sensor.
+# The zeroth order of the aligned bench, (column, row), at the centre of the
+# sensor.
 ALIGNED_ZEROTH_ORDER = (160.0, 120.0)
 
-# The share of the beam the SLM leaves unmodulated, which makes the zeroth order one and
-# a half times as bright as a probe.
+# The share of the beam the SLM leaves unmodulated, which makes the zeroth
+# order one and a half times as bright as a probe.
 UNMODULATED_FRACTION = 0.6
 
 
 def _add_unmodulated_light(slm: SimulatedSLMTorch, fraction: float) -> None:
     """Leave ``fraction`` of the beam unmodulated by the simulated SLM.
 
-    The field leaving the SLM is ``sqrt(1 - fraction) exp(i phase) + sqrt(fraction)``,
-    so the zeroth order keeps ``fraction`` of the light whatever the SLM shows.
+    The field leaving the SLM is
+    ``sqrt(1 - fraction) exp(i phase) + sqrt(fraction)``, so the zeroth order
+    keeps ``fraction`` of the light whatever the SLM shows.
     """
     virtual_slm = slm.virtual_slm
 
     def forward(complex_amplitude: ComplexAmplitude) -> ComplexAmplitude:
         phase = virtual_slm.apply_phase_transforms(virtual_slm.get_phase())
         phase = virtual_slm.align_phase(phase, complex_amplitude.ndim)
-        modulation = np.sqrt(1.0 - fraction) * torch.exp(1j * phase) + np.sqrt(fraction)
+        modulation = np.sqrt(1.0 - fraction) * torch.exp(1j * phase) + np.sqrt(
+            fraction
+        )
         output = complex_amplitude * modulation
         return output.with_geometry(
             wavelength=output.wavelength, pixel_size=virtual_slm.pixel_size_out
@@ -202,8 +209,9 @@ def _add_unmodulated_light(slm: SimulatedSLMTorch, fraction: float) -> None:
 def test_a_zeroth_order_brighter_than_the_probes_is_masked(
     bench: dict, mirrored: bool, camera_angle: float | None
 ) -> None:
-    """The SLM leaves more light in the zeroth order than in a probe. The zeroth order
-    is located and masked, so every probe is fitted at its own position.
+    """The SLM leaves more light in the zeroth order than in a probe. The
+    zeroth order is located and masked, so every probe is fitted at its own
+    position.
     """
     slm, camera, model = _build_setup(**bench)
     _add_unmodulated_light(slm, UNMODULATED_FRACTION)
@@ -217,9 +225,10 @@ def test_a_zeroth_order_brighter_than_the_probes_is_masked(
 
 
 def test_a_located_zeroth_order_seeds_the_centre_search(monkeypatch):
-    """The zeroth order is a spot on the sensor at zero tilt, so the mapping starts
-    there. It needs neither the spiral search nor the exposure of a spot array, and a
-    given initial tilt is not used, even one that misses the sensor.
+    """The zeroth order is a spot on the sensor at zero tilt, so the mapping
+    starts there. It needs neither the spiral search nor the exposure of a spot
+    array, and a given initial tilt is not used, even one that misses the
+    sensor.
     """
     slm, camera, model = _build_setup()
     mapper = CoarseMapper(slm, camera, model)
@@ -232,11 +241,13 @@ def test_a_located_zeroth_order_seeds_the_centre_search(monkeypatch):
 
     coarse = mapper.map_camera(initial_tilt=(5e-3, 5e-3))
 
-    assert coarse.zeroth_order_position == pytest.approx(ALIGNED_ZEROTH_ORDER, abs=1.0)
+    assert coarse.zeroth_order_position == pytest.approx(
+        ALIGNED_ZEROTH_ORDER, abs=1.0
+    )
     assert coarse.fit.reprojection_rms < 1.0
 
 
-# --- CameraMapping orientation properties --------------------------------------
+# --- CameraMapping orientation properties ------------------------------------
 
 
 def _mapping_with_transform(linear: np.ndarray) -> CameraMapping:
@@ -261,8 +272,8 @@ def _rotation(angle_degrees: float) -> np.ndarray:
 
 
 def test_orientation_properties_pure_rotation():
-    # The camera -> model affine turns +column towards +row by 35 degrees, clockwise
-    # on screen.
+    # The camera -> model affine turns +column towards +row by 35 degrees,
+    # clockwise on screen.
     mapping = _mapping_with_transform(2.0 * _rotation(35.0))
     assert not mapping.is_mirrored
     assert mapping.affine.rotation_degrees == pytest.approx(35.0)
@@ -291,7 +302,7 @@ def test_addressable_half_extent_is_nyquist_deflection():
     assert half[1] == pytest.approx(expected)
 
 
-# --- background_noise -----------------------------------------------------------
+# --- background_noise --------------------------------------------------------
 
 
 def test_background_noise_recovers_gaussian_sigma():
@@ -303,9 +314,9 @@ def test_background_noise_recovers_gaussian_sigma():
 
 
 def test_background_noise_is_estimated_from_the_masked_pixels_only():
-    """One half of the frame holds saturated pixels, and the mask leaves that half
-    out. The estimate is the sigma of the other half, and a mask that keeps nothing is
-    refused.
+    """One half of the frame holds saturated pixels, and the mask leaves that
+    half out. The estimate is the sigma of the other half, and a mask that
+    keeps nothing is refused.
     """
     rng = np.random.default_rng(1)
     sample = rng.normal(10.0, 3.0, size=(400, 400))
@@ -321,10 +332,10 @@ def test_background_noise_is_estimated_from_the_masked_pixels_only():
         background_noise(sample, np.zeros(sample.shape, dtype=bool))
 
 
-# --- detect_spot ----------------------------------------------------------------
+# --- detect_spot -------------------------------------------------------------
 
 PIXEL_UM = 3.45
-SPOT_RADIUS = 10e-6           # 1/e^2 radius -> ~2.9 px at 3.45 um pitch
+SPOT_RADIUS = 10e-6  # 1/e^2 radius -> ~2.9 px at 3.45 um pitch
 BITRESOLUTION = 1024
 
 
@@ -351,8 +362,9 @@ def _fake_camera(pixel_um=PIXEL_UM, bitresolution=BITRESOLUTION):
     return _PitchCamera(pixel_um, bitresolution)
 
 
-def _gaussian_frame(shape, center, amplitude, sigma_px, *, background=5.0,
-                    noise=1.0, seed=0):
+def _gaussian_frame(
+    shape, center, amplitude, sigma_px, *, background=5.0, noise=1.0, seed=0
+):
     rng = np.random.default_rng(seed)
     rows, columns = np.indices(shape)
     column0, row0 = center
@@ -363,10 +375,11 @@ def _gaussian_frame(shape, center, amplitude, sigma_px, *, background=5.0,
 
 
 def test_a_weak_peak_stays_weak_beside_a_large_mask():
-    """A bump of 4 noise sigma is no prominent peak at the default 8 sigma. This holds
-    with or without a mask over two thirds of the frame, since the masked pixels are
-    left out of the noise estimate. Setting them to the frame median shrinks the
-    median absolute deviation to zero, and the same bump then passes.
+    """A bump of 4 noise sigma is no prominent peak at the default 8 sigma.
+    This holds with or without a mask over two thirds of the frame, since the
+    masked pixels are left out of the noise estimate. Setting them to the frame
+    median shrinks the median absolute deviation to zero, and the same bump
+    then passes.
     """
     sigma_px = (SPOT_RADIUS / (PIXEL_UM * 1e-6)) / 2
     frame = _gaussian_frame(
@@ -383,7 +396,9 @@ def test_a_weak_peak_stays_weak_beside_a_large_mask():
 
 def test_a_bright_masked_spot_is_no_prominent_peak():
     sigma_px = (SPOT_RADIUS / (PIXEL_UM * 1e-6)) / 2
-    frame = _gaussian_frame((80, 120), (90, 40), amplitude=800.0, sigma_px=sigma_px)
+    frame = _gaussian_frame(
+        (80, 120), (90, 40), amplitude=800.0, sigma_px=sigma_px
+    )
     kept = np.ones(frame.shape, dtype=bool)
     kept[:, 60:] = False
 
@@ -394,15 +409,17 @@ def test_a_bright_masked_spot_is_no_prominent_peak():
 def test_detect_spot_finds_clean_gaussian():
     # 1/e^2 radius w0 -> intensity sigma = w0/2 in the exp(-r^2/2s^2) sense.
     sigma_px = (SPOT_RADIUS / (PIXEL_UM * 1e-6)) / 2
-    frame = _gaussian_frame((80, 120), (40, 30), amplitude=800.0, sigma_px=sigma_px)
+    frame = _gaussian_frame(
+        (80, 120), (40, 30), amplitude=800.0, sigma_px=sigma_px
+    )
     peak = detect_spot(frame, SPOT_RADIUS, _fake_camera())
     assert peak == pytest.approx((40, 30), abs=1)  # (column, row)
 
 
 def test_the_brightest_pixel_leaves_out_the_disc_it_is_given():
-    """Two spots on a 60 x 100 frame. The brighter one, at column 70 and row 20,
-    wins until a disc around it is left out. The other one, at column 25 and row 40,
-    then wins. Both come back as (column, row).
+    """Two spots on a 60 x 100 frame. The brighter one, at column 70 and row
+    20, wins until a disc around it is left out. The other one, at column 25
+    and row 40, then wins. Both come back as (column, row).
     """
     frame = _gaussian_frame((60, 100), (70, 20), amplitude=900.0, sigma_px=2.0)
     frame += _gaussian_frame(
@@ -417,27 +434,33 @@ def test_the_brightest_pixel_leaves_out_the_disc_it_is_given():
 
 @pytest.mark.parametrize("sigma_px", [1.65, 9.5])
 def test_the_subpixel_peak_is_exact_on_a_gaussian(sigma_px):
-    """A noiseless spot between the pixels gives back its height and its centre, for a
-    narrow spot and for a wide one.
+    """A noiseless spot between the pixels gives back its height and its
+    centre, for a narrow spot and for a wide one.
     """
     frame = _gaussian_frame(
         (200, 240), (120.3, 90.6), 800.0, sigma_px, background=0.0, noise=0.0
     )
 
-    assert subpixel_peak(frame) == pytest.approx((800.0, 120.3, 90.6), rel=1e-9)
+    assert subpixel_peak(frame) == pytest.approx(
+        (800.0, 120.3, 90.6), rel=1e-9
+    )
 
 
 def test_the_subpixel_peak_searches_inside_its_mask():
-    """The brighter of two spots wins until a disc around it is left out of the mask.
-    The other spot then wins.
+    """The brighter of two spots wins until a disc around it is left out of the
+    mask. The other spot then wins.
     """
     frame = _gaussian_frame(
         (60, 100), (70.2, 20.4), 900.0, 3.0, background=0.0, noise=0.0
-    ) + _gaussian_frame((60, 100), (25.7, 40.1), 500.0, 3.0, background=0.0, noise=0.0)
+    ) + _gaussian_frame(
+        (60, 100), (25.7, 40.1), 500.0, 3.0, background=0.0, noise=0.0
+    )
 
     assert subpixel_peak(frame)[1:] == pytest.approx((70.2, 20.4), abs=1e-3)
     mask = ~disc_mask(frame.shape, (70, 20), 15.0)
-    assert subpixel_peak(frame, mask)[1:] == pytest.approx((25.7, 40.1), abs=1e-3)
+    assert subpixel_peak(frame, mask)[1:] == pytest.approx(
+        (25.7, 40.1), abs=1e-3
+    )
 
 
 def test_a_maximum_without_its_four_neighbours_has_no_subpixel_peak():
@@ -459,8 +482,8 @@ def test_a_maximum_without_its_four_neighbours_has_no_subpixel_peak():
 
 
 def test_a_maximum_among_dark_pixels_reads_no_value():
-    """The parabola takes logarithms, so a dark neighbour leaves a value of 0 at the
-    whole pixel.
+    """The parabola takes logarithms, so a dark neighbour leaves a value of 0
+    at the whole pixel.
     """
     frame = np.zeros((20, 30))
     frame[10, 15] = 5.0
@@ -484,7 +507,9 @@ def test_detect_spot_rejects_pure_noise():
 def test_detect_spot_rejects_spot_below_dynamic_range_floor():
     sigma_px = (SPOT_RADIUS / (PIXEL_UM * 1e-6)) / 2
     # Amplitude 50 is well above the noise but below 0.1 * 1024 = 102.4.
-    frame = _gaussian_frame((80, 120), (40, 30), amplitude=50.0, sigma_px=sigma_px)
+    frame = _gaussian_frame(
+        (80, 120), (40, 30), amplitude=50.0, sigma_px=sigma_px
+    )
     assert detect_spot(frame, SPOT_RADIUS, _fake_camera()) is None
 
 
@@ -495,14 +520,18 @@ def test_detect_spot_accepts_sub_pixel_spot():
     rng = np.random.default_rng(2)
     frame = 5.0 + rng.normal(0.0, 1.0, (80, 120))
     frame[30, 40] += 800.0
-    peak = detect_spot(frame, spot_radius=2e-6, camera=_fake_camera())  # ~0.58 px
+    peak = detect_spot(
+        frame, spot_radius=2e-6, camera=_fake_camera()
+    )  # ~0.58 px
     assert peak == (40, 30)  # (column, row)
 
 
 def test_detect_spot_rejects_peak_at_border():
     sigma_px = (SPOT_RADIUS / (PIXEL_UM * 1e-6)) / 2
     # Peak at column 1, within border_margin (round(2.9)=3) of the left edge.
-    frame = _gaussian_frame((80, 120), (1, 30), amplitude=800.0, sigma_px=sigma_px)
+    frame = _gaussian_frame(
+        (80, 120), (1, 30), amplitude=800.0, sigma_px=sigma_px
+    )
     assert detect_spot(frame, SPOT_RADIUS, _fake_camera()) is None
 
 
@@ -510,28 +539,34 @@ def test_detect_spot_rejects_unenclosed_broad_blob():
     """A broad plateau still bright at the window edge (the shoulder of an
     order sitting off the sensor) is rejected by the enclosure gate.
     """
-    frame = _gaussian_frame((120, 120), (60, 60), amplitude=800.0, sigma_px=100.0)
+    frame = _gaussian_frame(
+        (120, 120), (60, 60), amplitude=800.0, sigma_px=100.0
+    )
     assert detect_spot(frame, SPOT_RADIUS, _fake_camera()) is None
 
 
-# --- coarse mapping e2e ---------------------------------------------------------
+# --- coarse mapping e2e ------------------------------------------------------
 
 
 def test_coarse_mapping_recovers_rotated_camera():
-    slm, camera, model = _build_setup(camera_angle=10.0, camera_shift=(20, -10))
+    slm, camera, model = _build_setup(
+        camera_angle=10.0, camera_shift=(20, -10)
+    )
     coarse = CoarseMapper(slm, camera, model).map_camera()
 
     assert coarse.name == "coarse"
     assert not coarse.is_mirrored
     assert coarse.camera_angle == pytest.approx(10.0, abs=0.3)
-    # The camera pitch (30 um) and the reference's pitch (24.6 um) cancel in the zoom.
+    # The camera pitch (30 um) and the reference's pitch (24.6 um) cancel in
+    # the zoom.
     assert coarse.camera_zoom == pytest.approx(1.0, abs=0.02)
     assert coarse.fit.reprojection_rms < 1.0
 
 
 def test_the_model_side_probes_are_sub_pixel_on_wide_spots(monkeypatch):
-    """A 0.2 mm beam makes spots of 10 px waist in the model. Each probe lands where
-    its tilt says, between the pixels, so the mapping finds the camera's angle.
+    """A 0.2 mm beam makes spots of 10 px waist in the model. Each probe lands
+    where its tilt says, between the pixels, so the mapping finds the camera's
+    angle.
     """
     slm, camera, model = _build_setup(
         camera_angle=10.0, camera_shift=(20, -10), beam_radius=0.2e-3
@@ -549,14 +584,16 @@ def test_the_model_side_probes_are_sub_pixel_on_wide_spots(monkeypatch):
     coarse = mapper.map_camera()
 
     pitch, shape = model.output_plane
-    expected = [metres_to_pixel(tilt, pitch, shape) for tilt in tilts["probes"]]
+    expected = [
+        metres_to_pixel(tilt, pitch, shape) for tilt in tilts["probes"]
+    ]
     np.testing.assert_allclose(coarse.calculated_points, expected, atol=0.01)
     assert coarse.camera_angle == pytest.approx(10.0, abs=0.01)
 
 
 def test_a_model_spot_on_the_edge_of_its_window_is_refused(monkeypatch):
-    """A spot on the edge has no peak of its own in the window, so its position would
-    be wrong.
+    """A spot on the edge has no peak of its own in the window, so its position
+    would be wrong.
     """
     slm, camera, model = _build_setup()
     monkeypatch.setattr(
@@ -585,11 +622,11 @@ def test_coarse_mapping_detects_rot90():
 
 
 def test_map_camera_suggests_camera_orientation():
-    """find_camera_orientation records the mounting whose residual affine aligns with
-    the model plane, without modifying the camera.
+    """find_camera_orientation records the mounting whose residual affine
+    aligns with the model plane, without modifying the camera.
 
-    The mounting, not the correction: a camera mirrored by its own fliplr is aligned by
-    mounting it unflipped, which is what set_orientation takes.
+    The mounting, not the correction: a camera mirrored by its own fliplr is
+    aligned by mounting it unflipped, which is what set_orientation takes.
     """
     slm, camera, model = _build_setup(fliplr=True)  # mirrored camera
     shape_before, transform_before = camera.sensor_resolution, camera.transform
@@ -608,16 +645,20 @@ def test_map_camera_suggests_camera_orientation():
 
 
 def test_the_suggested_orientation_can_be_adopted():
-    """The point of suggesting one: the camera takes it, and a second mapping of the
-    reoriented camera then has nothing left to suggest.
+    """The point of suggesting one: the camera takes it, and a second mapping
+    of the reoriented camera then has nothing left to suggest.
     """
     slm, camera, model = _build_setup(fliplr=True)
-    first = CoarseMapper(slm, camera, model).map_camera(find_camera_orientation=True)
+    first = CoarseMapper(slm, camera, model).map_camera(
+        find_camera_orientation=True
+    )
 
     camera.set_orientation(first.orientation.suggested)
     assert camera.orientation == first.orientation.suggested
 
-    second = CoarseMapper(slm, camera, model).map_camera(find_camera_orientation=True)
+    second = CoarseMapper(slm, camera, model).map_camera(
+        find_camera_orientation=True
+    )
     # Already aligned, so the nearest orientation is the one it is already in.
     assert second.orientation.suggested == CameraOrientation()
     assert not second.is_mirrored
@@ -637,14 +678,16 @@ def test_map_camera_suggests_rot90_orientation():
 
 
 def test_map_camera_orientation_off_by_default():
-    slm, camera, model = _build_setup(camera_angle=10.0, camera_shift=(20, -10))
+    slm, camera, model = _build_setup(
+        camera_angle=10.0, camera_shift=(20, -10)
+    )
     coarse = CoarseMapper(slm, camera, model).map_camera()
     assert coarse.orientation is None
 
 
 def test_camera_mapping_records_the_camera_and_the_output_plane(tmp_path):
-    """The mapping records the camera it was measured with and the output plane of its
-    model, and both survive a save and a load.
+    """The mapping records the camera it was measured with and the output plane
+    of its model, and both survive a save and a load.
     """
     slm, camera, model = _build_setup()
     coarse = CoarseMapper(slm, camera, model).map_camera()
@@ -664,19 +707,23 @@ def test_camera_mapping_records_the_camera_and_the_output_plane(tmp_path):
     assert loaded.output_resolution == coarse.output_resolution
 
 
-# --- checking a mapping against the camera it is used with ----------------------
+# --- checking a mapping against the camera it is used with -------------------
 
 
 @pytest.fixture(scope="module")
 def measured_camera():
-    """A camera and the coarse mapping measured with it, shared by the checks."""
+    """A camera and the coarse mapping measured with it, shared by the
+    checks.
+    """
     slm, camera, model = _build_setup()
     return camera, CoarseMapper(slm, camera, model).map_camera()
 
 
-def test_a_mapping_accepts_the_camera_it_was_measured_with(measured_camera, tmp_path):
-    """The region of interest is not compared, and the check holds after a save and a
-    load.
+def test_a_mapping_accepts_the_camera_it_was_measured_with(
+    measured_camera, tmp_path
+):
+    """The region of interest is not compared, and the check holds after a save
+    and a load.
     """
     camera, mapping = measured_camera
     mapping.check_camera(camera)
@@ -691,7 +738,9 @@ def test_a_mapping_accepts_the_camera_it_was_measured_with(measured_camera, tmp_
         camera.set_roi(None)
 
 
-def test_a_mapping_refuses_a_camera_turned_since_it_was_measured(measured_camera):
+def test_a_mapping_refuses_a_camera_turned_since_it_was_measured(
+    measured_camera,
+):
     camera, mapping = measured_camera
     camera.set_orientation(CameraOrientation(rot="180"))
     try:
@@ -716,7 +765,9 @@ def test_a_mapping_refuses_a_camera_of_another_pixel_pitch(measured_camera):
     pitch_y, pitch_x = mapping.camera_data.pixel_size
     other = replace(
         mapping,
-        camera_data=replace(mapping.camera_data, pixel_size=(2 * pitch_y, 2 * pitch_x)),
+        camera_data=replace(
+            mapping.camera_data, pixel_size=(2 * pitch_y, 2 * pitch_x)
+        ),
     )
     with pytest.raises(ValueError, match="pitch"):
         other.check_camera(camera)
@@ -728,10 +779,12 @@ def test_a_mapping_without_camera_data_is_not_checked(measured_camera):
 
 
 def test_coarse_mapping_accepts_initial_tilt():
-    # Centered sensor: the zeroth order is on it, so tilt (0, 0) is a valid seed
-    # and the spiral search is skipped.
+    # Centered sensor: the zeroth order is on it, so tilt (0, 0) is a valid
+    # seed and the spiral search is skipped.
     slm, camera, model = _build_setup()
-    coarse = CoarseMapper(slm, camera, model).map_camera(initial_tilt=(0.0, 0.0))
+    coarse = CoarseMapper(slm, camera, model).map_camera(
+        initial_tilt=(0.0, 0.0)
+    )
     assert coarse.fit.reprojection_rms < 1.0
 
 
@@ -745,14 +798,21 @@ def test_coarse_mapping_initial_tilt_without_spot_raises():
         CoarseMapper(slm, camera, model).map_camera(initial_tilt=(0.0, 0.0))
 
 
-def test_a_given_tilt_needs_no_search_and_no_exposure_from_a_spot_array(monkeypatch):
-    """With the zeroth order off the sensor, a given tilt seeds the centre search. The
-    exposure of a spot array serves only the spiral search, so it plays no part.
+def test_a_given_tilt_needs_no_search_and_no_exposure_from_a_spot_array(
+    monkeypatch,
+):
+    """With the zeroth order off the sensor, a given tilt seeds the centre
+    search. The exposure of a spot array serves only the spiral search, so it
+    plays no part.
     """
     slm, camera, model = _build_setup(
         camera_angle=10.0, camera_shift=(60, 100), camera_resolution=(120, 160)
     )
-    tilt = CoarseMapper(slm, camera, model).map_camera().tilt_to_sensor_center(camera)
+    tilt = (
+        CoarseMapper(slm, camera, model)
+        .map_camera()
+        .tilt_to_sensor_center(camera)
+    )
     mapper = CoarseMapper(slm, camera, model)
 
     def not_needed(*arguments, **options):
@@ -768,8 +828,9 @@ def test_a_given_tilt_needs_no_search_and_no_exposure_from_a_spot_array(monkeypa
 
 
 def test_a_diffraction_spot_that_misses_the_sensor_raises_after_autoexposure():
-    """A camera that sees only read noise rails at its longest exposure. The rail is
-    not an error on its own, but the final frame holds no prominent peak.
+    """A camera that sees only read noise rails at its longest exposure. The
+    rail is not an error on its own, but the final frame holds no prominent
+    peak.
     """
 
     class _DarkCamera(CroppingCamera):
@@ -792,8 +853,8 @@ def test_a_diffraction_spot_that_misses_the_sensor_raises_after_autoexposure():
 
 
 def test_map_camera_leaves_the_camera_as_it_found_it():
-    """The whole sensor is mapped for any window held by the camera, and the window and
-    the exposure are put back afterwards.
+    """The whole sensor is mapped for any window held by the camera, and the
+    window and the exposure are put back afterwards.
     """
     slm, camera, model = _build_setup(
         camera_angle=10.0, camera_shift=(60, 100), camera_resolution=(120, 160)
@@ -812,8 +873,9 @@ def test_map_camera_leaves_the_camera_as_it_found_it():
 
 
 def test_no_exposure_request_leaves_the_camera_bounds(monkeypatch):
-    """Every exposure requested by the mapping lies inside the bounds stated by the
-    camera. This includes the cuts in the search for a main order and a spot.
+    """Every exposure requested by the mapping lies inside the bounds stated by
+    the camera. This includes the cuts in the search for a main order and a
+    spot.
     """
     slm, camera, model = _build_setup(
         camera_angle=10.0, camera_shift=(60, 100), camera_resolution=(120, 160)
@@ -872,9 +934,10 @@ def test_coarse_mapping_with_zeroth_order_off_sensor():
 def test_coarse_mapping_starts_clear_of_the_sensor_edge(
     camera_angle, camera_shift, camera_resolution
 ):
-    """On a sensor that is narrow against the spot, light at its edge can be the
-    clipped tail of a spot, or of the zeroth order, just off it. The centre search
-    cannot measure from there, so the mapping starts from a spot clear of the edge.
+    """On a sensor that is narrow against the spot, light at its edge can be
+    the clipped tail of a spot, or of the zeroth order, just off it. The centre
+    search cannot measure from there, so the mapping starts from a spot clear
+    of the edge.
     """
     slm, camera, model = _build_setup(
         camera_angle=camera_angle,
@@ -894,7 +957,9 @@ def test_coarse_mapping_survives_pointing_instability():
     deterministic tilt step dwarfs a 1 um (~sub-px) jitter.
     """
     slm, camera, model = _build_setup(
-        camera_angle=10.0, camera_shift=(20, -10), pointing_focal_shift_std=1e-6
+        camera_angle=10.0,
+        camera_shift=(20, -10),
+        pointing_focal_shift_std=1e-6,
     )
     coarse = CoarseMapper(slm, camera, model).map_camera()
 
@@ -904,8 +969,8 @@ def test_coarse_mapping_survives_pointing_instability():
     assert coarse.fit.reprojection_rms < 2.0
 
     # The seeded fine mapper still matches almost all its spots (a common
-    # per-frame tilt is absorbed by the affine translation; the odd edge spot may
-    # be jittered out now that the array fills the sensor).
+    # per-frame tilt is absorbed by the affine translation; the odd edge spot
+    # may be jittered out now that the array fills the sensor).
     mapper = SpotArrayMapper(slm, camera, model)
     mapping = mapper.map_camera(
         number_of_spots=8, seed=1, coarse_mapping=coarse
@@ -915,11 +980,14 @@ def test_coarse_mapping_survives_pointing_instability():
 
 
 def test_coarse_mapping_survives_background_scatter():
-    """A static laser-speckle background (stray light added before the ND filter)
-    raises the camera floor, but the coarse mapper still recovers the transform.
+    """A static laser-speckle background (stray light added before the ND
+    filter) raises the camera floor, but the coarse mapper still recovers the
+    transform.
     """
     slm, camera, model = _build_setup(
-        camera_angle=10.0, camera_shift=(20, -10), background_scatter_power=2e-8
+        camera_angle=10.0,
+        camera_shift=(20, -10),
+        background_scatter_power=2e-8,
     )
     # The speckle raises the camera floor above the no-scatter case (median 0).
     assert np.median(np.asarray(camera.get_image())) > 0
@@ -930,12 +998,12 @@ def test_coarse_mapping_survives_background_scatter():
     assert coarse.fit.reprojection_rms < 1.0
 
 
-# --- exposure calibration (_calibrate_exposure) ---------------------------------
+# --- exposure calibration (_calibrate_exposure) ------------------------------
 
 
 def _calibration_args(slm, resolution):
-    """(half_extent, search_step, spot_radius) for _calibrate_exposure, derived as
-    map_camera derives them.
+    """(half_extent, search_step, spot_radius) for _calibrate_exposure, derived
+    as map_camera derives them.
     """
     slm = as_slm(slm)  # the mapper works on the native (adapter) interface
     focal_length = 0.25
@@ -953,16 +1021,16 @@ def _calibration_args(slm, resolution):
     )
     field_of_view = (resolution[1] * 30e-6, resolution[0] * 30e-6)
     search_step = (
-        _PROBE_SPACING_FRACTION * min(field_of_view)
+        coarse_mapper._PROBE_SPACING_FRACTION * min(field_of_view)
         - 2.0 * DETECTION_HALF_WIDTH_RADII * spot_radius
     )
     return half_extent, search_step, spot_radius
 
 
 def test_calibrate_exposure_uses_visible_array():
-    """With the zeroth order off the sensor, the randomised-phase probe array is
-    visible, so _calibrate_exposure returns a fixed exposure (not the per-probe-
-    ladder sentinel None).
+    """With the zeroth order off the sensor, the randomised-phase probe array
+    is visible, so _calibrate_exposure returns a fixed exposure (not the
+    per-probe- ladder sentinel None).
     """
     slm, camera, model = _build_setup(
         camera_angle=10.0, camera_shift=(60, 100), camera_resolution=(120, 160)
@@ -975,20 +1043,21 @@ def test_calibrate_exposure_uses_visible_array():
 
 def test_a_speckle_grain_is_not_taken_for_the_zeroth_order():
     """A bright static speckle background must not be mistaken for the zeroth
-    order. The zero-tilt probe latches onto a speckle grain, but the 0/pi grating
-    leaves it as bright as it was, so no zeroth order is located.
+    order. The zero-tilt probe latches onto a speckle grain, but the 0/pi
+    grating leaves it as bright as it was, so no zeroth order is located.
     """
     slm, camera, model = _build_setup(
-        camera_angle=10.0, camera_shift=(60, 100), camera_resolution=(120, 160),
-        background_scatter_power=2e-8, background_scatter_grain_radius=60e-6,
+        camera_angle=10.0,
+        camera_shift=(60, 100),
+        camera_resolution=(120, 160),
+        background_scatter_power=2e-8,
+        background_scatter_grain_radius=60e-6,
     )
     mapper = CoarseMapper(slm, camera, model)
     _, _, spot_radius = _calibration_args(slm, (120, 160))
-    # Precondition: the raw zero-tilt probe does find a spurious (speckle) spot.
-    assert (
-        mapper._spot_on_sensor((0.0, 0.0), None, spot_radius)
-        is not None
-    )
+    # Precondition: the raw zero-tilt probe does find a spurious (speckle)
+    # spot.
+    assert mapper._spot_on_sensor((0.0, 0.0), None, spot_radius) is not None
 
     assert mapper._locate_zeroth_order(spot_radius) is None
 
@@ -1003,13 +1072,15 @@ def test_calibrate_exposure_warns_and_clamps_below_hardware_bound():
     camera._exposure_bounds = (5e-3, 1.0)  # force a large hardware minimum
     mapper = CoarseMapper(slm, camera, model)
     with pytest.warns(UserWarning, match="below the camera's minimum"):
-        exposure = mapper._calibrate_exposure(*_calibration_args(slm, (120, 160)))
+        exposure = mapper._calibrate_exposure(
+            *_calibration_args(slm, (120, 160))
+        )
     assert exposure == pytest.approx(5e-3)
 
 
 def test_calibrate_exposure_falls_back_on_autoexposure_rail(monkeypatch):
-    """A genuinely too-dim array rails the autoexposure; the helper returns None
-    so the per-probe ladder takes over.
+    """A genuinely too-dim array rails the autoexposure; the helper returns
+    None so the per-probe ladder takes over.
     """
     slm, camera, model = _build_setup(
         camera_angle=10.0, camera_shift=(60, 100), camera_resolution=(120, 160)
@@ -1020,12 +1091,14 @@ def test_calibrate_exposure_falls_back_on_autoexposure_rail(monkeypatch):
         raise RuntimeError("autoexposure has railed")
 
     monkeypatch.setattr(camera, "autoexpose", rail)
-    assert mapper._calibrate_exposure(*_calibration_args(slm, (120, 160))) is None
+    assert (
+        mapper._calibrate_exposure(*_calibration_args(slm, (120, 160))) is None
+    )
 
 
 def test_the_main_order_is_found_by_its_equivalent_exposure(monkeypatch):
-    """Both orders need gain, so both autoexposures end at the onset of 100 ms. The
-    mirrored order needs 20 dB less gain, so it is the brighter one.
+    """Both orders need gain, so both autoexposures end at the onset of 100 ms.
+    The mirrored order needs 20 dB less gain, so it is the brighter one.
     """
     slm, camera, model = _build_setup(gain_bounds=(0.0, 48.0))
     mapper = CoarseMapper(slm, camera, model)
@@ -1049,8 +1122,9 @@ def test_the_main_order_is_found_by_its_equivalent_exposure(monkeypatch):
 
 
 def test_the_probes_run_at_the_gain_of_their_exposure(monkeypatch):
-    """The centre search leaves the camera at the gain of its own autoexposure. The
-    probes run at the exposure calibrated on the spot array, so they get its gain back.
+    """The centre search leaves the camera at the gain of its own autoexposure.
+    The probes run at the exposure calibrated on the spot array, so they get
+    its gain back.
     """
     slm, camera, model = _build_setup(
         camera_angle=10.0,
@@ -1092,7 +1166,9 @@ def test_the_probes_run_at_the_gain_of_their_exposure(monkeypatch):
     assert camera.get_gain() == 0.0
 
 
-def test_map_camera_falls_back_to_ladder_when_calibration_returns_none(monkeypatch):
+def test_map_camera_falls_back_to_ladder_when_calibration_returns_none(
+    monkeypatch,
+):
     """When calibration returns None (dim array / rail), map_camera still maps
     correctly via the per-probe ladder.
     """
@@ -1106,7 +1182,7 @@ def test_map_camera_falls_back_to_ladder_when_calibration_returns_none(monkeypat
     assert coarse.fit.reprojection_rms < 1.0
 
 
-# --- CoarseMapperVisualizer -----------------------------------------------------
+# --- CoarseMapperVisualizer --------------------------------------------------
 
 
 def test_coarse_visualization_data_populated_and_visualizer_renders():
@@ -1122,8 +1198,8 @@ def test_coarse_visualization_data_populated_and_visualizer_renders():
 
     data = mapping.visualization_data
     assert data is not None
-    assert data.array_image is not None       # array path was taken
-    assert data.walk_image is not None         # center-search walked
+    assert data.array_image is not None  # array path was taken
+    assert data.walk_image is not None  # center-search walked
     assert np.asarray(data.probe_image).ndim == 2
     assert np.asarray(data.array_spot_positions).shape[1] == 2
     assert len(data.array_spot_positions) > 0

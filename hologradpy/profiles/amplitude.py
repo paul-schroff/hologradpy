@@ -1,4 +1,6 @@
-"""Analytic amplitude/intensity profiles, apertures and blurring on a 2D grid."""
+"""Analytic amplitude/intensity profiles, apertures and blurring on a 2D
+grid.
+"""
 
 from __future__ import annotations
 
@@ -22,6 +24,7 @@ _ERF_BY_NAMESPACE: dict[str, Callable[[Any], Any]] = {
     "torch": erf_torch,
     "numpy": erf_scipy,
 }
+
 
 # Intensity profiles
 def gaussian_beam_intensity_1D(
@@ -60,24 +63,24 @@ def gaussian_beam_intensity(
 ) -> ArrayOrTensor:
     """Gaussian beam intensity on a 2D grid, round or elliptical.
 
-    A round beam has one 1/e^2 radius. An elliptical beam has its major radius along
-    its long axis and its minor radius across it. The long axis is turned
-    counterclockwise from +x by ``angle_degrees``, about the beam's centre. The angle
-    leaves a round beam as it is.
+    A round beam has one 1/e^2 radius. An elliptical beam has its major radius
+    along its long axis and its minor radius across it. The long axis is turned
+    counterclockwise from +x by ``angle_degrees``, about the beam's centre. The
+    angle leaves a round beam as it is.
 
     Args:
         x: X coordinates.
         y: Y coordinates.
-        beam_radius_major: The 1/e^2 intensity radius along the beam's long axis, or
-            in every direction for a round beam.
-        beam_radius_minor: The 1/e^2 intensity radius across the long axis. None, the
-            default, makes the beam round.
+        beam_radius_major: The 1/e^2 intensity radius along the beam's long
+            axis, or in every direction for a round beam.
+        beam_radius_minor: The 1/e^2 intensity radius across the long axis.
+            None, the default, makes the beam round.
         shift_x: X shift of the beam center. Defaults to 0.0.
         shift_y: Y shift of the beam center. Defaults to 0.0.
         intensity: Peak intensity of the beam. Defaults to 1.0.
         offset: Offset added to the intensity. Defaults to 0.0.
-        angle_degrees: The counterclockwise angle of the long axis from +x, in degrees.
-            Defaults to 0.0.
+        angle_degrees: The counterclockwise angle of the long axis from +x, in
+            degrees. Defaults to 0.0.
 
     Returns:
         ArrayOrTensor: Gaussian beam intensity.
@@ -109,10 +112,11 @@ def _minor_radius(major: float, minor: float | None) -> float:
         return major
     if minor > major:
         raise ValueError(
-            f"The minor radius {minor} is larger than the major radius {major}. Swap "
-            "them and turn the beam by 90 degrees."
+            f"The minor radius {minor} is larger than the major radius "
+            f"{major}. Swap them and turn the beam by 90 degrees."
         )
     return minor
+
 
 def super_gaussian(
     x: ArrayOrTensor,
@@ -151,6 +155,7 @@ def super_gaussian(
         + offset
     )
 
+
 def gaussian_spot_array(
     x: ArrayOrTensor,
     y: ArrayOrTensor,
@@ -165,8 +170,8 @@ def gaussian_spot_array(
 ) -> ArrayOrTensor:
     """Array of Gaussian spots with equal spacing.
 
-    The grid runs along x and y. Each spot is a :func:`gaussian_beam_intensity` with
-    the radii and the angle given.
+    The grid runs along x and y. Each spot is a :func:`gaussian_beam_intensity`
+    with the radii and the angle given.
 
     Args:
         x: X coordinates.
@@ -176,12 +181,12 @@ def gaussian_spot_array(
         shift_x: X coordinate of the array's centre.
         shift_y: Y coordinate of the array's centre.
         spot_separation: Separation between neighboring spots.
-        beam_radius_major: The 1/e^2 radius along each spot's long axis, or in every
-            direction for round spots.
-        beam_radius_minor: The 1/e^2 radius across each spot's long axis. None, the
-            default, makes the spots round.
-        angle_degrees: The counterclockwise angle of each spot's long axis from +x, in
-            degrees. Defaults to 0.0.
+        beam_radius_major: The 1/e^2 radius along each spot's long axis, or in
+            every direction for round spots.
+        beam_radius_minor: The 1/e^2 radius across each spot's long axis. None,
+            the default, makes the spots round.
+        angle_degrees: The counterclockwise angle of each spot's long axis from
+            +x, in degrees. Defaults to 0.0.
 
     Returns:
         ArrayOrTensor: Spot array.
@@ -207,6 +212,7 @@ def gaussian_spot_array(
                 angle_degrees=angle_degrees,
             )
     return spots
+
 
 def gaussian_ring(
     x: ArrayOrTensor,
@@ -235,26 +241,29 @@ def gaussian_ring(
     return amplitude * xp.exp(
         -2
         * (xp.sqrt((x - shift_x) ** 2 + (y - shift_y) ** 2) - radius) ** 2
-        / ring_sigma ** 2
+        / ring_sigma**2
     )
 
+
 def top_hat_gaussian_shoulders(
-    x: ArrayOrTensor, 
+    x: ArrayOrTensor,
     shift: float,
-    plateau_width: float, 
+    plateau_width: float,
     shoulder_radius: float,
     amplitude: float,
 ) -> ArrayOrTensor:
     """This function describes the convolution of a boxcar function with the
-    intensity profile of a Gaussian beam, resulting in a top hat with soft shoulders.
-    The Gaussian beam radius determines `shoulder_radius`. The width of the flat
-    plateau is specified by `plateau_width` (1 - 1/e^4 intensity threshold). The width
-    of the original boxcar function is `plateau_width + 2 * shoulder_radius`.
+    intensity profile of a Gaussian beam, resulting in a top hat with soft
+    shoulders. The Gaussian beam radius determines `shoulder_radius`. The width
+    of the flat plateau is specified by `plateau_width` (1 - 1/e^4 intensity
+    threshold). The width of the original boxcar function is
+    `plateau_width + 2 * shoulder_radius`.
 
     Args:
         x: X coordinates.
         shift: Center of the top hat.
-        plateau_width: Width of the flat plateau (1 - 1/e^4 intensity threshold).
+        plateau_width: Width of the flat plateau (1 - 1/e^4 intensity
+            threshold).
         shoulder_radius: Radius of the Gaussian shoulders.
         amplitude: Amplitude of the top hat.
 
@@ -273,7 +282,10 @@ def top_hat_gaussian_shoulders(
     width = plateau_width + 2 * shoulder_radius
     a = math.sqrt(2) * shoulder_radius
     x = x - shift
-    return 0.5 * amplitude * (erf((width - 2 * x) / a) + erf((width + 2 * x) / a))
+    return (
+        0.5 * amplitude * (erf((width - 2 * x) / a) + erf((width + 2 * x) / a))
+    )
+
 
 def top_hat_2D(
     x: ArrayOrTensor,
@@ -325,8 +337,8 @@ def top_hat_1D(
     intensity: float = 1.0,
     angle_degrees: float = 0.0,
 ) -> ArrayOrTensor:
-    """A top hat with Gaussian shoulders along one axis and a Gaussian beam profile
-    across the other.
+    """A top hat with Gaussian shoulders along one axis and a Gaussian beam
+    profile across the other.
 
     The line is turned counterclockwise by ``angle_degrees``, about its centre
     ``(shift_x, shift_y)``.
@@ -338,14 +350,14 @@ def top_hat_1D(
             (1 - 1/e^4 intensity threshold).
         shoulder_radius: Radius of the Gaussian shoulders capping the ends.
         beam_radius: 1/e^2 intensity radius across the line.
-        axis: The axis the flat direction runs along before the turn, `"x"` or `"y"`.
-            Defaults to `"y"`, a line standing upright with the Gaussian across it in
-            x.
+        axis: The axis the flat direction runs along before the turn, `"x"` or
+            `"y"`. Defaults to `"y"`, a line standing upright with the Gaussian
+            across it in x.
         shift_x: X-offset of the line. Defaults to 0.0.
         shift_y: Y-offset of the line. Defaults to 0.0.
         intensity: Peak intensity. Defaults to 1.0.
-        angle_degrees: The counterclockwise angle of the line, in degrees. Defaults to
-            0.0.
+        angle_degrees: The counterclockwise angle of the line, in degrees.
+            Defaults to 0.0.
 
     Returns:
         ArrayOrTensor: The line profile, peaking at `intensity`.
@@ -385,17 +397,17 @@ def gaussian_blur(
     """Blurs the input tensor with the intensity distribution of a Gaussian
     focal spot.
 
-    The kernel is a :func:`gaussian_beam_intensity`. Its side is set by the major
-    radius. It has the input's dtype and device.
+    The kernel is a :func:`gaussian_beam_intensity`. Its side is set by the
+    major radius. It has the input's dtype and device.
 
     Args:
         input: Input tensor.
-        beam_radius_major: The 1/e^2 radius in pixels along the spot's long axis, or
-            in every direction for a round spot.
-        beam_radius_minor: The 1/e^2 radius in pixels across the long axis. None, the
-            default, makes the spot round.
-        angle_degrees: The counterclockwise angle of the long axis from +x, in degrees.
-            Defaults to 0.0.
+        beam_radius_major: The 1/e^2 radius in pixels along the spot's long
+            axis, or in every direction for a round spot.
+        beam_radius_minor: The 1/e^2 radius in pixels across the long axis.
+            None, the default, makes the spot round.
+        angle_degrees: The counterclockwise angle of the long axis from +x, in
+            degrees. Defaults to 0.0.
 
     Returns:
         torch.Tensor: Blurred output tensor.
@@ -404,8 +416,8 @@ def gaussian_blur(
         ValueError: The minor radius is larger than the major radius.
     """
     kernel_size = int(3 * beam_radius_major // 2 * 2 + 1)
-    # A unit pixel size in the input's dtype, so the grid and the kernel have it too.
-    # conv2d refuses a kernel of another dtype.
+    # A unit pixel size in the input's dtype, so the grid and the kernel have
+    # it too. conv2d refuses a kernel of another dtype.
     kernel_grid = get_spatial_grid(
         (kernel_size, kernel_size),
         pixel_size=torch.ones(2, dtype=input.dtype, device=input.device),
@@ -438,24 +450,26 @@ def laser_speckle_intensity(
 ) -> torch.Tensor:
     """A static, laser-speckle intensity pattern.
 
-    Models a fixed scattering surface: complex Gaussian white noise is low-pass filtered
-    (a Gaussian blur with the grain radii) to set the speckle grain size, and the
-    squared magnitude gives the intensity. The first-order statistics are the expected
-    negative-exponential (``std/mean ~= 1``). The result is normalized to unit mean,
-    and the physical scale is applied separately (e.g. by
+    Models a fixed scattering surface: complex Gaussian white noise is low-pass
+    filtered (a Gaussian blur with the grain radii) to set the speckle grain
+    size, and the squared magnitude gives the intensity. The first-order
+    statistics are the expected negative-exponential (``std/mean ~= 1``). The
+    result is normalized to unit mean, and the physical scale is applied
+    separately (e.g. by
     :class:`~hologradpy.optics.modules.hardware_models.background_scatter.BackgroundScatter`,
     which scales it to a total background power).
 
     Args:
         resolution: Output resolution ``(height, width)`` in pixels.
-        pixel_size: Pixel size in metres, used to convert the grain radii to pixels
-            (square pixels assumed).
-        grain_radius_major: Speckle grain radius in metres along the grains' long
-            axis, or in every direction for round grains. It is at least a pixel.
-        grain_radius_minor: Speckle grain radius in metres across the long axis, at
-            least a pixel. None, the default, makes the grains round.
-        angle_degrees: The counterclockwise angle of the grains' long axis from +x, in
-            degrees. Defaults to 0.0.
+        pixel_size: Pixel size in metres, used to convert the grain radii to
+            pixels (square pixels assumed).
+        grain_radius_major: Speckle grain radius in metres along the grains'
+            long axis, or in every direction for round grains. It is at least a
+            pixel.
+        grain_radius_minor: Speckle grain radius in metres across the long
+            axis, at least a pixel. None, the default, makes the grains round.
+        angle_degrees: The counterclockwise angle of the grains' long axis from
+            +x, in degrees. Defaults to 0.0.
         device: Device for the generated tensor.
         dtype: Real dtype of the returned intensity map.
         generator: Optional RNG for reproducible speckle.
@@ -469,7 +483,9 @@ def laser_speckle_intensity(
     if grain_radius_minor is not None:
         minor = max(grain_radius_minor / pixel_size, 1.0)
     real = torch.randn((height, width), device=device, generator=generator)
-    imaginary = torch.randn((height, width), device=device, generator=generator)
+    imaginary = torch.randn(
+        (height, width), device=device, generator=generator
+    )
     real = gaussian_blur(real, major, minor, angle_degrees)
     imaginary = gaussian_blur(imaginary, major, minor, angle_degrees)
     intensity = real**2 + imaginary**2
@@ -488,23 +504,24 @@ def checkerboard(
 ) -> NDArray | torch.Tensor:
     """A checkerboard pattern, centered (and shifted) in a zero border.
 
-    The cheap integer pattern is built with numpy and returned as a numpy array, or as
-    a torch tensor on ``device`` when one is given.
+    The cheap integer pattern is built with numpy and returned as a numpy
+    array, or as a torch tensor on ``device`` when one is given.
 
     Args:
         resolution: Output resolution ``(height, width)`` in pixels.
         number_of_squares: Number of squares along the ``(y, x)`` axes.
-        square_size: Side length of each square in pixels. If ``None``, the largest
-            that fits ``number_of_squares`` into ``resolution``.
+        square_size: Side length of each square in pixels. If ``None``, the
+            largest that fits ``number_of_squares`` into ``resolution``.
         shift: Shift of the board as ``(column, row)`` pixels, towards larger
             indices.
         dark_square_brightness: Value of the dark squares.
         light_square_brightness: Value of the light squares.
-        device: If given, return a torch tensor on that device, otherwise numpy.
+        device: If given, return a torch tensor on that device, otherwise
+            numpy.
 
     Returns:
-        NDArray | torch.Tensor: A ``(height, width)`` array with the checkerboard
-        pattern.
+        NDArray | torch.Tensor: A ``(height, width)`` array with the
+        checkerboard pattern.
     """
     height, width = resolution
     number_of_squares_y, number_of_squares_x = number_of_squares
@@ -522,8 +539,8 @@ def checkerboard(
         light_square_brightness - dark_square_brightness
     )
 
-    # Center the board in a zero border, then apply the shift. The caller sizes the
-    # board so it stays within the frame.
+    # Center the board in a zero border, then apply the shift. The caller sizes
+    # the board so it stays within the frame.
     shift_column, shift_row = shift
     output = np.zeros((height, width))
     top = (height - board_height) // 2 + shift_row

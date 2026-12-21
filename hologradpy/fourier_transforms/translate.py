@@ -10,17 +10,18 @@ from .shear import fft_shear
 def fft_translate(field: Tensor, shift: tuple[float, float]) -> Tensor:
     """``field`` translated by ``shift``, given as ``(columns, rows)`` samples.
 
-    Positive values move towards increasing index, matching how a pattern is pasted.
-    Either component may be fractional, and a whole-sample component costs no more.
+    Positive values move towards increasing index, matching how a pattern is
+    pasted. Either component may be fractional, and a whole-sample component
+    costs no more.
 
     Args:
         field: The last two axes are translated.
         shift: ``(columns, rows)`` in samples.
 
     Returns:
-        Tensor: The translated field, complex as the transform leaves it. A shift of
-        nothing returns the field itself, real or complex as it came in. Take
-        :func:`translate_intensity` for a real, non-negative image.
+        Tensor: The translated field, complex as the transform leaves it. A
+        shift of nothing returns the field itself, real or complex as it came
+        in. Take :func:`translate_intensity` for a real, non-negative image.
     """
     columns, rows = float(shift[0]), float(shift[1])
     shifted = field
@@ -39,8 +40,8 @@ def fft_translate(field: Tensor, shift: tuple[float, float]) -> Tensor:
 
 
 def translate_real(image: Tensor, shift: tuple[float, float]) -> Tensor:
-    """A real ``image`` translated by ``shift``, the real part of :func:`fft_translate`,
-    so the translation stays linear in the image.
+    """A real ``image`` translated by ``shift``, the real part of
+    :func:`fft_translate`, so the translation stays linear in the image.
 
     Args:
         image: The last two axes are translated.
@@ -54,8 +55,8 @@ def translate_real(image: Tensor, shift: tuple[float, float]) -> Tensor:
 
 
 def translate_intensity(image: Tensor, shift: tuple[float, float]) -> Tensor:
-    """An intensity translated by ``shift``, ``(columns, rows)`` in samples. Sharp
-    edges might cause ringing.
+    """An intensity translated by ``shift``, ``(columns, rows)`` in samples.
+    Sharp edges might cause ringing.
     """
     amplitude = fft_translate(image.clamp(min=0.0).sqrt(), shift)
     return amplitude.abs().square().to(image.dtype)
@@ -64,13 +65,13 @@ def translate_intensity(image: Tensor, shift: tuple[float, float]) -> Tensor:
 def cross_correlation_peak(
     image: Tensor, pattern: Tensor, region: Tensor
 ) -> tuple[float, float]:
-    """The whole-sample shift that moves ``pattern`` onto ``image``, at the peak of
-    their cross-correlation inside ``region``.
+    """The whole-sample shift that moves ``pattern`` onto ``image``, at the
+    peak of their cross-correlation inside ``region``.
 
-    Both are taken about their mean inside the region and set to zero outside it, so
-    light elsewhere on the frame, such as the zeroth order, plays no part. The
-    correlation is cyclic, so the shift found lies within half the frame along each
-    axis.
+    Both are taken about their mean inside the region and set to zero outside
+    it, so light elsewhere on the frame, such as the zeroth order, plays no
+    part. The correlation is cyclic, so the shift found lies within half the
+    frame along each axis.
 
     Args:
         image: The image the pattern is moved onto, ``(H, W)``.
@@ -78,8 +79,8 @@ def cross_correlation_peak(
         region: True where the two are compared.
 
     Returns:
-        tuple[float, float]: The shift ``(columns, rows)`` in whole samples, positive
-        towards increasing index, as :func:`fft_translate` takes it.
+        tuple[float, float]: The shift ``(columns, rows)`` in whole samples,
+        positive towards increasing index, as :func:`fft_translate` takes it.
     """
     dtype = torch.promote_types(image.dtype, torch.float32)
     image = image.to(dtype)
@@ -88,10 +89,12 @@ def cross_correlation_peak(
     inside = region.to(torch.bool)
     image_centred = (image - image[inside].mean()) * weights
     pattern_centred = (pattern - pattern[inside].mean()) * weights
-    # In the centred layout of fft_2d, the zero shift sits at the centre sample.
-    correlation = ifft_2d(fft_2d(image_centred) * fft_2d(pattern_centred).conj()).real
+    # In the centred layout of fft_2d, the zero shift sits at the centre
+    # sample.
+    correlation = ifft_2d(
+        fft_2d(image_centred) * fft_2d(pattern_centred).conj()
+    ).real
 
     height, width = correlation.shape[-2:]
     row, column = divmod(int(torch.argmax(correlation)), width)
     return (float(column - width // 2), float(row - height // 2))
-

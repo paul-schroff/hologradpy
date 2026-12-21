@@ -1,4 +1,6 @@
-"""Tests for the PowerInstability OpticsModule (a sampled optical-power scale)."""
+"""Tests for the PowerInstability OpticsModule (a sampled optical-power
+scale).
+"""
 
 import torch
 
@@ -26,7 +28,9 @@ def test_power_factor_is_mean_one_gaussian():
         samples.append(module.last_power_factor.item())
     samples = torch.tensor(samples)
     assert (samples.mean() - 1.0).abs() < 0.1 * std  # ~mean 1
-    assert torch.isclose(samples.std(), torch.tensor(std), rtol=0.1)  # std matches
+    assert torch.isclose(
+        samples.std(), torch.tensor(std), rtol=0.1
+    )  # std matches
 
 
 def test_scales_power_by_factor():
@@ -49,7 +53,8 @@ def test_preserves_type_and_geometry():
 
 
 def test_adjoint_reapplies_last_factor():
-    # A real scalar scaling is self-adjoint: the adjoint re-applies sqrt(factor).
+    # A real scalar scaling is self-adjoint: the adjoint re-applies
+    # sqrt(factor).
     field = _uniform_field()
     module = PowerInstability(0.3, seed=7)
     module(field)  # sets the last factor

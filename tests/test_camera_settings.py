@@ -1,10 +1,11 @@
-"""The backgrounds subtracted from camera frames by a caller, and how a camera reports
-overexposure.
+"""The backgrounds subtracted from camera frames by a caller, and how a camera
+reports overexposure.
 
-``background_at`` evaluates a background for a frame. The background is given as one
-level, a whole-sensor frame or a function of the exposure. ``Camera.overexposed`` tells
-whether the last frame held a pixel at full scale. The ``preserve_roi`` and
-``preserve_settings`` blocks are tested in ``tests/test_camera_base.py``.
+``background_at`` evaluates a background for a frame. The background is given
+as one level, a whole-sensor frame or a function of the exposure.
+``Camera.overexposed`` tells whether the last frame held a pixel at full scale.
+The ``preserve_roi`` and ``preserve_settings`` blocks are tested in
+``tests/test_camera_base.py``.
 """
 
 from __future__ import annotations
@@ -32,12 +33,14 @@ class _FrameCamera(CroppingCamera):
         return self._frame.copy()
 
 
-# --- Backgrounds -------------------------------------------------------------------
+# --- Backgrounds -------------------------------------------------------------
 
 
 def test_a_background_level_applies_to_every_pixel() -> None:
     assert background_at(7.5, None, SENSOR_RESOLUTION) == 7.5
-    assert type(background_at(np.float32(7.5), 1e-3, SENSOR_RESOLUTION)) is float
+    assert (
+        type(background_at(np.float32(7.5), 1e-3, SENSOR_RESOLUTION)) is float
+    )
 
 
 def test_a_background_frame_has_the_shape_of_the_frames() -> None:
@@ -63,7 +66,9 @@ def test_a_background_function_is_evaluated_at_the_exposure() -> None:
     def growing_frame(exposure: float) -> NDArray:
         return frame * exposure / 1e-3
 
-    assert background_at(growing_level, 1e-3, SENSOR_RESOLUTION) == pytest.approx(3.0)
+    assert background_at(
+        growing_level, 1e-3, SENSOR_RESOLUTION
+    ) == pytest.approx(3.0)
     np.testing.assert_allclose(
         background_at(growing_frame, 2e-3, SENSOR_RESOLUTION), 2.0 * frame
     )
@@ -81,12 +86,12 @@ def test_a_background_holds_finite_counts() -> None:
         background_at(frame, None, SENSOR_RESOLUTION)
 
 
-# --- Overexposure --------------------------------------------------------------------
+# --- Overexposure ------------------------------------------------------------
 
 
 def test_overexposed_reports_a_pixel_of_the_last_frame_at_full_scale() -> None:
-    """Every capture sets it, and an excluded pixel is left out. This also holds inside
-    a region of interest.
+    """Every capture sets it, and an excluded pixel is left out. This also
+    holds inside a region of interest.
     """
     frame = np.full(SENSOR_RESOLUTION, 100, dtype=np.uint16)
     camera = _FrameCamera(frame)
@@ -108,8 +113,8 @@ def test_overexposed_reports_a_pixel_of_the_last_frame_at_full_scale() -> None:
 
 
 def test_a_mask_limits_the_pixels_whose_overexposure_counts() -> None:
-    """The frame comes back whole, and only the pixels kept by the mask are checked
-    for overexposure.
+    """The frame comes back whole, and only the pixels kept by the mask are
+    checked for overexposure.
     """
     frame = np.full(SENSOR_RESOLUTION, 100, dtype=np.uint16)
     frame[3, 4] = 255
@@ -141,8 +146,8 @@ def test_an_averaged_capture_is_overexposed_where_every_frame_was() -> None:
 
 
 def test_a_pixel_clipped_just_below_full_scale_is_overexposed() -> None:
-    """From 99 % of full scale, as a sensor can clip a count or two short of it: 253 of
-    255 here.
+    """From 99 % of full scale, as a sensor can clip a count or two short of
+    it: 253 of 255 here.
     """
     frame = np.full(SENSOR_RESOLUTION, 100, dtype=np.uint16)
     frame[3, 4] = 253
@@ -156,9 +161,9 @@ def test_a_pixel_clipped_just_below_full_scale_is_overexposed() -> None:
     assert not camera.overexposed
 
 
-def test_every_adapter_of_one_camera_shares_whether_it_is_overexposed() -> None:
-    """A consumer coerces the camera passed to it into an adapter of its own, so the
-    flag is kept on the camera itself.
+def test_all_adapters_of_a_camera_share_whether_it_is_overexposed() -> None:
+    """A consumer coerces the camera passed to it into an adapter of its own,
+    so the flag is kept on the camera itself.
     """
     # The raw camera is built on slmsuite, installed by the slmsuite extra.
     pytest.importorskip("slmsuite")

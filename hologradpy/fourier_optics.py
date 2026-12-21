@@ -16,8 +16,8 @@ def fourier_lens_pixel_size(
 ) -> FloatOrTensor:
     """Natural sample spacing of the plane a Fourier lens transforms into.
 
-    A lens of focal length ``f`` maps an input sampled at ``pixel_size_in`` over
-    ``resolution_in`` points to a focal plane with spacing
+    A lens of focal length ``f`` maps an input sampled at ``pixel_size_in``
+    over ``resolution_in`` points to a focal plane with spacing
     ``wavelength * focal_length / (pixel_size_in * resolution_in)``.
 
     Args:
@@ -33,12 +33,16 @@ def fourier_lens_pixel_size(
 
 
 def intensity_nyquist_pixel_size(
-    wavelength: float, focal_length: float, pixel_size_in: float, resolution_in: int
+    wavelength: float,
+    focal_length: float,
+    pixel_size_in: float,
+    resolution_in: int,
 ) -> float:
-    """Coarsest focal-plane sampling at which the focal intensity is still resolved.
+    """Coarsest focal-plane sampling at which the focal intensity is still
+    resolved.
 
-    ``resolution_in`` is the number of *illuminated* samples, not a padded transform
-    length.
+    ``resolution_in`` is the number of *illuminated* samples, not a padded
+    transform length.
 
     Args:
         wavelength: Wavelength in metres.
@@ -47,7 +51,8 @@ def intensity_nyquist_pixel_size(
         resolution_in: Number of input samples along the same axis.
 
     Returns:
-        The coarsest focal-plane spacing that still resolves the intensity, in metres.
+        The coarsest focal-plane spacing that still resolves the intensity, in
+        metres.
     """
     return fourier_lens_pixel_size(
         wavelength, focal_length, pixel_size_in, 2 * resolution_in
@@ -60,7 +65,8 @@ def fourier_lens_resolution(
     pixel_size_in: FloatOrTensor,
     pixel_size_out: FloatOrTensor,
 ) -> FloatOrTensor:
-    """How many input samples a Fourier lens needs to achieve the taget output spacing.
+    """How many input samples a Fourier lens needs to achieve the taget output
+    spacing.
 
     Args:
         wavelength: Wavelength in metres.
@@ -77,16 +83,19 @@ def fourier_lens_resolution(
 def central_lobe_width(
     wavelength: float, focal_length: float, aperture_width: float
 ) -> float:
-    """The zero-to-zero width of the central lobe of the sinc^2 that a uniformly lit
-    rectangular aperture forms in the focal plane of a Fourier lens.
+    """The zero-to-zero width of the central lobe of the sinc^2 that a
+    uniformly lit rectangular aperture forms in the focal plane of a Fourier
+    lens.
 
     Args:
         wavelength: Wavelength in metres.
         focal_length: Focal length in metres.
-        aperture_width: The width of the aperture along the same axis, in metres.
+        aperture_width: The width of the aperture along the same axis, in
+            metres.
 
     Returns:
-        The width ``2 * wavelength * focal_length / aperture_width``, in metres.
+        The width ``2 * wavelength * focal_length / aperture_width``, in
+        metres.
     """
     return 2 * wavelength * focal_length / aperture_width
 
@@ -115,14 +124,15 @@ def fourier_lens_half_extent(
 ) -> float:
     """Half the focal-plane extent a Fourier lens can address, in metres.
 
-    ``wavelength * focal_length / (2 * pixel_size_in)``: the first-order deflection of a
-    grating at the input's Nyquist frequency. A spot cannot be placed beyond it, because
-    the grating that would put it there aliases.
+    ``wavelength * focal_length / (2 * pixel_size_in)``: the first-order
+    deflection of a grating at the input's Nyquist frequency. A spot cannot be
+    placed beyond it, because the grating that would put it there aliases.
 
-    The companion of :func:`fourier_lens_pixel_size`, and the same relation seen
-    from the other end: the output plane holds ``resolution_in`` samples of that
-    spacing, so it spans ``resolution_in`` times it, and this is half of that.
-    Unlike the spacing, it does not depend on the sampling, only on the pitch.
+    The companion of :func:`fourier_lens_pixel_size`, and the same relation
+    seen from the other end: the output plane holds ``resolution_in`` samples
+    of that spacing, so it spans ``resolution_in`` times it, and this is half
+    of that. Unlike the spacing, it does not depend on the sampling, only on
+    the pitch.
 
     Args:
         wavelength: Wavelength in metres.
@@ -134,15 +144,17 @@ def fourier_lens_half_extent(
     """
     return wavelength * focal_length / (2.0 * pixel_size_in)
 
+
 def addressable_half_extent(
     wavelength: float,
     focal_length: float,
     pixel_size: tuple[float, float] | NDArray | Tensor,
 ) -> tuple[float, float]:
-    """Half-extent ``(x, y)`` of the focal-plane region an SLM can address, in metres.
-    The first-order deflection of a grating at the SLM's Nyquist frequency, per axis.
-    ``pixel_size`` is ``(y, x)``, so x takes the second entry. A per-wavelength stack
-    of pitches is read from its first row, all wavelengths sharing the one SLM.
+    """Half-extent ``(x, y)`` of the focal-plane region an SLM can address, in
+    metres. The first-order deflection of a grating at the SLM's Nyquist
+    frequency, per axis. ``pixel_size`` is ``(y, x)``, so x takes the second
+    entry. A per-wavelength stack of pitches is read from its first row, all
+    wavelengths sharing the one SLM.
     """
     pitch_y, pitch_x = (
         float(pitch) for pitch in torch.as_tensor(pixel_size).reshape(-1, 2)[0]
@@ -162,9 +174,10 @@ def fourier_lens_magnification(
 ) -> FloatOrTensor:
     """Zoom a Fourier-lens transform needs to land on a chosen output spacing.
 
-    The ratio of the spacing from :func:`fourier_lens_pixel_size` to the spacing wanted,
-    and the magnification the zoom transforms take. Greater than one samples the focal
-    plane more finely than the plain transform would.
+    The ratio of the spacing from :func:`fourier_lens_pixel_size` to the
+    spacing wanted, and the magnification the zoom transforms take. Greater
+    than one samples the focal plane more finely than the plain transform
+    would.
 
     Args:
         wavelength: Wavelength in metres.
@@ -190,7 +203,8 @@ def beam_shaping_focal_length(
     target_beam_radius: float,
     wavelength: float,
 ) -> float:
-    """Focal length of the lens that sets a Gaussian beam's radius in the focal plane.
+    """Focal length of the lens that sets a Gaussian beam's radius in the focal
+    plane.
 
     Args:
         beam_radius: Radius of the incident beam in metres.
@@ -215,7 +229,8 @@ def get_focal_spot_radius(
     """Calculates the radius of the focal spot for a Gaussian beam with a given
     `beam_radius`, focused by a lens with a given `focal_length`.
 
-    The 1/e^2 intensity radius, and the smallest radius any shaping lens can reach.
+    The 1/e^2 intensity radius, and the smallest radius any shaping lens can
+    reach.
 
     Args:
         beam_radius: The radius of the Gaussian beam at the lens in metres.
@@ -227,6 +242,7 @@ def get_focal_spot_radius(
     """
     return (wavelength * focal_length) / (torch.pi * beam_radius)
 
+
 def focal_field(
     field: Tensor,
     positions: Tensor | ArrayLike,
@@ -234,18 +250,18 @@ def focal_field(
     wavelength: float,
     focal_length: float,
 ) -> Tensor:
-    """Return the field that a Fourier lens makes at focal-plane positions, from the
-    field on a grid before the lens.
+    """Return the field that a Fourier lens makes at focal-plane positions,
+    from the field on a grid before the lens.
 
-    The field at each position is the lens's Fourier transform there, so a position
-    can lie between output pixels. It includes the lens's prefactor,
+    The field at each position is the lens's Fourier transform there, so a
+    position can lie between output pixels. It includes the lens's prefactor,
     :func:`fourier_lens_power_prefactor`.
 
     Args:
         field: The ``(height, width)`` field on the grid. Its centre pixel is
             ``(height // 2, width // 2)``.
-        positions: ``(N, 2)`` focal-plane positions, ``(x, y)`` in metres from the
-            zeroth order.
+        positions: ``(N, 2)`` focal-plane positions, ``(x, y)`` in metres from
+            the zeroth order.
         pixel_size: The grid's ``(y, x)`` pitch in metres.
         wavelength: The wavelength in metres.
         focal_length: The focal length of the lens in metres.
@@ -275,13 +291,13 @@ def focal_field_adjoint(
     wavelength: float,
     focal_length: float,
 ) -> Tensor:
-    """Return the field on a grid that the adjoint of :func:`focal_field` makes from
-    the field at focal-plane positions.
+    """Return the field on a grid that the adjoint of :func:`focal_field` makes
+    from the field at focal-plane positions.
 
     Args:
         spot_field: The ``(N,)`` field at the positions.
-        positions: ``(N, 2)`` focal-plane positions, ``(x, y)`` in metres from the
-            zeroth order.
+        positions: ``(N, 2)`` focal-plane positions, ``(x, y)`` in metres from
+            the zeroth order.
         resolution: The grid's ``(height, width)``.
         pixel_size: The grid's ``(y, x)`` pitch in metres.
         wavelength: The wavelength in metres.
@@ -308,16 +324,18 @@ def _fourier_phasors(
     focal_length: float,
     like: Tensor,
 ) -> tuple[Tensor, Tensor]:
-    """Return the factors of a Fourier lens's transform at focal-plane positions,
-    ``(N, height)`` for the rows and ``(N, width)`` for the columns.
+    """Return the factors of a Fourier lens's transform at focal-plane
+    positions, ``(N, height)`` for the rows and ``(N, width)`` for the columns.
 
     The field at position ``n`` is the sum over the grid of the field times
-    ``rows[n, :, None] * columns[n, None, :]``. The factors are in the dtype and on the
-    device of ``like``.
+    ``rows[n, :, None] * columns[n, None, :]``. The factors are in the dtype
+    and on the device of ``like``.
     """
     height, width = resolution
     pitch_y, pitch_x = pixel_size
-    positions = torch.as_tensor(positions, dtype=torch.float64, device=like.device)
+    positions = torch.as_tensor(
+        positions, dtype=torch.float64, device=like.device
+    )
     # Radians per metre of focal-plane position and per metre across the grid.
     scale = 2 * torch.pi / (wavelength * focal_length)
     rows = torch.arange(height, dtype=torch.float64, device=like.device)

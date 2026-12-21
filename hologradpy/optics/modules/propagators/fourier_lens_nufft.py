@@ -6,14 +6,16 @@ from ...complex_amplitude import ComplexAmplitude
 
 
 class FourierLensNUFFT(PartialAffineFourierLens):
-    """Fourier lens via the non-uniform FFT, with a learnable focal-plane partial
-    affine (:class:`~.partial_affine_fourier_lens.PartialAffineFourierLens`).
+    """Fourier lens via the non-uniform FFT, with a learnable focal-plane
+    partial affine
+    (:class:`~.partial_affine_fourier_lens.PartialAffineFourierLens`).
 
-    The NUFFT samples the window of the partial affine along a k-space trajectory
-    (:class:`~hologradpy.fourier_transforms.NUFFTPartialAffine`), so it rotates by any
-    angle. It interpolates, so the output and its power match the exact transform to
-    the tolerance it was asked for (``eps`` in ``nufft_kwargs``, ``1e-6`` by default).
-    The transform runs on the grid of the input field.
+    The NUFFT samples the window of the partial affine along a k-space
+    trajectory (:class:`~hologradpy.fourier_transforms.NUFFTPartialAffine`), so
+    it rotates by any angle. It interpolates, so the output and its power match
+    the exact transform to the tolerance it was asked for (``eps`` in
+    ``nufft_kwargs``, ``1e-6`` by default). The transform runs on the grid of
+    the input field.
     """
 
     def __init__(
@@ -30,17 +32,20 @@ class FourierLensNUFFT(PartialAffineFourierLens):
         """
         Args:
             focal_length: The focal length in metres.
-            resolution_out: The ``(height, width)`` of the focal plane in pixels.
-            pixel_size_out: The ``(height, width)`` pitch of the focal plane in metres.
-            shift: The starting shift of the focal plane on the output plane, in output
-                pixels along ``(x, y)``. The zeroth order lands this far from the centre
-                pixel.
-            angle: The starting turn of the focal plane on the output plane, in degrees
-                from +x towards +y.
-            learnable: Whether the parameters of the partial affine require a gradient.
+            resolution_out: The ``(height, width)`` of the focal plane in
+                pixels.
+            pixel_size_out: The ``(height, width)`` pitch of the focal plane in
+                metres.
+            shift: The starting shift of the focal plane on the output plane,
+                in output pixels along ``(x, y)``. The zeroth order lands this
+                far from the centre pixel.
+            angle: The starting turn of the focal plane on the output plane, in
+                degrees from +x towards +y.
+            learnable: Whether the parameters of the partial affine require a
+                gradient.
             nufft_kwargs: Keyword arguments for FINUFFT, such as ``eps``.
-            power_normalized: Whether the output carries the optical power of the
-                input, through the prefactor ``(du * dv) / (lambda * f)``.
+            power_normalized: Whether the output carries the optical power of
+                the input, through the prefactor ``(du * dv) / (lambda * f)``.
         """
         super().__init__(
             focal_length,
@@ -53,7 +58,9 @@ class FourierLensNUFFT(PartialAffineFourierLens):
         )
         self.nufft_kwargs = nufft_kwargs
 
-    def lazy_init(self: FourierLensNUFFT, complex_amplitude: ComplexAmplitude) -> None:
+    def lazy_init(
+        self: FourierLensNUFFT, complex_amplitude: ComplexAmplitude
+    ) -> None:
         self.focal_plane_partial_affine.to(
             device=complex_amplitude.device, dtype=complex_amplitude.dtype_r
         )
@@ -61,8 +68,8 @@ class FourierLensNUFFT(PartialAffineFourierLens):
     def _build_transform(
         self: FourierLensNUFFT, complex_amplitude: ComplexAmplitude
     ) -> NUFFTPartialAffine:
-        """The NUFFT between the input plane and the window the partial affine sets, on
-        the device and in the real dtype of ``complex_amplitude``.
+        """The NUFFT between the input plane and the window the partial affine
+        sets, on the device and in the real dtype of ``complex_amplitude``.
         """
         resolution_in = tuple(self.resolution_in)
         magnification, offset, angle = self._sampled_window(resolution_in)
@@ -84,14 +91,17 @@ class FourierLensNUFFT(PartialAffineFourierLens):
     ) -> ComplexAmplitude:
         """Propagate a field of arbitrary batch rank ``(*batch, n_wl, H, W)``.
 
-        All leading batch dimensions are collapsed into a single axis and the scaled +
-        shifted + rotated NUFFT is delegated to :class:`NUFFTPartialAffine`, then the
-        original rank is restored.
+        All leading batch dimensions are collapsed into a single axis and the
+        scaled + shifted + rotated NUFFT is delegated to
+        :class:`NUFFTPartialAffine`, then the original rank is restored.
 
-        The transform is rebuilt from :attr:`focal_plane_partial_affine` on every call.
+        The transform is rebuilt from :attr:`focal_plane_partial_affine` on
+        every call.
         """
         flat_field, batch_spec = complex_amplitude.flatten_batch()
-        output_field = self._build_transform(complex_amplitude).forward(flat_field)
+        output_field = self._build_transform(complex_amplitude).forward(
+            flat_field
+        )
         if self.power_normalized:
             output_field = output_field * self._power_prefactor()
         return ComplexAmplitude.unflatten_batch(
@@ -107,13 +117,16 @@ class FourierLensNUFFT(PartialAffineFourierLens):
     ) -> ComplexAmplitude:
         """The conjugate transpose of :meth:`forward`, not its inverse.
 
-        The transform is the ``NUFFTPartialAffine`` adjoint on the same trajectory. It
-        maps a field on the output grid ``(*batch, n_wl, H_out, W_out)`` back to the
-        input plane, at ``resolution_in`` and ``pixel_size_in``. The module must be
-        initialized first, by ``forward`` or ``initialize_from_geometry``.
+        The transform is the ``NUFFTPartialAffine`` adjoint on the same
+        trajectory. It maps a field on the output grid
+        ``(*batch, n_wl, H_out, W_out)`` back to the input plane, at
+        ``resolution_in`` and ``pixel_size_in``. The module must be initialized
+        first, by ``forward`` or ``initialize_from_geometry``.
         """
         flat_field, batch_spec = complex_amplitude.flatten_batch()
-        input_field = self._build_transform(complex_amplitude).adjoint(flat_field)
+        input_field = self._build_transform(complex_amplitude).adjoint(
+            flat_field
+        )
         if self.power_normalized:
             input_field = input_field * self._power_prefactor()
         return ComplexAmplitude.unflatten_batch(

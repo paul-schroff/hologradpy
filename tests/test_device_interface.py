@@ -1,9 +1,9 @@
 """Tests for the HoloGradPy-native device interface (protocol.py / adapter.py).
 
-Covers the ROI value object, the slmsuite<->HoloGradPy conversion helpers, the native
-properties the simulated devices expose, and that the real-hardware adapter reports
-identical native values for the same underlying device. Uses a non-square camera so
-an axis swap in any conversion would show.
+Covers the ROI value object, the slmsuite<->HoloGradPy conversion helpers, the
+native properties the simulated devices expose, and that the real-hardware
+adapter reports identical native values for the same underlying device. Uses a
+non-square camera so an axis swap in any conversion would show.
 """
 
 from __future__ import annotations
@@ -64,23 +64,34 @@ pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 
 WAVELENGTH = 0.630e-6
 SLM_PITCH = 12.5e-6
-# Non-square camera: pixel_size (y, x) = (30, 20) um -> pitch_um (x, y) = (20, 30) um.
+# Non-square camera: pixel_size (y, x) = (30, 20) um -> pitch_um (x, y) =
+# (20, 30) um.
 CAMERA_PIXEL_SIZE = (30e-6, 20e-6)
 
 
-# --- ROI ------------------------------------------------------------------------
+# --- ROI ---------------------------------------------------------------------
 
 
 def test_roi_centered_and_slices():
     roi = ROI.centered((200, 100), (20, 40))  # (column, row), (height, width)
-    assert (roi.top_row, roi.left_column, roi.height, roi.width) == (90, 180, 20, 40)
+    assert (roi.top_row, roi.left_column, roi.height, roi.width) == (
+        90,
+        180,
+        20,
+        40,
+    )
     assert roi.rows == slice(90, 110)
     assert roi.columns == slice(180, 220)
 
 
 def test_roi_from_bounds_round_trip():
     roi = ROI.from_bounds(top=5, bottom=25, left=8, right=38)
-    assert (roi.top_row, roi.left_column, roi.height, roi.width) == (5, 8, 20, 30)
+    assert (roi.top_row, roi.left_column, roi.height, roi.width) == (
+        5,
+        8,
+        20,
+        30,
+    )
     assert roi.to_bounds() == (5, 25, 8, 38)
 
 
@@ -108,10 +119,12 @@ def test_roi_detect_bounds_bright_block():
 
 
 def test_roi_detect_without_a_threshold_is_an_exact_lossless_box():
-    """``threshold=0, pad=0`` bounds every nonzero pixel, so crop and pad round trip."""
+    """``threshold=0, pad=0`` bounds every nonzero pixel, so crop and pad round
+    trip.
+    """
     image = np.zeros((10, 12))
     image[3:6, 4:9] = 1.0
-    image[2, 3] = 0.1                       # faint, but still inside the box
+    image[2, 3] = 0.1  # faint, but still inside the box
 
     roi = ROI.detect(image, threshold=0.0, pad=0)
 
@@ -119,7 +132,7 @@ def test_roi_detect_without_a_threshold_is_an_exact_lossless_box():
     np.testing.assert_array_equal(roi.pad(roi.crop(image), image.shape), image)
 
 
-# --- conversion helpers ---------------------------------------------------------
+# --- conversion helpers ------------------------------------------------------
 
 
 def test_pixel_size_from_pitch_um():
@@ -132,7 +145,7 @@ def test_wavelength_from_wav_um():
     assert wavelength_from_wav_um(0.63) == pytest.approx(0.63e-6)
 
 
-# --- native device properties ---------------------------------------------------
+# --- native device properties ------------------------------------------------
 
 
 def _build():
@@ -166,8 +179,8 @@ def test_camera_native_properties():
     slmsuite base), so as_camera passes it through unchanged.
     """
     _, sim = _build()
-    assert isinstance(sim, Camera)      # native on its own
-    assert as_camera(sim) is sim    # passthrough, no adapter
+    assert isinstance(sim, Camera)  # native on its own
+    assert as_camera(sim) is sim  # passthrough, no adapter
     # pixel_size (y, x) metres matches the model's (y, x) camera pixel size.
     np.testing.assert_allclose(sim.pixel_size, CAMERA_PIXEL_SIZE, rtol=1e-6)
     assert sim.resolution == (240, 320)
@@ -183,7 +196,9 @@ def test_slm_native_properties():
     sim, _ = _build()
     assert isinstance(sim, SLM)
     assert as_slm(sim) is sim
-    np.testing.assert_allclose(sim.pixel_size, (SLM_PITCH, SLM_PITCH), rtol=1e-6)
+    np.testing.assert_allclose(
+        sim.pixel_size, (SLM_PITCH, SLM_PITCH), rtol=1e-6
+    )
     assert sim.resolution == (256, 320)
     assert sim.wavelength == pytest.approx(WAVELENGTH)
 
@@ -211,12 +226,15 @@ def _slm_at(bitdepth: int, **options) -> SLM:
         wavelength=torch.tensor(WAVELENGTH),
     )
     return open_slm(
-        SimulatedSLMTorch, input_geometry=geometry, bitdepth=bitdepth, **options
+        SimulatedSLMTorch,
+        input_geometry=geometry,
+        bitdepth=bitdepth,
+        **options,
     )
 
 
-# Phases that exercise the wrap: inside the modulation range, below it, and several
-# cycles above it.
+# Phases that exercise the wrap: inside the modulation range, below it, and
+# several cycles above it.
 _PHASES = {
     "in range": lambda rng, shape: rng.random(shape) * 2 * np.pi,
     "negative": lambda rng, shape: rng.random(shape) * 2 * np.pi - 7.0,
@@ -226,12 +244,15 @@ _PHASES = {
 
 @pytest.mark.parametrize("bitdepth", [8, 12])
 @pytest.mark.parametrize("case", list(_PHASES))
-def test_levels_replay_exactly_what_the_slm_displayed(bitdepth: int, case: str) -> None:
+def test_levels_replay_exactly_what_the_slm_displayed(
+    bitdepth: int, case: str
+) -> None:
     """The pin the dataset format rests on.
 
-    A stored pattern is the levels the SLM held, and putting them back on the model has
-    to reproduce that display bit for bit. Getting the sign, the one-level shift or the
-    wrap backwards would leave every fit quietly wrong rather than failing.
+    A stored pattern is the levels the SLM held, and putting them back on the
+    model has to reproduce that display bit for bit. Getting the sign, the
+    one-level shift or the wrap backwards would leave every fit quietly wrong
+    rather than failing.
     """
     slm = _slm_at(bitdepth)
     phase = _PHASES[case](np.random.default_rng(0), slm.resolution)
@@ -269,20 +290,24 @@ def test_quantizing_leaves_the_callers_pattern_alone() -> None:
 
 @pytest.mark.parametrize("bitdepth", [8, 12])
 def test_integer_patterns_are_displayed_as_given(bitdepth: int) -> None:
-    """Levels go to the display untouched, so a stored pattern can be shown again
-    without a conversion that could round it somewhere else.
+    """Levels go to the display untouched, so a stored pattern can be shown
+    again without a conversion that could round it somewhere else.
     """
     slm = _slm_at(bitdepth)
     levels = np.random.default_rng(4).integers(
-        0, 2**bitdepth, slm.resolution, dtype=np.uint8 if bitdepth == 8 else np.uint16
+        0,
+        2**bitdepth,
+        slm.resolution,
+        dtype=np.uint8 if bitdepth == 8 else np.uint16,
     )
 
     slm.set_levels(levels)
 
     assert np.array_equal(slm.display, levels)
-    # The phase those levels mean, to the precision the model runs in. Not bit equality:
-    # the two sides reach it in a different order, and the state carries the field's
-    # dtype rather than being computed wide and narrowed at the end.
+    # The phase those levels mean, to the precision the model runs in. Not bit
+    # equality: the two sides reach it in a different order, and the state
+    # carries the field's dtype rather than being computed wide and narrowed at
+    # the end.
     assert torch.allclose(
         slm.virtual_slm.get_phase(),
         slm.virtual_slm.levels_to_phase(levels, bitdepth).to(
@@ -290,15 +315,20 @@ def test_integer_patterns_are_displayed_as_given(bitdepth: int) -> None:
         ),
         atol=1e-6,
     )
-    # What must stay exact is the level itself, since that is what the panel holds.
+    # What must stay exact is the level itself, since that is what the panel
+    # holds.
     assert np.array_equal(
-        slm.virtual_slm.phase_to_levels(slm.virtual_slm.get_phase().numpy(), bitdepth),
+        slm.virtual_slm.phase_to_levels(
+            slm.virtual_slm.get_phase().numpy(), bitdepth
+        ),
         levels,
     )
 
 
 def test_a_pattern_survives_a_display_round_trip() -> None:
-    """Display a phase, read the levels off, display those: the same pattern."""
+    """Display a phase, read the levels off, display those: the same
+    pattern.
+    """
     slm = _slm_at(8)
     phase = np.random.default_rng(5).random(slm.resolution) * 2 * np.pi
 
@@ -310,11 +340,13 @@ def test_a_pattern_survives_a_display_round_trip() -> None:
 
 
 def test_levels_replay_short_of_one_cycle_at_full_scale() -> None:
-    """An SLM reaching less than one cycle at full scale takes the other branch of the
-    conversion.
+    """An SLM reaching less than one cycle at full scale takes the other branch
+    of the conversion.
     """
     slm = _slm_at(8)
-    slm.load_phase_response(LinearResponse(bitdepth=8, full_scale_cycles=1 / 1.4))
+    slm.load_phase_response(
+        LinearResponse(bitdepth=8, full_scale_cycles=1 / 1.4)
+    )
 
     phase = np.random.default_rng(3).random(slm.resolution) * 2 * np.pi
     slm.set_phase(phase)
@@ -337,8 +369,8 @@ def _s_curve(bitdepth: int = 8, span: float = 1.9 * np.pi) -> LookupResponse:
 
 
 def test_a_nonlinear_response_is_what_a_level_means() -> None:
-    """The point of the whole exercise: the phase a level imposes comes from the curve,
-    not from an assumption that the panel is linear.
+    """The point of the whole exercise: the phase a level imposes comes from
+    the curve, not from an assumption that the panel is linear.
     """
     response = _s_curve()
     slm = _slm_at(8)
@@ -372,16 +404,18 @@ def test_a_nonlinear_response_round_trips_every_level(bitdepth: int) -> None:
     response = _s_curve(bitdepth)
     levels = np.arange(response.number_of_levels)
 
-    assert np.array_equal(response.to_levels(response.to_phase(levels)), levels)
+    assert np.array_equal(
+        response.to_levels(response.to_phase(levels)), levels
+    )
 
 
 @pytest.mark.parametrize("bitdepth", [8, 12])
 def test_the_panel_discretizes_the_same_way_for_a_pattern_and_a_gradient(
     bitdepth: int,
 ) -> None:
-    """A pattern reaches the panel through display_levels and a gradient through
-    quantize. They must land on the same level, or a simulated panel would be driven
-    differently from the real one it stands for.
+    """A pattern reaches the panel through display_levels and a gradient
+    through quantize. They must land on the same level, or a simulated panel
+    would be driven differently from the real one it stands for.
     """
     response = _s_curve(bitdepth)
     module = PhaseResponseModule(response)
@@ -395,8 +429,8 @@ def test_the_panel_discretizes_the_same_way_for_a_pattern_and_a_gradient(
 
 
 def test_quantize_leaves_the_gradient_alone() -> None:
-    """Straight through: rounding has no useful derivative, so the estimator passes the
-    incoming one on rather than killing the search.
+    """Straight through: rounding has no useful derivative, so the estimator
+    passes the incoming one on rather than killing the search.
     """
     module = PhaseResponseModule(_s_curve())
     levels = torch.tensor([12.3, 200.7, 4.5], requires_grad=True)
@@ -406,9 +440,9 @@ def test_quantize_leaves_the_gradient_alone() -> None:
     assert torch.equal(levels.grad, torch.ones(3))
 
 
-def test_a_curve_that_cannot_reach_a_phase_clips_it_to_the_last_level() -> None:
-    """Under a full cycle of modulation there are phases the SLM cannot impose. Each is
-    clipped to the delay of the last level.
+def test_a_curve_unable_to_reach_a_phase_clips_it_to_the_last_level() -> None:
+    """Under a full cycle of modulation there are phases the SLM cannot impose.
+    Each is clipped to the delay of the last level.
     """
     # The last level sits at 0.6 cycles.
     response = _s_curve(span=1.2 * np.pi)
@@ -419,7 +453,9 @@ def test_a_curve_that_cannot_reach_a_phase_clips_it_to_the_last_level() -> None:
 
 
 def test_the_response_travels_with_the_model() -> None:
-    """A measured curve is part of the model's state, so a checkpoint carries it."""
+    """A measured curve is part of the model's state, so a checkpoint carries
+    it.
+    """
     slm = _slm_at(8)
     slm.set_phase(np.zeros(slm.resolution))
     slm.virtual_slm.phase_response = PhaseResponseModule(_s_curve())
@@ -428,14 +464,18 @@ def test_the_response_travels_with_the_model() -> None:
 
 
 def test_levels_at_the_wrong_depth_are_refused() -> None:
-    """A model reading levels at a depth they were not captured at would fit the wrong
-    phase rather than fail, so it is caught.
+    """A model reading levels at a depth they were not captured at would fit
+    the wrong phase rather than fail, so it is caught.
     """
     slm = _slm_at(8)
     slm.set_phase(np.zeros(slm.resolution))
 
-    with pytest.raises(ValueError, match="12-bit but this SLM's response is 8-bit"):
-        slm.virtual_slm.set_levels(np.zeros(slm.resolution, dtype=np.uint16), 12)
+    with pytest.raises(
+        ValueError, match="12-bit but this SLM's response is 8-bit"
+    ):
+        slm.virtual_slm.set_levels(
+            np.zeros(slm.resolution, dtype=np.uint16), 12
+        )
 
 
 class _BareSlm(SLM):
@@ -457,7 +497,9 @@ def test_a_device_without_a_bitdepth_says_so() -> None:
 
 
 def test_every_slm_can_be_closed() -> None:
-    """A device that holds nothing to release inherits the base SLM's close()."""
+    """A device that holds nothing to release inherits the base SLM's
+    close().
+    """
     _BareSlm().close()
 
 
@@ -467,17 +509,17 @@ def test_every_slm_can_be_closed() -> None:
 class _RawCamera(SLMSuiteCamera):
     """A minimal slmsuite camera with no native HoloGradPy properties.
 
-    It stands in for real hardware, which is only reachable through the adapter, and
-    it behaves as a driver does. The sensor holds fixed counts, modulo
-    ``2 ** bitdepth`` in ``uint16``, and a frame is the part inside the window of
-    interest. The exposure reads back as it was set. ``set_woi(None)`` opens the
-    window to the whole sensor, and every window brings ``shape`` in line, as
-    ``ThorCam.set_woi`` does.
+    It stands in for real hardware, which is only reachable through the
+    adapter, and it behaves as a driver does. The sensor holds fixed counts,
+    modulo ``2 ** bitdepth`` in ``uint16``, and a frame is the part inside the
+    window of interest. The exposure reads back as it was set.
+    ``set_woi(None)`` opens the window to the whole sensor, and every window
+    brings ``shape`` in line, as ``ThorCam.set_woi`` does.
 
-    ``capture_calls`` counts the captures. The next ``missing_frames`` captures return
-    None, as a driver does when a frame does not arrive in time. Both counters start
-    at zero after slmsuite's own capture at construction. The driver holds no frames,
-    so ``flush`` captures nothing.
+    ``capture_calls`` counts the captures. The next ``missing_frames`` captures
+    return None, as a driver does when a frame does not arrive in time. Both
+    counters start at zero after slmsuite's own capture at construction. The
+    driver holds no frames, so ``flush`` captures nothing.
     """
 
     def __init__(self, resolution, bitdepth, pitch_um, name="raw", **kwargs):
@@ -520,7 +562,9 @@ class _RawCamera(SLMSuiteCamera):
             height, width = self._sensor.shape
             woi = (0, width, 0, height)
         self.woi = tuple(int(value) for value in woi)
-        self.shape = np.shape(self.transform(np.zeros((self.woi[3], self.woi[1]))))
+        self.shape = np.shape(
+            self.transform(np.zeros((self.woi[3], self.woi[1])))
+        )
         return self.woi
 
     def close(self):
@@ -530,13 +574,19 @@ class _RawCamera(SLMSuiteCamera):
 class _RawSlm(SLMSuiteSLM):
     """A minimal slmsuite SLM with no native HoloGradPy properties.
 
-    ``written`` holds the last array passed from slmsuite to the hardware, and it stays
-    None until the first write. The settle time defaults to zero, so a write never
-    sleeps unless a test asks for it.
+    ``written`` holds the last array passed from slmsuite to the hardware, and
+    it stays None until the first write. The settle time defaults to zero, so a
+    write never sleeps unless a test asks for it.
     """
 
     def __init__(
-        self, resolution, bitdepth, wav_um, pitch_um, name="raw", settle_time_s=0.0,
+        self,
+        resolution,
+        bitdepth,
+        wav_um,
+        pitch_um,
+        name="raw",
+        settle_time_s=0.0,
         **kwargs,
     ):
         super().__init__(
@@ -558,17 +608,19 @@ class _RawSlm(SLMSuiteSLM):
 
 
 def _raw_slm(**options) -> _RawSlm:
-    """A raw 8-bit slmsuite SLM of shape (4, 6), with ``options`` overriding any
-    constructor argument.
+    """A raw 8-bit slmsuite SLM of shape (4, 6), with ``options`` overriding
+    any constructor argument.
     """
-    arguments = dict(resolution=(6, 4), bitdepth=8, wav_um=0.5, pitch_um=(12.5, 12.5))
+    arguments = dict(
+        resolution=(6, 4), bitdepth=8, wav_um=0.5, pitch_um=(12.5, 12.5)
+    )
     arguments.update(options)
     return _RawSlm(**arguments)
 
 
 class _IncompleteSlm(SLMSuiteSLM):
-    """An slmsuite SLM that leaves close unimplemented, like the Hamamatsu driver in
-    slmsuite 0.4.1.
+    """An slmsuite SLM that leaves close unimplemented, like the Hamamatsu
+    driver in slmsuite 0.4.1.
     """
 
     def __init__(self, resolution, bitdepth, wav_um, pitch_um, **kwargs):
@@ -589,7 +641,10 @@ class _IncompleteCamera(SLMSuiteCamera):
 
     def __init__(self, resolution, bitdepth, pitch_um, **kwargs):
         super().__init__(
-            resolution=resolution, bitdepth=bitdepth, pitch_um=pitch_um, **kwargs
+            resolution=resolution,
+            bitdepth=bitdepth,
+            pitch_um=pitch_um,
+            **kwargs,
         )
 
     def _get_image_hw(self, timeout_s=None):
@@ -605,19 +660,21 @@ class _IncompleteCamera(SLMSuiteCamera):
 
 def test_as_camera_wraps_slmsuite_and_is_idempotent():
     _, sim = _build()
-    assert as_camera(sim) is sim                   # native sim -> passthrough
+    assert as_camera(sim) is sim  # native sim -> passthrough
 
-    raw = _RawCamera(resolution=(20, 30), bitdepth=8, pitch_um=(5.0, 7.0), name="raw")
-    wrapped_raw = as_camera(raw)                   # raw hardware -> wrapped
+    raw = _RawCamera(
+        resolution=(20, 30), bitdepth=8, pitch_um=(5.0, 7.0), name="raw"
+    )
+    wrapped_raw = as_camera(raw)  # raw hardware -> wrapped
     assert isinstance(wrapped_raw, SLMSuiteCameraAdapter)
     assert isinstance(wrapped_raw, Camera)
-    assert as_camera(wrapped_raw) is wrapped_raw   # adapter -> idempotent
-    # pitch_um (x, y) = (5, 7) um -> pixel_size (y, x) = (7, 5) um. Non-square, so an
-    # axis swap would show.
+    assert as_camera(wrapped_raw) is wrapped_raw  # adapter -> idempotent
+    # pitch_um (x, y) = (5, 7) um -> pixel_size (y, x) = (7, 5) um. Non-square,
+    # so an axis swap would show.
     np.testing.assert_allclose(wrapped_raw.pixel_size, (7e-6, 5e-6))
     assert wrapped_raw.resolution == (30, 20)
-    # The region crops each frame in software, so the driver keeps its whole-sensor
-    # window. Every adapter of the camera reads the same region.
+    # The region crops each frame in software, so the driver keeps its
+    # whole-sensor window. Every adapter of the camera reads the same region.
     whole_sensor_window = raw.woi
     roi = ROI(3, 5, 4, 8)
     wrapped_raw.set_roi(roi)
@@ -630,10 +687,14 @@ def test_as_camera_wraps_slmsuite_and_is_idempotent():
 
 def test_as_slm_wraps_slmsuite_and_is_idempotent():
     sim, _ = _build()
-    assert as_slm(sim) is sim                      # native sim -> passthrough
+    assert as_slm(sim) is sim  # native sim -> passthrough
 
     raw = _RawSlm(
-        resolution=(20, 30), bitdepth=8, wav_um=0.5, pitch_um=(5.0, 7.0), name="raw"
+        resolution=(20, 30),
+        bitdepth=8,
+        wav_um=0.5,
+        pitch_um=(5.0, 7.0),
+        name="raw",
     )
     wrapped_raw = as_slm(raw)
     assert isinstance(wrapped_raw, SLMSuiteSLMAdapter)
@@ -651,7 +712,7 @@ def test_native_helpers_reject_non_devices():
         as_slm(object())
 
 
-# --- factory: open_camera / open_slm --------------------------------------------
+# --- factory: open_camera / open_slm -----------------------------------------
 
 
 def test_open_camera_builds_and_returns_native_from_class():
@@ -664,7 +725,11 @@ def test_open_camera_builds_and_returns_native_from_class():
 
 def test_open_slm_builds_and_returns_native_from_class():
     slm = open_slm(
-        _RawSlm, resolution=(20, 30), bitdepth=8, wav_um=0.5, pitch_um=(5.0, 7.0)
+        _RawSlm,
+        resolution=(20, 30),
+        bitdepth=8,
+        wav_um=0.5,
+        pitch_um=(5.0, 7.0),
     )
     assert isinstance(slm, SLMSuiteSLMAdapter)
 
@@ -676,7 +741,11 @@ def test_open_camera_accepts_registered_backend_name():
         "raw_test_cam", resolution=(20, 30), bitdepth=8, pitch_um=(5.0, 7.0)
     )
     slm = open_slm(
-        "raw_test_slm", resolution=(20, 30), bitdepth=8, wav_um=0.5, pitch_um=(5.0, 7.0)
+        "raw_test_slm",
+        resolution=(20, 30),
+        bitdepth=8,
+        wav_um=0.5,
+        pitch_um=(5.0, 7.0),
     )
     assert isinstance(camera, SLMSuiteCameraAdapter)
     assert isinstance(slm, SLMSuiteSLMAdapter)
@@ -684,14 +753,18 @@ def test_open_camera_accepts_registered_backend_name():
 
 def test_open_camera_unknown_backend_raises():
     with pytest.raises(KeyError, match="Unknown camera backend"):
-        open_camera("nope", resolution=(20, 30), bitdepth=8, pitch_um=(5.0, 7.0))
+        open_camera(
+            "nope", resolution=(20, 30), bitdepth=8, pitch_um=(5.0, 7.0)
+        )
 
 
 def test_open_slm_rejects_driver_with_unimplemented_methods():
-    """An abstract driver is refused before construction, with the members it leaves
-    unimplemented.
+    """An abstract driver is refused before construction, with the members it
+    leaves unimplemented.
     """
-    with pytest.raises(TypeError, match="_IncompleteSlm does not implement close"):
+    with pytest.raises(
+        TypeError, match="_IncompleteSlm does not implement close"
+    ):
         open_slm(
             _IncompleteSlm,
             resolution=(20, 30),
@@ -701,14 +774,16 @@ def test_open_slm_rejects_driver_with_unimplemented_methods():
         )
 
 
-# --- factory: lazy string-spec backends -----------------------------------------
+# --- factory: lazy string-spec backends --------------------------------------
 
 
 def test_open_camera_resolves_lazy_string_spec():
-    """A backend registered as a ``"module:Attr"`` string is imported on first open.
+    """A backend registered as a ``"module:Attr"`` string is imported on first
+    open.
 
-    Pointing at this module's own ``_RawCamera`` keeps the test free of any vendor
-    SDK, while still exercising the full register -> import -> construct path.
+    Pointing at this module's own ``_RawCamera`` keeps the test free of any
+    vendor SDK, while still exercising the full register -> import -> construct
+    path.
     """
     register_camera_backend("lazy_raw_cam", f"{__name__}:_RawCamera")
     camera = open_camera(
@@ -718,17 +793,26 @@ def test_open_camera_resolves_lazy_string_spec():
     np.testing.assert_allclose(camera.pixel_size, (7e-6, 5e-6))
 
 
-def test_open_camera_rejects_lazy_backend_with_unimplemented_methods(monkeypatch):
-    """A driver imported from a registered name gets the same check as a class."""
+def test_open_camera_rejects_lazy_backend_with_unimplemented_methods(
+    monkeypatch,
+):
+    """A driver imported from a registered name gets the same check as a
+    class.
+    """
     from hologradpy.hardware.factory import _CAMERA_BACKENDS
 
     monkeypatch.setitem(
         _CAMERA_BACKENDS, "incomplete_cam", f"{__name__}:_IncompleteCamera"
     )
 
-    with pytest.raises(TypeError, match="_IncompleteCamera does not implement close"):
+    with pytest.raises(
+        TypeError, match="_IncompleteCamera does not implement close"
+    ):
         open_camera(
-            "incomplete_cam", resolution=(20, 30), bitdepth=8, pitch_um=(5.0, 7.0)
+            "incomplete_cam",
+            resolution=(20, 30),
+            bitdepth=8,
+            pitch_um=(5.0, 7.0),
         )
 
 
@@ -754,19 +838,26 @@ def test_import_spec_missing_attribute_raises_with_backend_name():
         _import_spec("hologradpy.roi:NoSuchClass", "badslm", "SLM")
 
 
-# --- slmsuite backend table -----------------------------------------------------
+# --- slmsuite backend table --------------------------------------------------
 
 
 def test_register_slmsuite_backends_registers_lazy_specs():
-    """The opt-in registrar populates the factory registries with lazy specs, so no
-    vendor SDK is imported until one of these backends is actually opened.
+    """The opt-in registrar populates the factory registries with lazy specs,
+    so no vendor SDK is imported until one of these backends is actually
+    opened.
     """
     from hologradpy.hardware import register_slmsuite_backends
     from hologradpy.hardware.factory import _CAMERA_BACKENDS, _SLM_BACKENDS
 
     register_slmsuite_backends()
-    assert _CAMERA_BACKENDS["thorlabs"] == "slmsuite.hardware.cameras.thorlabs:ThorCam"
-    assert _SLM_BACKENDS["hamamatsu"] == "slmsuite.hardware.slms.hamamatsu:Hamamatsu"
+    assert (
+        _CAMERA_BACKENDS["thorlabs"]
+        == "slmsuite.hardware.cameras.thorlabs:ThorCam"
+    )
+    assert (
+        _SLM_BACKENDS["hamamatsu"]
+        == "slmsuite.hardware.slms.hamamatsu:Hamamatsu"
+    )
     # Every slmsuite entry is a lazy "module:Attr" string, none an eager class.
     slmsuite_names = [*_CAMERA_BACKENDS, *_SLM_BACKENDS]
     slmsuite_entries = [
@@ -798,18 +889,21 @@ def test_available_backends_list_registered_names():
     assert "listed_slm" in slms and "hamamatsu" in slms
 
 
-# --- autoexpose: discrete exposure steps ----------------------------------------
+# --- autoexpose: discrete exposure steps -------------------------------------
 
 
 class _QuantizedCamera(CroppingCamera):
-    """A native camera whose exposure snaps to a coarse grid, to exercise the discrete
-    step guard in ``autoexpose``. The response is linear (``peak = gain * exposure``),
-    saturating at the top of the range. The grid is chosen so no achievable exposure
-    lands the peak inside the 50 percent tolerance band, forcing an oscillation between
-    two neighbouring steps that the guard must stop.
+    """A native camera whose exposure snaps to a coarse grid, to exercise the
+    discrete step guard in ``autoexpose``. The response is linear
+    (``peak = gain * exposure``), saturating at the top of the range. The grid
+    is chosen so no achievable exposure lands the peak inside the 50 percent
+    tolerance band, forcing an oscillation between two neighbouring steps that
+    the guard must stop.
     """
 
-    def __init__(self, step: float = 1e-3, gain: float = 55e3, adu_levels: int = 256):
+    def __init__(
+        self, step: float = 1e-3, gain: float = 55e3, adu_levels: int = 256
+    ):
         super().__init__(
             (4, 4),
             max_pixel_value=adu_levels - 1,
@@ -827,15 +921,20 @@ class _QuantizedCamera(CroppingCamera):
         self._exposure_s = float(min(max(snapped, lo), hi))
 
     def render_sensor_frame(self):
-        peak = min(self.max_pixel_value, round(self._gain * self.get_exposure()))
+        peak = min(
+            self.max_pixel_value, round(self._gain * self.get_exposure())
+        )
         return np.full(self.sensor_resolution, peak, dtype=float)
 
 
 def test_autoexpose_settles_on_best_discrete_step():
-    """With a coarsely quantized exposure whose steps straddle the target, autoexpose
-    settles on the closest achievable exposure instead of spending its whole budget.
+    """With a coarsely quantized exposure whose steps straddle the target,
+    autoexpose settles on the closest achievable exposure instead of spending
+    its whole budget.
     """
-    camera = _QuantizedCamera()  # peaks: 55 (1x), 110 (2x), 165 (3x). Target 128
+    camera = (
+        _QuantizedCamera()
+    )  # peaks: 55 (1x), 110 (2x), 165 (3x). Target 128
     with pytest.warns(UserWarning, match="no finer exposure step"):
         exposure = camera.autoexpose(
             set_fraction=0.5, tolerance=0.05, max_iterations=5
@@ -844,18 +943,20 @@ def test_autoexpose_settles_on_best_discrete_step():
     # 2 * step gives peak 110 (closest to 128). 3 * step overshoots to 165.
     assert exposure == pytest.approx(2e-3)
     assert camera.get_exposure() == pytest.approx(2e-3)
-    # The guard stops after a couple of steps. Without it the loop would spend the whole
-    # budget calling set_exposure on values the camera cannot distinguish.
+    # The guard stops after a couple of steps. Without it the loop would spend
+    # the whole budget calling set_exposure on values the camera cannot
+    # distinguish.
     assert camera.set_exposure_calls <= 5
 
 
-# --- autoexpose: hot pixels -----------------------------------------------------
+# --- autoexpose: hot pixels --------------------------------------------------
 
 
 class _HotPixelCamera(CroppingCamera):
-    """A camera imaging a broad blob that peaks well below saturation, plus one stuck
-    pixel pinned at the top of the range. The stuck pixel makes the raw peak read as
-    permanent saturation, so autoexpose only reaches the real signal if it ignores it.
+    """A camera imaging a broad blob that peaks well below saturation, plus one
+    stuck pixel pinned at the top of the range. The stuck pixel makes the raw
+    peak read as permanent saturation, so autoexpose only reaches the real
+    signal if it ignores it.
     """
 
     def __init__(self, adu_levels: int = 256):
@@ -866,7 +967,9 @@ class _HotPixelCamera(CroppingCamera):
             exposure_s=1e-3,
         )
         yy, xx = np.mgrid[0:32, 0:32] - 16
-        self._blob = np.exp(-(xx**2 + yy**2) / (2 * 5.0**2))  # broad, peak 1 at center
+        self._blob = np.exp(
+            -(xx**2 + yy**2) / (2 * 5.0**2)
+        )  # broad, peak 1 at center
 
     def render_sensor_frame(self):
         # Blob peaks at 0.4 of full scale at the initial 1e-3 s exposure.
@@ -881,11 +984,12 @@ class _HotPixelCamera(CroppingCamera):
 
 
 def test_autoexpose_excluded_pixels_targets_real_signal():
-    """A stuck pixel reads as permanent saturation and rails the exposure. Excluding it
-    via Camera.excluded_pixels lets autoexpose target the real blob near the target.
+    """A stuck pixel reads as permanent saturation and rails the exposure.
+    Excluding it via Camera.excluded_pixels lets autoexpose target the real
+    blob near the target.
     """
-    # Without excluding it, the stuck pixel forces the overexposed branch every step
-    # until the exposure rails at the lower bound.
+    # Without excluding it, the stuck pixel forces the overexposed branch every
+    # step until the exposure rails at the lower bound.
     railed = _HotPixelCamera()
     with pytest.raises(RuntimeError):
         railed.autoexpose(set_fraction=0.5, tolerance=0.05)
@@ -896,7 +1000,8 @@ def test_autoexpose_excluded_pixels_targets_real_signal():
 
     # Exposure rose from 1e-3 toward the target (blob was at 0.4, target 0.5).
     assert exposure > 1e-3
-    # The real blob peak (stuck pixel excluded) sits near 50 percent of the range.
+    # The real blob peak (stuck pixel excluded) sits near 50 percent of the
+    # range.
     frame = camera.get_image()
     frame[0, 0] = 0
     assert frame.max() == pytest.approx(0.5 * camera.adu_levels, rel=0.15)
@@ -906,14 +1011,17 @@ def test_excluded_pixels_property_roundtrip():
     camera = _HotPixelCamera()
     assert camera.excluded_pixels == []  # empty by default
     camera.excluded_pixels = [(1, 2), (3, 4)]
-    assert camera.excluded_pixels == [(1, 2), (3, 4)]  # stored as (row, col) tuples
+    assert camera.excluded_pixels == [
+        (1, 2),
+        (3, 4),
+    ]  # stored as (row, col) tuples
     camera.excluded_pixels = None  # clears back to empty
     assert camera.excluded_pixels == []
 
 
 def test_excluded_pixels_are_per_instance():
-    """The class-level default is only a sentinel: setting on one camera must not leak
-    to another (no shared mutable default).
+    """The class-level default is only a sentinel: setting on one camera must
+    not leak to another (no shared mutable default).
     """
     first, second = _HotPixelCamera(), _HotPixelCamera()
     first.excluded_pixels = [(0, 0)]
@@ -921,21 +1029,23 @@ def test_excluded_pixels_are_per_instance():
     assert second.excluded_pixels == []
 
 
-# Stuck pixels held at a fixed value across the sweep. Three lie in the illuminated
-# disk with random values in [0, adu - 1] (detectable whatever their value), one is
-# stuck high in the dark surround (stands out anywhere), and one is stuck low in the
-# dark surround (indistinguishable from the unilluminated background).
+# Stuck pixels held at a fixed value across the sweep. Three lie in the
+# illuminated disk with random values in [0, adu - 1] (detectable whatever
+# their value), one is stuck high in the dark surround (stands out anywhere),
+# and one is stuck low in the dark surround (indistinguishable from the
+# unilluminated background).
 _DISK_STUCK = {(13, 13), (16, 16), (18, 12)}
 _DARK_STUCK_HIGH = (28, 28)
 _DARK_STUCK_LOW = (2, 2)
 
 
 class _SceneCamera(CroppingCamera):
-    """A central illuminated disk on a dark surround, with additive read noise on every
-    frame and several pixels stuck at fixed values (see the module-level constants).
+    """A central illuminated disk on a dark surround, with additive read noise
+    on every frame and several pixels stuck at fixed values (see the
+    module-level constants).
 
-    The working pixels vary from frame to frame, so this exercises the noise-tolerant
-    detector rather than assuming exactly constant frames.
+    The working pixels vary from frame to frame, so this exercises the
+    noise-tolerant detector rather than assuming exactly constant frames.
     """
 
     def __init__(self, adu_levels=256, saturating=False, seed=0):
@@ -954,11 +1064,14 @@ class _SceneCamera(CroppingCamera):
             pixel: int(values.integers(0, adu_levels)) for pixel in _DISK_STUCK
         }
         self._stuck[_DARK_STUCK_HIGH] = 200
-        self._stuck[_DARK_STUCK_LOW] = 10  # below the noise floor, indistinguishable
+        # below the noise floor, indistinguishable
+        self._stuck[_DARK_STUCK_LOW] = 10
 
     def render_sensor_frame(self):
         if self._saturating:
-            signal = 2.0 * self.adu_levels  # above the ceiling, so it clamps to max
+            signal = (
+                2.0 * self.adu_levels
+            )  # above the ceiling, so it clamps to max
         else:
             # Unsaturated when dim, saturates when bright.
             signal = 2e5 * self.get_exposure()
@@ -971,14 +1084,17 @@ class _SceneCamera(CroppingCamera):
             )
         )
         for (row, col), stuck_value in self._stuck.items():
-            frame[row, col] = float(stuck_value)  # stuck: exact value, no noise
+            frame[row, col] = float(
+                stuck_value
+            )  # stuck: exact value, no noise
         return frame
 
 
 def test_find_stuck_pixels_flags_hot_dead_and_nonzero():
-    """The stuck pixels inside the illuminated disk (fixed random values) and the pixel
-    stuck high in the dark surround are all flagged despite read noise. The pixel stuck
-    low in the dark surround is not, being indistinguishable from the background.
+    """The stuck pixels inside the illuminated disk (fixed random values) and
+    the pixel stuck high in the dark surround are all flagged despite read
+    noise. The pixel stuck low in the dark surround is not, being
+    indistinguishable from the background.
     """
     camera = _SceneCamera()
     found = set(camera.find_stuck_pixels())
@@ -987,19 +1103,22 @@ def test_find_stuck_pixels_flags_hot_dead_and_nonzero():
 
 
 def test_find_stuck_pixels_warns_on_overexposed_blob():
-    """A disk saturated across the whole sweep is the camera overexposed, not hot
-    pixels, so it warns and the saturated disk background is not excluded.
+    """A disk saturated across the whole sweep is the camera overexposed, not
+    hot pixels, so it warns and the saturated disk background is not excluded.
     """
     camera = _SceneCamera(saturating=True)
     with pytest.warns(UserWarning, match="overexposed"):
         found = set(camera.find_stuck_pixels())
-    assert (10, 10) not in found  # a plain saturated disk pixel is overexposure
+    assert (
+        10,
+        10,
+    ) not in found  # a plain saturated disk pixel is overexposure
 
 
 class _AutoDetectCamera(CroppingCamera):
-    """A uniform field that saturates at the initial exposure, so autoexpose sweeps it
-    down toward the target, capturing a wide exposure range, plus one dead pixel to find
-    from those frames.
+    """A uniform field that saturates at the initial exposure, so autoexpose
+    sweeps it down toward the target, capturing a wide exposure range, plus one
+    dead pixel to find from those frames.
     """
 
     def __init__(self, adu_levels=256, seed=0):
@@ -1021,30 +1140,37 @@ class _AutoDetectCamera(CroppingCamera):
 
 
 def test_autoexpose_detect_stuck_pixels_flag():
-    """autoexpose(detect_stuck_pixels=True) runs the detection on the frames it captured
-    while converging, populating excluded_pixels in the same call (no second sweep).
+    """autoexpose(detect_stuck_pixels=True) runs the detection on the frames it
+    captured while converging, populating excluded_pixels in the same call (no
+    second sweep).
     """
     camera = _AutoDetectCamera()
-    camera.autoexpose(set_fraction=0.5, tolerance=0.05, detect_stuck_pixels=True)
+    camera.autoexpose(
+        set_fraction=0.5, tolerance=0.05, detect_stuck_pixels=True
+    )
     assert camera.excluded_pixels == [(8, 8)]
 
 
 def test_capture_exposure_sweep_drops_out_of_bounds_exposures():
-    """Exposures above the upper bound are dropped, not clipped to it, so the sweep
-    keeps its spacing and still detects the stuck pixels from the in-bounds ones.
+    """Exposures above the upper bound are dropped, not clipped to it, so the
+    sweep keeps its spacing and still detects the stuck pixels from the
+    in-bounds ones.
     """
     camera = _SceneCamera()  # bounds (1e-4, 1.0)
     frames, exposures = camera._capture_exposure_sweep(
         exposures=[1e-4, 1e-1, 5.0, 10.0]
     )
-    assert exposures == [1e-4, 1e-1]  # the two out-of-bounds values are dropped
+    assert exposures == [
+        1e-4,
+        1e-1,
+    ]  # the two out-of-bounds values are dropped
     found = _stuck_pixels_of(camera, frames, exposures)
     assert found == _DISK_STUCK | {_DARK_STUCK_HIGH}
 
 
 def test_find_stuck_pixels_needs_two_in_bounds_exposures():
-    """Fewer than two exposures within the bounds cannot reveal a response, so it raises
-    rather than guessing.
+    """Fewer than two exposures within the bounds cannot reveal a response, so
+    it raises rather than guessing.
     """
     camera = _SceneCamera()
     with pytest.raises(ValueError, match="at least two exposures"):
@@ -1052,15 +1178,18 @@ def test_find_stuck_pixels_needs_two_in_bounds_exposures():
 
 
 def test_detect_stuck_pixels_ignores_repeated_exposures():
-    """Two frames at one exposure have an exposure ratio of 1, so a stuck pixel keeps
-    its count and passes as responding. The repeat is dropped, and the pair at 100 us
-    and 100 ms finds every stuck pixel. Exposures closer than the response tolerance
-    cannot be compared at all.
+    """Two frames at one exposure have an exposure ratio of 1, so a stuck pixel
+    keeps its count and passes as responding. The repeat is dropped, and the
+    pair at 100 us and 100 ms finds every stuck pixel. Exposures closer than
+    the response tolerance cannot be compared at all.
     """
     camera = _SceneCamera()
     exposures = [1e-4, 1e-4, 1e-1]
     frames = np.stack(
-        [np.asarray(camera.get_image(exposure), dtype=float) for exposure in exposures]
+        [
+            np.asarray(camera.get_image(exposure), dtype=float)
+            for exposure in exposures
+        ]
     )
 
     found = _stuck_pixels_of(camera, frames, exposures)
@@ -1080,12 +1209,12 @@ def _stuck_pixels_of(
     return {(row, col) for row, col in np.argwhere(stuck).tolist()}
 
 
-# --- CameraOrientation ----------------------------------------------------------
+# --- CameraOrientation -------------------------------------------------------
 
 
 def test_the_eight_orientations_are_distinct_and_recoverable():
-    """A mounting is read back from the transform a camera applies, so the two have to
-    agree for all eight.
+    """A mounting is read back from the transform a camera applies, so the two
+    have to agree for all eight.
     """
     shape = (240, 320)
     matrices = set()
@@ -1097,25 +1226,29 @@ def test_the_eight_orientations_are_distinct_and_recoverable():
 
 
 def test_a_transform_outside_the_eight_has_no_orientation():
-    """A camera is free to apply any transform to its frames, and saying so beats
-    naming the nearest of the eight.
+    """A camera is free to apply any transform to its frames, and saying so
+    beats naming the nearest of the eight.
     """
     stretch = np.array([[2.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
     assert CameraOrientation.from_matrix(stretch, (240, 320)) is None
 
 
 def test_composing_two_mountings_gives_a_third():
-    """Remounting an already-mounted camera is one of the eight, which is what lets a
-    correction relative to the current mounting become the absolute one.
+    """Remounting an already-mounted camera is one of the eight, which is what
+    lets a correction relative to the current mounting become the absolute one.
     """
     identity, flip = CameraOrientation(), CameraOrientation(fliplr=True)
 
     # self after other, matching GeometricTransform.compose.
     assert identity.compose(flip) == flip
     assert flip.compose(identity) == flip
-    assert flip.compose(flip) == identity          # a flip undoes itself
-    assert CameraOrientation("90").compose(CameraOrientation("270")) == identity
-    assert CameraOrientation("90").compose(CameraOrientation("90")).rot == "180"
+    assert flip.compose(flip) == identity  # a flip undoes itself
+    assert (
+        CameraOrientation("90").compose(CameraOrientation("270")) == identity
+    )
+    assert (
+        CameraOrientation("90").compose(CameraOrientation("90")).rot == "180"
+    )
 
     # Closed, so composing never escapes the eight.
     every = CameraOrientation.dihedral()
@@ -1123,8 +1256,8 @@ def test_composing_two_mountings_gives_a_third():
 
 
 def test_composition_matches_applying_both_transforms():
-    """The algebra has to agree with the frames, since the frames are what a camera
-    actually returns.
+    """The algebra has to agree with the frames, since the frames are what a
+    camera actually returns.
     """
     frame = np.arange(15).reshape(3, 5)
     for a in CameraOrientation.dihedral():
@@ -1144,8 +1277,9 @@ def test_a_camera_reports_the_orientation_it_was_built_with():
 
 
 def test_orientation_matrix_maps_raw_pixels_to_the_displayed_frame():
-    """The matrix maps a pixel of the raw 240 x 320 sensor to its position in the
-    displayed frame. This holds in all eight orientations, the quarter turns included.
+    """The matrix maps a pixel of the raw 240 x 320 sensor to its position in
+    the displayed frame. This holds in all eight orientations, the quarter
+    turns included.
     """
     _, camera = _build()
     raw_shape = (240, 320)
@@ -1164,8 +1298,8 @@ def test_orientation_matrix_maps_raw_pixels_to_the_displayed_frame():
 
 
 def test_orientation_records_probed_on_either_shape_decode_alike():
-    """A matrix probed on the displayed shape and one probed on the raw shape name the
-    same orientation, so snapshots probed either way decode alike.
+    """A matrix probed on the displayed shape and one probed on the raw shape
+    name the same orientation, so snapshots probed either way decode alike.
     """
     for orientation in CameraOrientation.dihedral():
         for probed_shape in [(240, 320), (320, 240)]:
@@ -1176,8 +1310,8 @@ def test_orientation_records_probed_on_either_shape_decode_alike():
 
 
 def test_set_orientation_swaps_the_displayed_shape_for_a_quarter_turn():
-    """What the constructor does for a rotated mount, done later: the frame comes back
-    transposed and the geometry follows it.
+    """What the constructor does for a rotated mount, done later: the frame
+    comes back transposed and the geometry follows it.
     """
     _, camera = _build()
     camera.set_exposure(1e-3)
@@ -1188,16 +1322,17 @@ def test_set_orientation_swaps_the_displayed_shape_for_a_quarter_turn():
     assert camera.sensor_resolution == (320, 240)
     assert camera.get_image().shape == (320, 240)
 
-    # And back, which is the case a suggestion being adopted then undone would hit.
+    # And back, which is the case a suggestion being adopted then undone would
+    # hit.
     camera.set_orientation(CameraOrientation())
     assert camera.resolution == (240, 320)
     assert camera.get_image().shape == (240, 320)
 
 
 def test_a_snapshot_records_the_panel_and_derives_the_frame():
-    """A snapshot used to store the frame shape beside the region that defines it, and
-    not store the panel at all, so a saved record could not answer what the sensor
-    was.
+    """A snapshot used to store the frame shape beside the region that defines
+    it, and not store the panel at all, so a saved record could not answer what
+    the sensor was.
     """
     from hologradpy.hardware.camera.abstract import CameraData
 
@@ -1220,8 +1355,8 @@ def _rotated_camera() -> Camera:
 
 
 def test_set_orientation_resets_a_crop_from_the_old_frame():
-    """A region of interest is expressed in the displayed frame, which the new mounting
-    replaces, so keeping it would crop somewhere unintended.
+    """A region of interest is expressed in the displayed frame, which the new
+    mounting replaces, so keeping it would crop somewhere unintended.
     """
     _, camera = _build()
     camera.set_roi(ROI(10, 20, 30, 40))
@@ -1230,18 +1365,24 @@ def test_set_orientation_resets_a_crop_from_the_old_frame():
 
 
 def test_the_simulator_moves_excluded_pixels_with_the_sensor():
-    """An excluded pixel names a sensor pixel, so it is remapped to the position of
-    that pixel under the new mounting. The slmsuite adapter does the same.
+    """An excluded pixel names a sensor pixel, so it is remapped to the
+    position of that pixel under the new mounting. The slmsuite adapter does
+    the same.
     """
     _, camera = _build()
     stuck = (17, 250)
     camera.excluded_pixels = [stuck]
 
-    for orientation in [CameraOrientation("90"), CameraOrientation("180", True)]:
+    for orientation in [
+        CameraOrientation("90"),
+        CameraOrientation("180", True),
+    ]:
         camera.set_orientation(orientation)
         one_hot = np.zeros((240, 320))
         one_hot[stuck] = 1.0
-        ((shown_row, shown_col),) = np.argwhere(orientation.transformation()(one_hot))
+        ((shown_row, shown_col),) = np.argwhere(
+            orientation.transformation()(one_hot)
+        )
         assert camera.excluded_pixels == [(int(shown_row), int(shown_col))]
     camera.set_orientation(CameraOrientation())
     assert camera.excluded_pixels == [stuck]
@@ -1251,7 +1392,9 @@ def test_the_simulator_exchanges_its_pixel_pitch_under_a_quarter_turn():
     _, camera = _build()
 
     camera.set_orientation(CameraOrientation("90"))
-    np.testing.assert_allclose(camera.pixel_size, CAMERA_PIXEL_SIZE[::-1], rtol=1e-6)
+    np.testing.assert_allclose(
+        camera.pixel_size, CAMERA_PIXEL_SIZE[::-1], rtol=1e-6
+    )
     x_grid, _ = camera.get_spatial_grid()
     assert tuple(x_grid.shape) == (320, 240)
 
@@ -1274,7 +1417,9 @@ def test_the_simulated_camera_reports_overexposure():
 
 
 def test_simulated_camera_clips_exposure_to_its_bounds():
-    """Into the default bounds of (0, 1) s, with a warning, as slmsuite's cameras do."""
+    """Into the default bounds of (0, 1) s, with a warning, as slmsuite's
+    cameras do.
+    """
     _, camera = _build()
 
     with pytest.warns(UserWarning, match="outside the camera's bounds"):
@@ -1307,28 +1452,32 @@ def test_a_camera_that_cannot_be_reoriented_says_so():
         roi = ROI(0, 0, 4, 4)
 
         def _set_roi(self, roi): ...
-        def get_exposure(self): return 0.0
+        def get_exposure(self):
+            return 0.0
+
         def _set_exposure(self, exposure): ...
         def _get_image(self):
             return np.zeros((4, 4))
 
     camera = _Fixed()
-    # With no transform of its own it is axis-aligned, which it can still report.
+    # With no transform of its own it is axis-aligned, which it can still
+    # report.
     assert camera.orientation == CameraOrientation()
     with pytest.raises(NotImplementedError, match="reoriented"):
         camera.set_orientation(CameraOrientation("90"))
 
 
 def test_phase_and_levels_are_told_apart_by_the_caller() -> None:
-    """Not by dtype: an integer array of radians would otherwise become levels, and the
-    call would look identical either way.
+    """Not by dtype: an integer array of radians would otherwise become levels,
+    and the call would look identical either way.
     """
     slm = _slm_at(8)
 
     with pytest.raises(TypeError, match="set_levels"):
         slm.set_phase(np.zeros(slm.resolution, dtype=np.uint8))
 
-    # And the two agree where they overlap, since set_phase goes through set_levels.
+    # And the two agree where they overlap, since set_phase goes through
+    # set_levels.
     phase = np.full(slm.resolution, 1.0)
     slm.set_phase(phase)
     through_phase = slm.display.copy()
@@ -1337,11 +1486,13 @@ def test_phase_and_levels_are_told_apart_by_the_caller() -> None:
     assert np.array_equal(slm.display, through_phase)
 
 
-# --- Corrections ----------------------------------------------------------------
+# --- Corrections -------------------------------------------------------------
 
 
 def _aberrated_slm(rms: float = 1.5):
-    """An SLM, and a measured field carrying a known aberration on this bench."""
+    """An SLM, and a measured field carrying a known aberration on this
+    bench.
+    """
     slm = _slm_at(8)
     grid_x, grid_y = slm.get_spatial_grid()
     aberration = rms * (
@@ -1358,15 +1509,16 @@ def _aberrated_slm(rms: float = 1.5):
 def _residual(displayed: torch.Tensor, aberration: torch.Tensor) -> float:
     """What is left once the bench adds its own aberration back on.
 
-    Wrapped, because a phase means the same thing a cycle away, and the SLM returns it
-    wrapped into its own range.
+    Wrapped, because a phase means the same thing a cycle away, and the SLM
+    returns it wrapped into its own range.
     """
     return float(torch.angle(torch.exp(1j * (displayed + aberration))).std())
 
 
 def test_a_measured_wavefront_is_cancelled_not_doubled() -> None:
-    """The whole point, and the one that catches the sign being backwards: a measurement
-    says what aberration is present, so the correction is its negative.
+    """The whole point, and the one that catches the sign being backwards: a
+    measurement says what aberration is present, so the correction is its
+    negative.
     """
     slm, aberration, measured = _aberrated_slm()
     slm.load_measured_wavefront(measured)
@@ -1381,8 +1533,8 @@ def test_a_measured_wavefront_is_cancelled_not_doubled() -> None:
 
 
 def test_the_correction_backwards_makes_it_worse() -> None:
-    """What the negation on load buys. A bare array is taken as already a correction, so
-    handing it the aberration itself is the mistake this guards.
+    """What the negation on load buys. A bare array is taken as already a
+    correction, so handing it the aberration itself is the mistake this guards.
     """
     slm, aberration, _ = _aberrated_slm()
     flat = np.zeros(slm.resolution)
@@ -1396,8 +1548,8 @@ def test_the_correction_backwards_makes_it_worse() -> None:
 
 
 def test_a_correction_is_off_unless_it_is_asked_for() -> None:
-    """The default that keeps a wavefront calibration honest: measuring through an
-    active correction recovers the wrong wavefront, and the error compounds.
+    """The default that keeps a wavefront calibration honest: measuring through
+    an active correction recovers the wrong wavefront, and the error compounds.
     """
     slm, _, measured = _aberrated_slm()
     flat = np.zeros(slm.resolution)
@@ -1411,7 +1563,9 @@ def test_a_correction_is_off_unless_it_is_asked_for() -> None:
 
 
 def test_asking_for_a_correction_that_is_not_loaded_raises() -> None:
-    """The difference between a correction switched off and one never loaded."""
+    """The difference between a correction switched off and one never
+    loaded.
+    """
     slm = _slm_at(8)
     with pytest.raises(ValueError, match="load_phase_correction"):
         slm.set_phase(np.zeros(slm.resolution), apply_phase_correction=True)
@@ -1426,8 +1580,8 @@ def test_a_correction_has_to_be_the_panels_shape() -> None:
 
 
 def test_only_the_phase_of_a_measurement_is_kept() -> None:
-    """A phase-only panel cannot fix an amplitude, so the amplitude is dropped rather
-    than quietly folded in.
+    """A phase-only panel cannot fix an amplitude, so the amplitude is dropped
+    rather than quietly folded in.
     """
     slm, aberration, measured = _aberrated_slm()
     dim = ComplexAmplitude(
@@ -1443,10 +1597,11 @@ def test_only_the_phase_of_a_measurement_is_kept() -> None:
 
 
 def test_a_vendor_correction_moves_the_phase_it_says() -> None:
-    """A vendor correction is read on the nominal scale, where 256 levels make one
-    cycle. It is added as a phase before the response converts the phase to a level.
-    Under a measured curve, the corrected level therefore comes from the curve and
-    differs from the uncorrected level plus the same number of levels.
+    """A vendor correction is read on the nominal scale, where 256 levels make
+    one cycle. It is added as a phase before the response converts the phase to
+    a level. Under a measured curve, the corrected level therefore comes from
+    the curve and differs from the uncorrected level plus the same number of
+    levels.
     """
     response = _s_curve()
     slm = _slm_at(8)
@@ -1478,8 +1633,8 @@ def test_a_vendor_correction_wraps_rather_than_clipping() -> None:
 
 
 def test_a_capture_carries_the_corrections_themselves() -> None:
-    """Not a name for them. A dataset is reinterpreted long after the file a name points
-    at has moved, and by then only the numbers are any use.
+    """Not a name for them. A dataset is reinterpreted long after the file a
+    name points at has moved, and by then only the numbers are any use.
     """
     slm, aberration, measured = _aberrated_slm()
     assert SLMData.from_slm(slm).phase_correction is None
@@ -1496,13 +1651,15 @@ def test_a_capture_carries_the_corrections_themselves() -> None:
 
 
 def test_a_vendor_correction_wraps_at_the_slms_full_cycle() -> None:
-    """An SLM reaching one cycle at level 200 wraps a corrected phase there, not at
-    256. Level 180 is 0.9 cycle, a correction of 100 nominal levels adds 0.39 cycle,
-    and the sum wraps to 0.29 cycle, which is level 58.
+    """An SLM reaching one cycle at level 200 wraps a corrected phase there,
+    not at 256. Level 180 is 0.9 cycle, a correction of 100 nominal levels adds
+    0.39 cycle, and the sum wraps to 0.29 cycle, which is level 58.
     """
     raw = _raw_slm()
     slm = as_slm(raw)
-    slm.load_phase_response(LinearResponse(bitdepth=8, full_scale_cycles=256 / 200))
+    slm.load_phase_response(
+        LinearResponse(bitdepth=8, full_scale_cycles=256 / 200)
+    )
     slm.load_vendor_correction(np.full(slm.resolution, 100, dtype=np.uint8))
     phase = np.full(slm.resolution, -2 * np.pi * 0.9)
 
@@ -1512,9 +1669,9 @@ def test_a_vendor_correction_wraps_at_the_slms_full_cycle() -> None:
     assert np.all(raw.written == 58)
 
 
-def test_a_vendor_correction_adds_whole_levels_under_the_nominal_response() -> None:
-    """Where 256 levels make one cycle, a correction of ``V`` levels moves every pixel
-    by ``V`` levels, wrapped at 256.
+def test_a_vendor_correction_shifts_every_pixel_by_whole_levels() -> None:
+    """Where 256 levels make one cycle, a correction of ``V`` levels moves
+    every pixel by ``V`` levels, wrapped at 256.
     """
     raw = _raw_slm()
     slm = as_slm(raw)
@@ -1531,8 +1688,8 @@ def test_a_vendor_correction_adds_whole_levels_under_the_nominal_response() -> N
 
 
 def test_a_loaded_vendor_correction_applies_by_default() -> None:
-    """A vendor correction describes the SLM, so once loaded it reaches every phase
-    unless a caller turns it off.
+    """A vendor correction describes the SLM, so once loaded it reaches every
+    phase unless a caller turns it off.
     """
     raw = _raw_slm()
     slm = as_slm(raw)
@@ -1549,8 +1706,8 @@ def test_a_loaded_vendor_correction_applies_by_default() -> None:
 
 
 def test_a_phase_that_is_not_finite_or_real_is_refused() -> None:
-    """A NaN or infinite phase has no level, and a complex array is a field, so each
-    raises before anything reaches the SLM.
+    """A NaN or infinite phase has no level, and a complex array is a field, so
+    each raises before anything reaches the SLM.
     """
     slm = _slm_at(8)
     slm.set_phase(np.full(slm.resolution, 1.0))
@@ -1595,12 +1752,13 @@ def test_a_correction_that_is_not_finite_or_whole_is_refused() -> None:
     assert slm.vendor_correction is None
 
 
-# --- The SLM contract: settle and display ---------------------------------------
+# --- The SLM contract: settle and display ------------------------------------
 
 
 def test_the_adapter_waits_settle_time_after_each_write(virtual_clock) -> None:
-    """The wrapped SLM sleeps only for a write made with ``settle=True``. Its own
-    ``settle`` flag is off, so the adapter passes ``settle=True`` on every write.
+    """The wrapped SLM sleeps only for a write made with ``settle=True``. Its
+    own ``settle`` flag is off, so the adapter passes ``settle=True`` on every
+    write.
     """
     raw = _raw_slm()
     slm = as_slm(raw)
@@ -1632,8 +1790,8 @@ def test_settle_time_comes_from_the_driver() -> None:
 
 @pytest.mark.parametrize("seconds", [-0.1, float("nan"), float("inf")])
 def test_a_settle_time_below_zero_is_refused(seconds: float) -> None:
-    """A negative or non-finite wait is refused before it reaches slmsuite, which
-    sleeps only after the SLM has already changed.
+    """A negative or non-finite wait is refused before it reaches slmsuite,
+    which sleeps only after the SLM has already changed.
     """
     raw = _raw_slm(settle_time_s=0.2)
     slm = as_slm(raw)
@@ -1644,7 +1802,9 @@ def test_a_settle_time_below_zero_is_refused(seconds: float) -> None:
 
 
 def test_the_simulator_never_sleeps(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The simulated SLM shows a pattern at once and only records its settle time."""
+    """The simulated SLM shows a pattern at once and only records its settle
+    time.
+    """
     sleeps: list[float] = []
     monkeypatch.setattr(time, "sleep", sleeps.append)
     sim = _slm_at(8, settle_time=0.3)
@@ -1656,7 +1816,9 @@ def test_the_simulator_never_sleeps(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_the_adapters_report_the_name_of_the_device() -> None:
-    """The records of an SLM and a camera take the name the driver was opened with."""
+    """The records of an SLM and a camera take the name the driver was opened
+    with.
+    """
     from hologradpy.hardware.camera.abstract import CameraData
 
     slm = as_slm(_raw_slm(name="bench slm"))
@@ -1668,7 +1830,9 @@ def test_the_adapters_report_the_name_of_the_device() -> None:
     assert CameraData.from_camera(camera).name == "bench camera"
 
 
-def test_closing_the_adapter_closes_the_slm(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_closing_the_adapter_closes_the_slm(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     raw = _raw_slm()
     closes: list[bool] = []
     monkeypatch.setattr(raw, "close", lambda: closes.append(True))
@@ -1681,7 +1845,9 @@ def test_closing_the_adapter_closes_the_slm(monkeypatch: pytest.MonkeyPatch) -> 
 def test_the_adapter_reports_what_the_slm_shows() -> None:
     raw = _raw_slm()
     slm = as_slm(raw)
-    levels = np.random.default_rng(10).integers(0, 256, slm.resolution, dtype=np.uint8)
+    levels = np.random.default_rng(10).integers(
+        0, 256, slm.resolution, dtype=np.uint8
+    )
 
     slm.set_levels(levels)
 
@@ -1696,7 +1862,7 @@ def test_a_native_slm_has_settle_and_display_defaults() -> None:
     assert SLMData.from_slm(device).settle_time == 0.0
 
 
-# --- The SLM contract: levels ---------------------------------------------------
+# --- The SLM contract: levels ------------------------------------------------
 
 
 _LEVEL_TYPES = {
@@ -1723,8 +1889,8 @@ _LEVEL_TYPES = {
     ],
 )
 def test_the_adapter_hands_slmsuite_its_display_dtype(level_type: str) -> None:
-    """The integer path of slmsuite takes only its own dtype, so whole levels of any
-    integer type are cast to it.
+    """The integer path of slmsuite takes only its own dtype, so whole levels
+    of any integer type are cast to it.
     """
     raw = _raw_slm()
     slm = as_slm(raw)
@@ -1737,8 +1903,14 @@ def test_the_adapter_hands_slmsuite_its_display_dtype(level_type: str) -> None:
 
 
 _REFUSED_LEVELS = {
-    "256 as uint16": (lambda shape: np.full(shape, 256, dtype=np.uint16), ValueError),
-    "-1 as int64": (lambda shape: np.full(shape, -1, dtype=np.int64), ValueError),
+    "256 as uint16": (
+        lambda shape: np.full(shape, 256, dtype=np.uint16),
+        ValueError,
+    ),
+    "-1 as int64": (
+        lambda shape: np.full(shape, -1, dtype=np.int64),
+        ValueError,
+    ),
     "floats": (lambda shape: np.full(shape, 10.0), TypeError),
     "larger": (
         lambda shape: np.zeros((shape[0] + 1, shape[1] + 1), dtype=np.uint8),
@@ -1753,9 +1925,11 @@ _REFUSED_LEVELS = {
 
 @pytest.mark.parametrize("case", list(_REFUSED_LEVELS))
 @pytest.mark.parametrize("device", ["adapter", "simulator"])
-def test_levels_the_slm_cannot_show_are_refused(device: str, case: str) -> None:
-    """The hardware and the simulator refuse the same levels, before anything is
-    written.
+def test_levels_the_slm_cannot_show_are_refused(
+    device: str, case: str
+) -> None:
+    """The hardware and the simulator refuse the same levels, before anything
+    is written.
     """
     raw = _raw_slm()
     slm = as_slm(raw) if device == "adapter" else _slm_at(8)
@@ -1790,12 +1964,12 @@ def test_the_adapter_and_the_simulator_show_the_same_levels() -> None:
     np.testing.assert_array_equal(slm.display, sim.display)
 
 
-# --- The SLM contract: phase response -------------------------------------------
+# --- The SLM contract: phase response ----------------------------------------
 
 
 def test_the_adapter_reads_the_design_wavelength() -> None:
-    """An SLM used below its design wavelength reaches more than one cycle. The number
-    of cycles is the reciprocal of slmsuite's own ``phase_scaling``.
+    """An SLM used below its design wavelength reaches more than one cycle. The
+    number of cycles is the reciprocal of slmsuite's own ``phase_scaling``.
     """
     raw = _raw_slm(wav_um=0.5, wav_design_um=0.7)
     slm = as_slm(raw)
@@ -1803,12 +1977,14 @@ def test_the_adapter_reads_the_design_wavelength() -> None:
     assert slm.phase_response.bitdepth == 8
     assert slm.full_scale_cycles == pytest.approx(1.4)
     assert slm.full_scale_cycles == pytest.approx(1 / raw.phase_scaling)
-    assert as_slm(_raw_slm(wav_um=0.5)).phase_response == LinearResponse(bitdepth=8)
+    assert as_slm(_raw_slm(wav_um=0.5)).phase_response == LinearResponse(
+        bitdepth=8
+    )
 
 
 def test_a_loaded_phase_response_drives_the_levels() -> None:
-    """A response reaching one cycle at level 200 converts every later phase, and every
-    record or model built afterwards carries it.
+    """A response reaching one cycle at level 200 converts every later phase,
+    and every record or model built afterwards carries it.
     """
     raw = _raw_slm()
     slm = as_slm(raw)
@@ -1826,13 +2002,15 @@ def test_a_loaded_phase_response_drives_the_levels() -> None:
 
 
 def test_the_slm_reads_which_way_its_delay_runs_from_its_response() -> None:
-    """A loaded response sets it, a record keeps it, and it is False on the nominal
-    response and for a device with no bit depth.
+    """A loaded response sets it, a record keeps it, and it is False on the
+    nominal response and for a device with no bit depth.
     """
     slm = as_slm(_raw_slm())
     assert slm.delay_rises_with_level is False
 
-    slm.load_phase_response(LinearResponse(bitdepth=8, delay_rises_with_level=True))
+    slm.load_phase_response(
+        LinearResponse(bitdepth=8, delay_rises_with_level=True)
+    )
 
     assert slm.delay_rises_with_level is True
     assert SLMData.from_slm(slm).phase_response.delay_rises_with_level is True
@@ -1847,7 +2025,9 @@ def test_a_phase_response_the_slm_cannot_use_is_refused() -> None:
         with pytest.raises(ValueError, match="12-bit"):
             slm.load_phase_response(LinearResponse(bitdepth=12))
         with pytest.raises(TypeError, match="PhaseResponseModule"):
-            slm.load_phase_response(PhaseResponseModule(LinearResponse(bitdepth=8)))
+            slm.load_phase_response(
+                PhaseResponseModule(LinearResponse(bitdepth=8))
+            )
         assert slm.phase_response == LinearResponse(bitdepth=8)
 
     with pytest.raises(ValueError, match="no bitdepth"):
@@ -1855,8 +2035,9 @@ def test_a_phase_response_the_slm_cannot_use_is_refused() -> None:
 
 
 def test_loading_a_response_on_the_simulator_keeps_its_levels() -> None:
-    """A hardware SLM keeps showing its levels when a new response is loaded, so the
-    simulated SLM does too. The phase of those levels follows the new response.
+    """A hardware SLM keeps showing its levels when a new response is loaded,
+    so the simulated SLM does too. The phase of those levels follows the new
+    response.
     """
     sim = _slm_at(8)
     sim.set_levels(np.full(sim.resolution, 100, dtype=np.uint8))
@@ -1865,16 +2046,18 @@ def test_loading_a_response_on_the_simulator_keeps_its_levels() -> None:
     sim.load_phase_response(curve)
 
     assert np.all(sim.display == 100)
-    assert float(sim.virtual_slm.get_phase()[0, 0]) == pytest.approx(curve.phases[100])
+    assert float(sim.virtual_slm.get_phase()[0, 0]) == pytest.approx(
+        curve.phases[100]
+    )
     assert sim.phase_response is curve
 
 
-# --- The SLM contract: state shared on the device -------------------------------
+# --- The SLM contract: state shared on the device ----------------------------
 
 
 def test_every_adapter_of_one_slm_shares_what_was_loaded() -> None:
-    """Each consumer coerces the SLM passed to it into an adapter of its own, so
-    everything loaded is kept on the SLM itself.
+    """Each consumer coerces the SLM passed to it into an adapter of its own,
+    so everything loaded is kept on the SLM itself.
     """
     raw = _raw_slm()
     vendor = np.full(raw.shape, 3, dtype=np.uint8)
@@ -1890,9 +2073,9 @@ def test_every_adapter_of_one_slm_shares_what_was_loaded() -> None:
 
 
 def test_dropping_the_slm_closes_it_at_once() -> None:
-    """Nothing on the SLM refers back to an adapter, so dropping the last reference
-    closes it without the garbage collector. A driver whose SDK holds one device at a
-    time can then open it again straight away.
+    """Nothing on the SLM refers back to an adapter, so dropping the last
+    reference closes it without the garbage collector. A driver whose SDK holds
+    one device at a time can then open it again straight away.
     """
     closed: list[bool] = []
 
@@ -1916,12 +2099,12 @@ def test_dropping_the_slm_closes_it_at_once() -> None:
         gc.enable()
 
 
-# --- set_resolution: an SLM smaller than the wrapped SLM ------------------------
+# --- set_resolution: an SLM smaller than the wrapped SLM ---------------------
 
 
 def test_a_smaller_resolution_pads_each_pattern_at_the_top_left() -> None:
-    """The SLM is the top left of the wrapped SLM, and the rows and columns past it
-    show level zero.
+    """The SLM is the top left of the wrapped SLM, and the rows and columns
+    past it show level zero.
     """
     raw = _raw_slm()
     slm = as_slm(raw)
@@ -1954,8 +2137,8 @@ def test_a_resolution_larger_than_the_frame_is_refused() -> None:
 
 
 def test_a_correction_at_another_shape_blocks_a_new_resolution() -> None:
-    """A correction is per pixel, so a loaded correction holds the resolution at its
-    own shape.
+    """A correction is per pixel, so a loaded correction holds the resolution
+    at its own shape.
     """
     slm = as_slm(_raw_slm())
     slm.set_resolution((3, 4))
@@ -1974,8 +2157,8 @@ def test_a_correction_at_another_shape_blocks_a_new_resolution() -> None:
 
 
 def test_a_phase_is_converted_at_the_set_resolution() -> None:
-    """Everything that reads the SLM's shape reads the set resolution: the conversion,
-    the grid, the record and a model built from the SLM.
+    """Everything that reads the SLM's shape reads the set resolution: the
+    conversion, the grid, the record and a model built from the SLM.
     """
     raw = _raw_slm(resolution=(8, 5))
     slm = as_slm(raw)
@@ -2016,17 +2199,17 @@ def test_every_adapter_of_one_slm_shares_its_resolution() -> None:
     assert raw.written.shape == (4, 6)
 
 
-# --- The slmsuite camera adapter ------------------------------------------------
+# --- The slmsuite camera adapter ---------------------------------------------
 
-# A non-square raw sensor of (height, width) = (5, 8) with a distinct count at every
-# pixel, so a flip, a turn or a crop in the wrong place changes the frame. Its pitch is
-# (x, y) = (5, 7) um, so a swap of the pixel size shows.
+# A non-square raw sensor of (height, width) = (5, 8) with a distinct count at
+# every pixel, so a flip, a turn or a crop in the wrong place changes the
+# frame. Its pitch is (x, y) = (5, 7) um, so a swap of the pixel size shows.
 _RAW_SENSOR_RESOLUTION = (5, 8)
 
 
 def _raw_camera(**options) -> _RawCamera:
-    """A raw 8-bit slmsuite camera with a (5, 8) sensor, with ``options`` overriding
-    any constructor argument.
+    """A raw 8-bit slmsuite camera with a (5, 8) sensor, with ``options``
+    overriding any constructor argument.
     """
     arguments = dict(resolution=(8, 5), bitdepth=8, pitch_um=(5.0, 7.0))
     arguments.update(options)
@@ -2038,8 +2221,8 @@ def _raw_orientation_id(orientation: CameraOrientation) -> str:
 
 
 def test_every_adapter_of_one_camera_shares_its_settings() -> None:
-    """Each consumer coerces the camera passed to it into an adapter of its own, so
-    the settings are kept on the camera itself.
+    """Each consumer coerces the camera passed to it into an adapter of its
+    own, so the settings are kept on the camera itself.
     """
     raw = _raw_camera()
     assert as_camera(raw).frame_timeout == 1.0
@@ -2057,8 +2240,9 @@ def test_every_adapter_of_one_camera_shares_its_settings() -> None:
 
 
 def test_every_adapter_of_one_device_shares_its_last_phase_and_frame() -> None:
-    """A routine wraps the drivers in adapters of its own, so the last phase and frame
-    are kept on the drivers, where a record built from new adapters finds them.
+    """A routine wraps the drivers in adapters of its own, so the last phase
+    and frame are kept on the drivers, where a record built from new adapters
+    finds them.
     """
     raw_slm, raw_camera = _raw_slm(), _raw_camera()
     phase = np.full(raw_slm.shape, 1.0)
@@ -2068,14 +2252,17 @@ def test_every_adapter_of_one_device_shares_its_last_phase_and_frame() -> None:
     record = PhaseAndFrame.from_devices(raw_slm, raw_camera)
 
     np.testing.assert_array_equal(record.phase, phase)
-    assert record.phase_timestamp == SLMSuiteSLMAdapter(raw_slm).last_phase_timestamp
+    assert (
+        record.phase_timestamp
+        == SLMSuiteSLMAdapter(raw_slm).last_phase_timestamp
+    )
     np.testing.assert_array_equal(record.capture.frame, frame)
 
 
 def test_dropping_the_camera_closes_it_at_once() -> None:
-    """Nothing on the camera refers back to an adapter, so dropping the last reference
-    closes it without the garbage collector, and the SDK can open it again straight
-    away.
+    """Nothing on the camera refers back to an adapter, so dropping the last
+    reference closes it without the garbage collector, and the SDK can open it
+    again straight away.
     """
     closed: list[bool] = []
 
@@ -2085,7 +2272,9 @@ def test_dropping_the_camera_closes_it_at_once() -> None:
 
     gc.disable()
     try:
-        raw = _ClosingCamera(resolution=(8, 5), bitdepth=8, pitch_um=(5.0, 7.0))
+        raw = _ClosingCamera(
+            resolution=(8, 5), bitdepth=8, pitch_um=(5.0, 7.0)
+        )
         as_camera(raw).set_roi(ROI(0, 0, 2, 2))
         as_camera(raw).excluded_pixels = [(1, 1)]
         as_camera(raw).get_image()
@@ -2099,8 +2288,8 @@ def test_dropping_the_camera_closes_it_at_once() -> None:
 
 
 def test_max_pixel_value_ignores_slmsuite_averaging() -> None:
-    """The ``bitresolution`` of slmsuite grows with its ``averaging`` setting, which
-    the frames of the adapter do not use.
+    """The ``bitresolution`` of slmsuite grows with its ``averaging`` setting,
+    which the frames of the adapter do not use.
     """
     raw = _raw_camera(bitdepth=10)
     raw.averaging = 4
@@ -2109,7 +2298,7 @@ def test_max_pixel_value_ignores_slmsuite_averaging() -> None:
     assert as_camera(raw).adu_levels == 1024
 
 
-def test_get_image_takes_single_frames_whatever_slmsuite_defaults_say() -> None:
+def test_get_image_takes_single_frames_whatever_slmsuite_defaults() -> None:
     raw = _raw_camera()
     raw.averaging = 4
     raw.hdr = 2
@@ -2143,8 +2332,8 @@ def test_averaging_sums_frames_inside_a_region_of_interest() -> None:
 def test_every_orientation_reports_the_frame_it_returns(
     orientation: CameraOrientation,
 ) -> None:
-    """The frame, the resolution, the sensor resolution and the pixel size all follow
-    the orientation, and returning to the identity restores them.
+    """The frame, the resolution, the sensor resolution and the pixel size all
+    follow the orientation, and returning to the identity restores them.
     """
     raw = _raw_camera()
     camera = as_camera(raw)
@@ -2157,7 +2346,9 @@ def test_every_orientation_reports_the_frame_it_returns(
     assert camera.sensor_resolution == shown.shape
     assert camera.get_image(averaging=2).shape == shown.shape
     assert camera.orientation == orientation
-    expected_pixel_size = (5e-6, 7e-6) if orientation.swaps_axes() else (7e-6, 5e-6)
+    expected_pixel_size = (
+        (5e-6, 7e-6) if orientation.swaps_axes() else (7e-6, 5e-6)
+    )
     np.testing.assert_allclose(camera.pixel_size, expected_pixel_size)
 
     camera.set_orientation(CameraOrientation())
@@ -2176,7 +2367,8 @@ def test_a_region_of_interest_crops_the_displayed_frame() -> None:
     camera.set_roi(region)
 
     np.testing.assert_array_equal(
-        camera.get_image(), region.crop(orientation.transformation()(raw._sensor))
+        camera.get_image(),
+        region.crop(orientation.transformation()(raw._sensor)),
     )
     assert camera.resolution == (5, 4)
 
@@ -2223,8 +2415,9 @@ def test_a_driver_without_a_readout_window_can_be_reoriented() -> None:
 
 
 def test_excluded_pixels_follow_the_sensor_when_reoriented() -> None:
-    """A stuck pixel belongs to the sensor, so it stays excluded at its position in the
-    new frame. Autoexposure indexes the new frame without running off it.
+    """A stuck pixel belongs to the sensor, so it stays excluded at its
+    position in the new frame. Autoexposure indexes the new frame without
+    running off it.
     """
     raw = _raw_camera()
     camera = as_camera(raw)
@@ -2241,8 +2434,9 @@ def test_excluded_pixels_follow_the_sensor_when_reoriented() -> None:
 
 
 def test_reorient_pixels_follows_every_sensor_pixel() -> None:
-    """For every pair of the eight orientations, each pixel maps to the position of the
-    same sensor pixel in the target frame. Mapping back returns the original pixel.
+    """For every pair of the eight orientations, each pixel maps to the
+    position of the same sensor pixel in the target frame. Mapping back returns
+    the original pixel.
     """
     raw_shape = (3, 5)
     sensor = np.arange(15).reshape(raw_shape)
@@ -2264,10 +2458,12 @@ def test_reorient_pixels_follows_every_sensor_pixel() -> None:
     [CameraOrientation(), CameraOrientation("180")],
     ids=["rot0", "rot180"],
 )
-def test_a_missing_frame_raises_timeout(orientation: CameraOrientation) -> None:
-    """A driver returns None for a frame that did not arrive. The adapter raises
-    ``TimeoutError`` once every attempt has returned None, and it never passes None to
-    the transform.
+def test_a_missing_frame_raises_timeout(
+    orientation: CameraOrientation,
+) -> None:
+    """A driver returns None for a frame that did not arrive. The adapter
+    raises ``TimeoutError`` once every attempt has returned None, and it never
+    passes None to the transform.
     """
     raw = _raw_camera()
     camera = as_camera(raw)
@@ -2295,13 +2491,15 @@ def test_a_late_frame_is_captured_again_with_a_warning() -> None:
 def test_each_capture_flushes_the_driver_before_its_first_frame(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The driver's own ``flush`` drops the held frames. Every frame returned or summed
-    by a call was therefore exposed after the call.
+    """The driver's own ``flush`` drops the held frames. Every frame returned
+    or summed by a call was therefore exposed after the call.
     """
     raw = _raw_camera()
     captures_at_flush: list[int] = []
     monkeypatch.setattr(
-        raw, "flush", lambda timeout_s=1: captures_at_flush.append(raw.capture_calls)
+        raw,
+        "flush",
+        lambda timeout_s=1: captures_at_flush.append(raw.capture_calls),
     )
     camera = as_camera(raw)
 
@@ -2313,8 +2511,8 @@ def test_each_capture_flushes_the_driver_before_its_first_frame(
 
 
 def test_a_frame_of_another_shape_raises() -> None:
-    """A readout window or a binning set directly on the driver changes the frame
-    under the adapter. The adapter crops the whole frame.
+    """A readout window or a binning set directly on the driver changes the
+    frame under the adapter. The adapter crops the whole frame.
     """
     raw = _raw_camera()
     camera = as_camera(raw)
@@ -2345,7 +2543,9 @@ def test_closing_the_adapter_closes_the_camera(
 ) -> None:
     raw = _raw_camera()
     closes: list[dict[str, object]] = []
-    monkeypatch.setattr(raw, "close", lambda *args, **kwargs: closes.append(kwargs))
+    monkeypatch.setattr(
+        raw, "close", lambda *args, **kwargs: closes.append(kwargs)
+    )
 
     as_camera(raw).close(close_sdk=True)
 

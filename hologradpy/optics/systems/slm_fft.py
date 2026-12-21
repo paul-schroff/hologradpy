@@ -16,6 +16,7 @@ from ..modules.abstract import capture_init
 if TYPE_CHECKING:
     from ...hardware import SLM
 
+
 class SLMFFT(SLMFourierLensModel):
     virtual_slm: VirtualSLMBase
     slm_field: SLMField
@@ -33,13 +34,16 @@ class SLMFFT(SLMFourierLensModel):
         grid_cache: bool = False,
         pixel_size_out: tuple[float, float] | None = None,
     ) -> None:
-        # A pixel_size_out sizes the FFT itself, and padded_resolution is then unused.
+        # A pixel_size_out sizes the FFT itself, and padded_resolution is then
+        # unused.
         fourier_lens = (
             FourierLensFFT(focal_length, pixel_size_out=pixel_size_out)
             if pixel_size_out is not None
             else FourierLensFFT(
                 focal_length,
-                padded_resolution=upscaled_padding(padded_resolution, virtual_slm),
+                padded_resolution=upscaled_padding(
+                    padded_resolution, virtual_slm
+                ),
             )
         )
         super().__init__(
@@ -59,16 +63,17 @@ class SLMFFT(SLMFourierLensModel):
         pixel_size_out: tuple[float, float],
         device: torch.device | None = None,
     ) -> SLMFFT:
-        """An ideal model of ``slm`` behind a Fourier lens, illuminated by a uniform
-        beam.
+        """An ideal model of ``slm`` behind a Fourier lens, illuminated by a
+        uniform beam.
 
         Args:
             slm: The SLM, for its geometry and its wavelength.
             focal_length: The focal length of the Fourier lens in metres.
-            pixel_size_out: The ``(y, x)`` pitch in metres to sample the focal plane
-                near, such as the pitch of a camera. The first pass raises
-                ``ValueError`` for a pitch coarser than the SLM reaches,
-                ``lambda f / (N dx)`` along an axis of ``N`` pixels of pitch ``dx``.
+            pixel_size_out: The ``(y, x)`` pitch in metres to sample the focal
+                plane near, such as the pitch of a camera. The first pass
+                raises ``ValueError`` for a pitch coarser than the SLM reaches,
+                ``lambda f / (N dx)`` along an axis of ``N`` pixels of pitch
+                ``dx``.
             device: The torch device of the model, the CPU for None.
 
         Returns:
@@ -76,7 +81,9 @@ class SLMFFT(SLMFourierLensModel):
         """
         geometry = FieldGeometry.from_slm(slm, device)
         beam = ComplexAmplitude(
-            torch.ones(tuple(slm.resolution), dtype=torch.complex64, device=device),
+            torch.ones(
+                tuple(slm.resolution), dtype=torch.complex64, device=device
+            ),
             wavelength=geometry.wavelength,
             pixel_size=geometry.pixel_size,
         )

@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
-# The beam profiler needs pyqtgraph 0.14 or later. Without a Qt binding, pyqtgraph
-# raises ImportError.
+# The beam profiler needs pyqtgraph 0.14 or later. Without a Qt binding,
+# pyqtgraph raises ImportError.
 pytest.importorskip("pyqtgraph", minversion="0.14", exc_type=ImportError)
 
 from hologradpy.beam_profiler.fitting import (
@@ -57,7 +57,9 @@ def _frame(
     noise: float = 2.0,
     seed: int = 0,
 ) -> NDArray[np.float64]:
-    """A 10-bit frame of ``beams`` on a background of 20 counts, with read noise."""
+    """A 10-bit frame of ``beams`` on a background of 20 counts, with read
+    noise.
+    """
     grid_x, grid_y = _grid(shape, pixel_size)
     counts = 20.0 + sum(beam.evaluate(grid_x, grid_y) for beam in beams)
     counts = counts + np.random.default_rng(seed).normal(0.0, noise, shape)
@@ -73,9 +75,9 @@ def _shape_frame(
 ) -> NDArray[np.float64]:
     """A 10-bit frame of a top hat or a line, with read noise.
 
-    A cosine ripple of relative amplitude ``ripple`` and a 40 um period runs along the
-    shape's axis turned from x. Its crest lies on the centre. Within ``flat_within`` of
-    the centre along that axis, the plateau stays flat.
+    A cosine ripple of relative amplitude ``ripple`` and a 40 um period runs
+    along the shape's axis turned from x. Its crest lies on the centre. Within
+    ``flat_within`` of the centre along that axis, the plateau stays flat.
     """
     grid_x, grid_y = _grid()
     along, _ = _turned(
@@ -84,7 +86,9 @@ def _shape_frame(
     wave = ripple * np.cos(2 * np.pi * along / 40e-6)
     wave[np.abs(along) <= flat_within] = 0.0
     signal = (shape.evaluate(grid_x, grid_y) - shape.offset) * (1 + wave)
-    noisy = signal + np.random.default_rng(seed).normal(0.0, noise, grid_x.shape)
+    noisy = signal + np.random.default_rng(seed).normal(
+        0.0, noise, grid_x.shape
+    )
     return np.clip(np.rint(shape.offset + noisy), 0, FULL_SCALE)
 
 
@@ -97,20 +101,29 @@ def _track(
     rms_width: float | None = None,
     **options,
 ) -> _Analysis:
-    """Analyse ``frame`` ``frames`` times, each time from the last fit, as the window
-    does, and return the last analysis. ``options``, such as ``held``, go to
-    :func:`_analyse`.
+    """Analyse ``frame`` ``frames`` times, each time from the last fit, as the
+    window does, and return the last analysis. ``options``, such as ``held``,
+    go to :func:`_analyse`.
     """
     beam = None
     for _ in range(frames):
         analysis = _analyse(
-            frame, pixel_size, FULL_SCALE, start, beam, fit, rms_width, **options
+            frame,
+            pixel_size,
+            FULL_SCALE,
+            start,
+            beam,
+            fit,
+            rms_width,
+            **options,
         )
         beam = analysis.beam
     return analysis
 
 
-@pytest.mark.parametrize("major, minor, angle", [(10, 7, 25.0), (100, 70, -35.0)])
+@pytest.mark.parametrize(
+    "major, minor, angle", [(10, 7, 25.0), (100, 70, -35.0)]
+)
 def test_the_fit_finds_a_beams_radii_angle_and_centre(major, minor, angle):
     truth = GaussianBeam(
         major * PIXEL, minor * PIXEL, -400e-6, 250e-6, 800.0, 0.0, angle
@@ -118,22 +131,38 @@ def test_the_fit_finds_a_beams_radii_angle_and_centre(major, minor, angle):
 
     beam = _track(_frame([truth])).beam
 
-    assert beam.beam_radius_major == pytest.approx(truth.beam_radius_major, rel=0.005)
-    assert beam.beam_radius_minor == pytest.approx(truth.beam_radius_minor, rel=0.005)
+    assert beam.beam_radius_major == pytest.approx(
+        truth.beam_radius_major, rel=0.005
+    )
+    assert beam.beam_radius_minor == pytest.approx(
+        truth.beam_radius_minor, rel=0.005
+    )
     assert beam.angle_degrees == pytest.approx(angle, abs=0.5)
     assert beam.shift_x == pytest.approx(truth.shift_x, abs=0.1 * PIXEL)
     assert beam.shift_y == pytest.approx(truth.shift_y, abs=0.1 * PIXEL)
 
 
 def test_the_profiles_are_sums_as_wide_as_the_radii_along_x_and_y():
-    truth = GaussianBeam(12 * PIXEL, 6 * PIXEL, 30e-6, -20e-6, 800.0, 0.0, 30.0)
+    truth = GaussianBeam(
+        12 * PIXEL, 6 * PIXEL, 30e-6, -20e-6, 800.0, 0.0, 30.0
+    )
 
     analysis = _track(_frame([truth], noise=0.0))
 
     beam = analysis.beam
     profiles = (
-        (analysis.x, analysis.profile_x, analysis.fitted_x, beam.beam_radius_x),
-        (analysis.y, analysis.profile_y, analysis.fitted_y, beam.beam_radius_y),
+        (
+            analysis.x,
+            analysis.profile_x,
+            analysis.fitted_x,
+            beam.beam_radius_x,
+        ),
+        (
+            analysis.y,
+            analysis.profile_y,
+            analysis.fitted_y,
+            beam.beam_radius_y,
+        ),
     )
     for positions, profile, fitted, radius in profiles:
         # A Gaussian's 1/e^2 radius is twice its standard deviation.
@@ -143,14 +172,14 @@ def test_the_profiles_are_sums_as_wide_as_the_radii_along_x_and_y():
         np.testing.assert_allclose(fitted, profile, atol=0.01 * profile.max())
 
 
-def test_the_residual_is_the_frame_less_the_background_and_within_the_box_the_fit():
+def test_the_residual_is_the_frame_less_the_background_and_the_boxed_fit():
     frame = _frame([FIRST_ORDER, ZEROTH_ORDER], noise=0.0)
     analysis = _track(frame)
 
     residual = _residual(frame, analysis)
 
-    # Within the box, the counts' rounding to whole numbers is left, and the fit's
-    # error. Together they come to 0.6 counts.
+    # Within the box, the counts' rounding to whole numbers is left, and the
+    # fit's error. Together they come to 0.6 counts.
     assert np.abs(analysis.box.crop(residual)).max() < 1.0
     outside = np.ones(frame.shape, dtype=bool)
     top, bottom, left, right = analysis.box.to_bounds()
@@ -158,9 +187,11 @@ def test_the_residual_is_the_frame_less_the_background_and_within_the_box_the_fi
     np.testing.assert_array_equal(
         residual[outside], frame[outside] - analysis.background
     )
-    # The zeroth order lies 81 px away, outside the box, so it shows in full. Its
-    # brightest pixel misses its centre, and reads 290 of its 300 counts.
-    assert residual[outside].max() == pytest.approx(ZEROTH_ORDER.intensity, rel=0.05)
+    # The zeroth order lies 81 px away, outside the box, so it shows in full.
+    # Its brightest pixel misses its centre, and reads 290 of its 300 counts.
+    assert residual[outside].max() == pytest.approx(
+        ZEROTH_ORDER.intensity, rel=0.05
+    )
 
 
 def test_without_a_beam_the_residual_is_the_frame_less_the_background():
@@ -173,7 +204,7 @@ def test_without_a_beam_the_residual_is_the_frame_less_the_background():
     np.testing.assert_array_equal(residual, frame - analysis.background)
 
 
-def test_without_the_fit_the_profiles_sum_the_whole_sensor_less_the_background():
+def test_without_a_fit_the_profiles_sum_the_whole_sensor_less_the_background():
     frame = _frame([FIRST_ORDER, ZEROTH_ORDER])
 
     analysis = _unfitted(frame, ZELUX_PITCH)
@@ -220,13 +251,19 @@ def test_within_the_box_each_fit_leaves_the_read_noise(fit):
 
 
 def test_a_beam_that_moves_between_frames_is_followed():
-    before = GaussianBeam(10 * PIXEL, 8 * PIXEL, 100e-6, 50e-6, 800.0, 0.0, 10.0)
+    before = GaussianBeam(
+        10 * PIXEL, 8 * PIXEL, 100e-6, 50e-6, 800.0, 0.0, 10.0
+    )
     after = replace(
-        before, shift_x=before.shift_x + 5 * PIXEL, shift_y=before.shift_y - 5 * PIXEL
+        before,
+        shift_x=before.shift_x + 5 * PIXEL,
+        shift_y=before.shift_y - 5 * PIXEL,
     )
     first = _track(_frame([before]))
 
-    moved = _analyse(_frame([after], seed=1), ZELUX_PITCH, FULL_SCALE, None, first.beam)
+    moved = _analyse(
+        _frame([after], seed=1), ZELUX_PITCH, FULL_SCALE, None, first.beam
+    )
 
     assert moved.beam.shift_x == pytest.approx(after.shift_x, abs=0.1 * PIXEL)
     assert moved.beam.shift_y == pytest.approx(after.shift_y, abs=0.1 * PIXEL)
@@ -248,12 +285,18 @@ def test_a_start_pixel_picks_the_dimmer_of_two_spots_81_px_apart():
 
 
 def test_a_beam_wider_than_the_smallest_box_is_found_on_the_first_frame():
-    truth = GaussianBeam(300 * PIXEL, 210 * PIXEL, 100e-6, -50e-6, 800.0, 0.0, -35.0)
+    truth = GaussianBeam(
+        300 * PIXEL, 210 * PIXEL, 100e-6, -50e-6, 800.0, 0.0, -35.0
+    )
 
     beam = _track(_frame([truth]), frames=1).beam
 
-    assert beam.beam_radius_major == pytest.approx(truth.beam_radius_major, rel=0.005)
-    assert beam.beam_radius_minor == pytest.approx(truth.beam_radius_minor, rel=0.005)
+    assert beam.beam_radius_major == pytest.approx(
+        truth.beam_radius_major, rel=0.005
+    )
+    assert beam.beam_radius_minor == pytest.approx(
+        truth.beam_radius_minor, rel=0.005
+    )
 
 
 @pytest.mark.parametrize("hot_pixel", [False, True])
@@ -275,8 +318,12 @@ def test_pixels_taller_than_wide_give_the_beam_in_metres():
 
     beam = _track(frame, pixel_size=pixel_size).beam
 
-    assert beam.beam_radius_major == pytest.approx(truth.beam_radius_major, rel=0.005)
-    assert beam.beam_radius_minor == pytest.approx(truth.beam_radius_minor, rel=0.005)
+    assert beam.beam_radius_major == pytest.approx(
+        truth.beam_radius_major, rel=0.005
+    )
+    assert beam.beam_radius_minor == pytest.approx(
+        truth.beam_radius_minor, rel=0.005
+    )
     assert beam.angle_degrees == pytest.approx(truth.angle_degrees, abs=0.5)
     assert beam.shift_x == pytest.approx(truth.shift_x, abs=0.3e-6)
     assert beam.shift_y == pytest.approx(truth.shift_y, abs=0.3e-6)
@@ -292,7 +339,9 @@ def test_the_drawn_ellipse_is_the_beams_1_over_e2_contour():
 
 @pytest.mark.parametrize("width", [60e-6, PLATEAU])
 @pytest.mark.parametrize("angle", [0.0, 3.0, 15.0])
-def test_the_top_hat_fit_finds_a_turned_squares_plateau_angle_and_centre(width, angle):
+def test_the_top_hat_fit_finds_a_turned_squares_plateau_angle_and_centre(
+    width, angle
+):
     truth = _square(width, angle)
 
     top_hat = _track(_shape_frame(truth), frames=3, fit="Top hat").beam
@@ -307,8 +356,9 @@ def test_the_top_hat_fit_finds_a_turned_squares_plateau_angle_and_centre(width, 
     assert top_hat.shift_y == pytest.approx(truth.shift_y, abs=0.1 * PIXEL)
 
 
-# A line at 3 degrees lies nearer x, and one at 75 degrees nearer y. One at 90.4 degrees
-# lies just past vertical, and reads near 90 degrees, not near -90.
+# A line at 3 degrees lies nearer x, and one at 75 degrees nearer y. One at
+# 90.4 degrees lies just past vertical, and reads near 90 degrees, not near
+# -90.
 @pytest.mark.parametrize("angle", [3.0, 75.0, 90.4])
 def test_the_line_fit_finds_a_turned_lines_length_radius_and_angle(angle):
     truth = _line(angle)
@@ -329,40 +379,56 @@ def test_the_line_fit_finds_a_turned_lines_length_radius_and_angle(angle):
     ],
     ids=["top hat", "line"],
 )
-def test_a_normalised_shape_keeps_its_pattern_with_its_angle_in_range(shape, angle):
+def test_a_normalised_shape_keeps_its_pattern_with_its_angle_in_range(
+    shape, angle
+):
     grid_x, grid_y = _grid((60, 80), (2e-6, 2e-6))
 
     normalised = shape.normalised()
 
-    # A top hat's angle lies from -45 to 45 degrees. Turned from 60 degrees, its axes
-    # swap. A line's angle lies from 0 to 180 degrees.
+    # A top hat's angle lies from -45 to 45 degrees. Turned from 60 degrees,
+    # its axes swap. A line's angle lies from 0 to 180 degrees.
     assert normalised.angle_degrees == pytest.approx(angle)
     np.testing.assert_allclose(
-        normalised.evaluate(grid_x, grid_y), shape.evaluate(grid_x, grid_y), atol=1e-12
+        normalised.evaluate(grid_x, grid_y),
+        shape.evaluate(grid_x, grid_y),
+        atol=1e-12,
     )
 
 
-@pytest.mark.parametrize("truth", [_square(), _line(75.0)], ids=["top hat", "line"])
+@pytest.mark.parametrize(
+    "truth", [_square(), _line(75.0)], ids=["top hat", "line"]
+)
 def test_a_5_percent_ripple_reads_5_percent_over_root_2(truth):
     fit = "Top hat" if isinstance(truth, _TopHat) else "Line"
 
-    analysis = _track(_shape_frame(truth, ripple=0.05, noise=0.0), frames=3, fit=fit)
+    analysis = _track(
+        _shape_frame(truth, ripple=0.05, noise=0.0), frames=3, fit=fit
+    )
 
-    assert analysis.plateau_rms == pytest.approx(0.05 / math.sqrt(2), abs=0.002)
+    assert analysis.plateau_rms == pytest.approx(
+        0.05 / math.sqrt(2), abs=0.002
+    )
 
 
 def test_a_constant_background_leaves_the_plateau_rms_unchanged():
     clean = _shape_frame(_square(), ripple=0.05, noise=0.0)
     lifted = _shape_frame(_square(background=120.0), ripple=0.05, noise=0.0)
 
-    analyses = [_track(frame, frames=3, fit="Top hat") for frame in (clean, lifted)]
+    analyses = [
+        _track(frame, frames=3, fit="Top hat") for frame in (clean, lifted)
+    ]
 
-    assert analyses[1].plateau_rms == pytest.approx(analyses[0].plateau_rms, abs=1e-4)
+    assert analyses[1].plateau_rms == pytest.approx(
+        analyses[0].plateau_rms, abs=1e-4
+    )
 
 
 def test_the_rms_plateau_width_sets_the_plateau_the_rms_covers():
     # The ripple covers the outer half of the plateau's width along x.
-    frame = _shape_frame(_square(), ripple=0.05, flat_within=PLATEAU / 4, noise=0.0)
+    frame = _shape_frame(
+        _square(), ripple=0.05, flat_within=PLATEAU / 4, noise=0.0
+    )
 
     fitted = _track(frame, frames=3, fit="Top hat")
     inner = _track(frame, frames=3, fit="Top hat", rms_width=PLATEAU / 2)
@@ -371,7 +437,8 @@ def test_the_rms_plateau_width_sets_the_plateau_the_rms_covers():
     assert inner.plateau_rms < 0.005
 
 
-# A Gaussian fit fails on a plateau that fills the smallest box, 2 x 40 px or 276 um.
+# A Gaussian fit fails on a plateau that fills the smallest box, 2 x 40 px or
+# 276 um.
 @pytest.mark.parametrize(
     "truth",
     [
@@ -380,7 +447,9 @@ def test_the_rms_plateau_width_sets_the_plateau_the_rms_covers():
     ],
     ids=["300 um top hat", "600 um line at 30 degrees"],
 )
-def test_a_shape_wider_than_the_smallest_box_is_fitted_on_the_first_frame(truth):
+def test_a_shape_wider_than_the_smallest_box_is_fitted_on_the_first_frame(
+    truth,
+):
     fit = "Top hat" if isinstance(truth, _TopHat) else "Line"
 
     shape = _track(_shape_frame(truth), frames=1, fit=fit).beam
@@ -392,20 +461,22 @@ def test_a_shape_wider_than_the_smallest_box_is_fitted_on_the_first_frame(truth)
 def test_a_top_hats_box_holds_it_with_a_margin():
     analysis = _track(_shape_frame(_square(60e-6)), frames=3, fit="Top hat")
 
-    # The top hat reaches 30 + 2 x 10 = 50 um from its centre along x and y, 14.5 px.
-    # Its box reaches 1.5 times that, 22 px. A Gaussian beam's box reaches 4 of the
-    # beam's radii, about 55 px.
+    # The top hat reaches 30 + 2 x 10 = 50 um from its centre along x and y,
+    # 14.5 px. Its box reaches 1.5 times that, 22 px. A Gaussian beam's box
+    # reaches 4 of the beam's radii, about 55 px.
     assert (analysis.box.height, analysis.box.width) == (45, 45)
 
 
 def test_the_background_is_the_frames_median_within_half_a_count():
     # A mean of 4 frames, as the window shows with 4 frames averaged.
-    frame = np.mean([_shape_frame(_square(), seed=seed) for seed in range(4)], axis=0)
+    frame = np.mean(
+        [_shape_frame(_square(), seed=seed) for seed in range(4)], axis=0
+    )
 
     assert _background(frame) == pytest.approx(np.median(frame), abs=0.5)
 
 
-# --- Each fit's numbers ---------------------------------------------------------
+# --- Each fit's numbers ------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -431,7 +502,8 @@ def test_each_fit_gives_its_numbers_with_their_errors(fit, truth, angle):
             assert 0 < error < math.inf
     assert numbers["angle_degrees"][0] == pytest.approx(angle, abs=0.5)
     assert numbers["peak"][0] == pytest.approx(truth.intensity, rel=0.02)
-    # The Parameters table gets the fit's parameters. Those that are numbers too agree.
+    # The Parameters table gets the fit's parameters. Those that are numbers
+    # too agree.
     parameters = analysis.parameters
     assert tuple(parameters) == _PARAMETERS[fit]
     for key in set(parameters) & set(numbers):
@@ -441,8 +513,11 @@ def test_each_fit_gives_its_numbers_with_their_errors(fit, truth, angle):
 
 
 def test_the_fit_errors_match_the_scatter_of_a_still_beams_centres():
-    # With read noise only, 30 fitted centres scatter by about their fit errors.
-    truth = GaussianBeam(10 * PIXEL, 10 * PIXEL, 30e-6, -20e-6, 800.0, 0.0, 0.0)
+    # With read noise only, 30 fitted centres scatter by about their fit
+    # errors.
+    truth = GaussianBeam(
+        10 * PIXEL, 10 * PIXEL, 30e-6, -20e-6, 800.0, 0.0, 0.0
+    )
     shape = (300, 400)
     beam = _track(_frame([truth], shape)).beam
     centres, errors = [], []
@@ -461,23 +536,32 @@ def test_the_fit_errors_match_the_scatter_of_a_still_beams_centres():
 def test_a_sample_keeps_the_numbers_of_the_chosen_fit_only():
     gaussian = _track(_frame([FIRST_ORDER]))
 
-    assert set(_sample_numbers(gaussian, "Gaussian")) == set(_FIT_KEYS["Gaussian"])
+    assert set(_sample_numbers(gaussian, "Gaussian")) == set(
+        _FIT_KEYS["Gaussian"]
+    )
     # A top hat's fit that fails leaves the Gaussian beam it started from.
     assert _sample_numbers(gaussian, "Top hat") == {}
     without_beam = replace(gaussian, beam=None, numbers=None)
     assert _sample_numbers(without_beam, "Gaussian") == {}
 
 
-# --- The Settings tab's limits --------------------------------------------------
+# --- The Settings tab's limits -----------------------------------------------
 
 
 @pytest.mark.parametrize("peak_fraction, fitted", [(0.5, False), (0.1, True)])
-def test_no_beam_below_sets_how_far_a_beams_peak_must_rise(peak_fraction, fitted):
+def test_no_beam_below_sets_how_far_a_beams_peak_must_rise(
+    peak_fraction, fitted
+):
     # The beam peaks at 30 % of full scale above the background.
     beam = replace(FIRST_ORDER, intensity=0.3 * FULL_SCALE)
 
     analysis = _analyse(
-        _frame([beam]), ZELUX_PITCH, FULL_SCALE, None, None, peak_fraction=peak_fraction
+        _frame([beam]),
+        ZELUX_PITCH,
+        FULL_SCALE,
+        None,
+        None,
+        peak_fraction=peak_fraction,
     )
 
     assert (analysis.beam is not None) == fitted
@@ -488,7 +572,9 @@ def test_the_fit_box_reaches_the_radii_it_is_set_to():
     frame = _frame([beam])
 
     narrow, wide = (
-        _analyse(frame, ZELUX_PITCH, FULL_SCALE, None, beam, box_radii=radii).box
+        _analyse(
+            frame, ZELUX_PITCH, FULL_SCALE, None, beam, box_radii=radii
+        ).box
         for radii in (2.0, 4.0)
     )
 
@@ -497,12 +583,12 @@ def test_the_fit_box_reaches_the_radii_it_is_set_to():
     assert narrow.height - 1 == pytest.approx((wide.height - 1) / 2, abs=1)
 
 
-# --- Fits of the user's ---------------------------------------------------------
+# --- Fits of the user's ------------------------------------------------------
 
 
 def _ring(x, y, amplitude=500.0, radius=50.0, width=25.0):
-    """A ring of ``radius`` around the beam's centre, ``width`` across from its crest
-    to 1/e^2 of it, in um and counts.
+    """A ring of ``radius`` around the beam's centre, ``width`` across from its
+    crest to 1/e^2 of it, in um and counts.
     """
     return amplitude * np.exp(-2 * ((np.hypot(x, y) - radius) / width) ** 2)
 
@@ -513,8 +599,8 @@ RING_TRUTH = {"amplitude": 800.0, "radius": 60.0, "width": 20.0}
 
 
 def _ring_frame() -> NDArray[np.float64]:
-    """A 10-bit frame of the ring :data:`RING_TRUTH` around :data:`TOP_HAT_CENTRE`, on
-    a background of 20 counts, with read noise.
+    """A 10-bit frame of the ring :data:`RING_TRUTH` around
+    :data:`TOP_HAT_CENTRE`, on a background of 20 counts, with read noise.
     """
     grid_x, grid_y = _grid()
     x = (grid_x - TOP_HAT_CENTRE[0]) / 1e-6
@@ -525,8 +611,8 @@ def _ring_frame() -> NDArray[np.float64]:
 
 
 def _box_grid(analysis: _Analysis) -> tuple[NDArray, NDArray]:
-    """The x and y of each pixel of the analysis's box, in um from the centre of its
-    Gaussian beam.
+    """The x and y of each pixel of the analysis's box, in um from the centre
+    of its Gaussian beam.
     """
     beam = analysis.beam
     return np.meshgrid(
@@ -543,7 +629,8 @@ def test_a_fit_of_the_users_finds_its_parameters_around_the_gaussians_centre():
         value, error = numbers[name]
         assert value == pytest.approx(truth, rel=0.01)
         assert 0 < error < 0.01 * truth
-    # The window tracks the ring with a Gaussian beam, which centres on the ring.
+    # The window tracks the ring with a Gaussian beam, which centres on the
+    # ring.
     beam = analysis.beam
     assert isinstance(beam, GaussianBeam)
     assert (numbers["centre_x"][0], numbers["centre_y"][0]) == (
@@ -554,7 +641,9 @@ def test_a_fit_of_the_users_finds_its_parameters_around_the_gaussians_centre():
     assert beam.shift_y == pytest.approx(TOP_HAT_CENTRE[1], abs=0.2e-6)
     assert numbers["power"][0] == pytest.approx(analysis.profile_x.sum())
     fitted = {name: numbers[name][0] for name in RING.parameters}
-    np.testing.assert_allclose(analysis.fitted, _ring(*_box_grid(analysis), **fitted))
+    np.testing.assert_allclose(
+        analysis.fitted, _ring(*_box_grid(analysis), **fitted)
+    )
     np.testing.assert_allclose(analysis.fitted_x, analysis.fitted.sum(axis=0))
     np.testing.assert_allclose(analysis.fitted_y, analysis.fitted.sum(axis=1))
     assert _sample_numbers(analysis, "Ring") == numbers
@@ -569,16 +658,19 @@ def test_a_held_parameter_keeps_its_value_and_has_no_error():
 
     assert numbers["width"][0] == 30.0
     assert math.isnan(numbers["width"][1])
-    # Scipy's curve_fit of the ring without noise, with the width held at 30 um, gives
-    # 634.4 counts and 58.92 um. The wider ring moves in: its outer flank covers more
-    # pixels than its inner flank, so its excess there costs the fit more.
+    # Scipy's curve_fit of the ring without noise, with the width held at 30
+    # um, gives 634.4 counts and 58.92 um. The wider ring moves in: its outer
+    # flank covers more pixels than its inner flank, so its excess there costs
+    # the fit more.
     assert numbers["amplitude"][0] == pytest.approx(634.4, rel=0.005)
     assert numbers["radius"][0] == pytest.approx(58.92, abs=0.1)
     assert 0 < numbers["amplitude"][1] < math.inf
     assert 0 < numbers["radius"][1] < math.inf
 
 
-def test_with_every_parameter_held_the_function_is_drawn_without_a_fit(monkeypatch):
+def test_with_every_parameter_held_the_function_is_drawn_without_a_fit(
+    monkeypatch,
+):
     def no_fit(*args, **kwargs):
         raise AssertionError("No fit may run.")
 
@@ -590,7 +682,9 @@ def test_with_every_parameter_held_the_function_is_drawn_without_a_fit(monkeypat
     numbers = analysis.numbers
     assert {name: numbers[name][0] for name in values} == values
     assert all(math.isnan(numbers[name][1]) for name in values)
-    np.testing.assert_allclose(analysis.fitted, _ring(*_box_grid(analysis), **values))
+    np.testing.assert_allclose(
+        analysis.fitted, _ring(*_box_grid(analysis), **values)
+    )
 
 
 def _dome(x, y, height=500.0, radius=50.0):
@@ -618,7 +712,9 @@ def test_a_failed_fit_keeps_the_gaussians_centre_and_the_power_alone(
     analysis = _track(_ring_frame(), fit=function)
 
     assert tuple(analysis.numbers) == _OWN_KEYS
-    assert (analysis.fitted, analysis.fitted_x, analysis.fitted_y) == (None,) * 3
+    assert (analysis.fitted, analysis.fitted_x, analysis.fitted_y) == (
+        None,
+    ) * 3
     assert isinstance(analysis.beam, GaussianBeam)
 
 
@@ -655,7 +751,9 @@ def _wrong_shape(x, y, amplitude=1.0):
 @pytest.mark.parametrize(
     "function, error", [(_mistaken, _Mistake), (_wrong_shape, ValueError)]
 )
-def test_a_function_that_cant_be_evaluated_raises_its_own_error(function, error):
+def test_a_function_that_cant_be_evaluated_raises_its_own_error(
+    function, error
+):
     with pytest.raises(error):
         _track(_ring_frame(), frames=1, fit=_fit_function("Broken", function))
 
@@ -704,10 +802,22 @@ def _infinite_default(x, y, amplitude=math.inf):
         ("Ring", _keyword_x_and_y, "must take x and y first"),
         ("Ring", _starred, "may not take"),
         ("Ring", _keywords, "may not take"),
-        ("Ring", _positional_only, "amplitude of Ring must be passable by its name"),
+        (
+            "Ring",
+            _positional_only,
+            "amplitude of Ring must be passable by its name",
+        ),
         ("Ring", _named_peak, "peak of Ring has the name of a number"),
-        ("Ring", _text_default, "default of amplitude in Ring is not a number"),
-        ("Ring", _true_default, "default of amplitude in Ring is not a number"),
+        (
+            "Ring",
+            _text_default,
+            "default of amplitude in Ring is not a number",
+        ),
+        (
+            "Ring",
+            _true_default,
+            "default of amplitude in Ring is not a number",
+        ),
         ("Ring", _infinite_default, "is not a finite number"),
     ],
 )
@@ -722,10 +832,13 @@ def test_a_parameter_starts_at_its_default_or_at_1():
     def slope(x, y, gradient, intercept=2):
         return gradient * x + intercept
 
-    assert _fit_function("Slope", slope).starts == {"gradient": 1.0, "intercept": 2.0}
+    assert _fit_function("Slope", slope).starts == {
+        "gradient": 1.0,
+        "intercept": 2.0,
+    }
 
 
-# --- Held parameters of the window's own fits ------------------------------------
+# --- Held parameters of the window's own fits --------------------------------
 
 # A beam that stands upright, and the same beam turned to 30 degrees from x.
 UPRIGHT = GaussianBeam(40e-6, 20e-6, -184e-6, 186e-6, 800.0, 0.0, 90.0)
@@ -733,8 +846,8 @@ TILTED = replace(UPRIGHT, angle_degrees=30.0)
 
 
 def _holding(**values: float) -> dict[str, object]:
-    """The options of :func:`_analyse` that hold the parameters ``values``, by their
-    keys in the Parameters table.
+    """The options of :func:`_analyse` that hold the parameters ``values``, by
+    their keys in the Parameters table.
     """
     return {"values": values, "held": set(values)}
 
@@ -756,13 +869,16 @@ def test_holding_a_gaussians_angle_at_0_gives_its_radii_along_x_and_y():
     # Free, the radius along is the major radius, along the beam's angle.
     assert free.parameters["beam_radius_along"] == free.beam.beam_radius_major
     assert free.parameters["beam_radius_across"] == free.beam.beam_radius_minor
-    assert abs(free.parameters["angle_degrees"]) == pytest.approx(90.0, abs=0.5)
+    assert abs(free.parameters["angle_degrees"]) == pytest.approx(
+        90.0, abs=0.5
+    )
     # Held at 0, the radius along lies along x.
     parameters = held.parameters
     assert parameters["angle_degrees"] == 0.0
     assert parameters["beam_radius_along"] == pytest.approx(20e-6, rel=0.005)
     assert parameters["beam_radius_across"] == pytest.approx(40e-6, rel=0.005)
-    # The beam keeps its major radius along its long axis, a quarter turn from x.
+    # The beam keeps its major radius along its long axis, a quarter turn from
+    # x.
     beam = held.beam
     assert beam.beam_radius_major == parameters["beam_radius_across"]
     assert beam.beam_radius_minor == parameters["beam_radius_along"]
@@ -778,9 +894,9 @@ def test_holding_a_gaussians_angle_at_0_gives_its_radii_along_x_and_y():
         assert 0 < numbers[key][1] < math.inf
 
 
-# Held at 0, the fit is an upright ellipse. Scipy's curve_fit of one to the beam without
-# noise gives radii of 32.95 and 24.18 um. They are narrower than the beam's radii along
-# x and y, 36.06 and 26.46 um, which a free fit gives.
+# Held at 0, the fit is an upright ellipse. Scipy's curve_fit of one to the
+# beam without noise gives radii of 32.95 and 24.18 um. They are narrower than
+# the beam's radii along x and y, 36.06 and 26.46 um, which a free fit gives.
 @pytest.mark.parametrize(
     "angle, along, across", [(30.0, 40e-6, 20e-6), (0.0, 32.95e-6, 24.18e-6)]
 )
@@ -794,19 +910,27 @@ def test_a_held_angle_gives_a_gaussians_radii_along_it_and_across_it(
     parameters = analysis.parameters
     assert parameters["angle_degrees"] == angle
     assert parameters["beam_radius_along"] == pytest.approx(along, abs=0.1e-6)
-    assert parameters["beam_radius_across"] == pytest.approx(across, abs=0.1e-6)
+    assert parameters["beam_radius_across"] == pytest.approx(
+        across, abs=0.1e-6
+    )
 
 
 def test_a_held_fit_of_a_wide_beam_keeps_its_centre_and_radii():
     # The fit runs on blocks of 8 x 8 pixels.
-    truth = GaussianBeam(100 * PIXEL, 70 * PIXEL, -400e-6, 250e-6, 800.0, 0.0, -35.0)
+    truth = GaussianBeam(
+        100 * PIXEL, 70 * PIXEL, -400e-6, 250e-6, 800.0, 0.0, -35.0
+    )
 
     beam = _track(_frame([truth]), **_holding(angle_degrees=-35.0)).beam
 
     assert beam.shift_x == pytest.approx(truth.shift_x, abs=0.1 * PIXEL)
     assert beam.shift_y == pytest.approx(truth.shift_y, abs=0.1 * PIXEL)
-    assert beam.beam_radius_major == pytest.approx(truth.beam_radius_major, rel=0.005)
-    assert beam.beam_radius_minor == pytest.approx(truth.beam_radius_minor, rel=0.005)
+    assert beam.beam_radius_major == pytest.approx(
+        truth.beam_radius_major, rel=0.005
+    )
+    assert beam.beam_radius_minor == pytest.approx(
+        truth.beam_radius_minor, rel=0.005
+    )
 
 
 def test_a_held_centre_keeps_its_value_and_has_no_error():
@@ -824,9 +948,9 @@ def test_a_held_centre_keeps_its_value_and_has_no_error():
     assert 0 < numbers["peak"][1] < math.inf
 
 
-# A radius of 0, and one of 10 mm, wider than the Zelux's 4.97 mm. The 10 mm fit holds
-# the beam's angle and centre too. Without them, it fails to converge, or its centre
-# slides along the 10 mm stripe out of the box.
+# A radius of 0, and one of 10 mm, wider than the Zelux's 4.97 mm. The 10 mm
+# fit holds the beam's angle and centre too. Without them, it fails to
+# converge, or its centre slides along the 10 mm stripe out of the box.
 @pytest.mark.parametrize(
     "held",
     [
@@ -840,7 +964,7 @@ def test_a_held_centre_keeps_its_value_and_has_no_error():
     ],
     ids=["radius 0", "radius 10 mm"],
 )
-def test_a_gaussian_fit_that_holds_a_radius_that_cant_be_fails_and_keeps_the_beam(
+def test_a_gaussian_fit_holding_an_impossible_radius_fails_and_keeps_the_beam(
     held,
 ):
     frame = _frame([TILTED])
@@ -878,7 +1002,16 @@ def test_a_gaussian_fit_that_holds_a_radius_that_cant_be_fails_and_keeps_the_bea
         ),
         (
             "Top hat",
-            _TopHat(*TOP_HAT_CENTRE, 200e-6, 100e-6, 10e-6, 10e-6, 800.0, 20.0, 50.0),
+            _TopHat(
+                *TOP_HAT_CENTRE,
+                200e-6,
+                100e-6,
+                10e-6,
+                10e-6,
+                800.0,
+                20.0,
+                50.0,
+            ),
             {
                 "centre_x": TOP_HAT_CENTRE[0],
                 "centre_y": TOP_HAT_CENTRE[1],
@@ -926,24 +1059,30 @@ def test_with_every_parameter_held_the_shape_is_drawn_without_a_fit(
 
 
 def test_a_top_hat_that_holds_a_width_keeps_its_axes_past_45_degrees():
-    truth = _TopHat(*TOP_HAT_CENTRE, 200e-6, 100e-6, 10e-6, 10e-6, 800.0, 20.0, 50.0)
+    truth = _TopHat(
+        *TOP_HAT_CENTRE, 200e-6, 100e-6, 10e-6, 10e-6, 800.0, 20.0, 50.0
+    )
     frame = _shape_frame(truth)
 
     free = _track(frame, frames=3, fit="Top hat").beam
-    held = _track(frame, frames=3, fit="Top hat", **_holding(plateau_width_x=200e-6))
+    held = _track(
+        frame, frames=3, fit="Top hat", **_holding(plateau_width_x=200e-6)
+    )
 
-    # Free, a top hat's angle lies from -45 to 45 degrees, so at 50 its axes swap.
+    # Free, a top hat's angle lies from -45 to 45 degrees, so at 50 its axes
+    # swap.
     assert free.angle_degrees == pytest.approx(-40.0, abs=0.3)
     assert free.plateau_width_x == pytest.approx(100e-6, abs=0.5e-6)
-    # Holding a width keeps the axes, and the angle lies from -90 to 90 degrees.
+    # Holding a width keeps the axes, and the angle lies from -90 to 90
+    # degrees.
     top_hat = held.beam
     assert top_hat.angle_degrees == pytest.approx(50.0, abs=0.3)
     assert top_hat.plateau_width_x == 200e-6
     assert top_hat.plateau_width_y == pytest.approx(100e-6, abs=0.5e-6)
 
 
-# Turned by 240 degrees, the top hat lies as at 60 degrees, and as at -30 degrees with
-# its axes swapped.
+# Turned by 240 degrees, the top hat lies as at 60 degrees, and as at -30
+# degrees with its axes swapped.
 @pytest.mark.parametrize(
     "held, angle, widths",
     [
@@ -964,7 +1103,9 @@ def test_a_top_hat_that_holds_one_of_its_axes_keeps_them_when_normalised(
     assert normalised.angle_degrees == pytest.approx(angle)
     assert (normalised.plateau_width_x, normalised.plateau_width_y) == widths
     np.testing.assert_allclose(
-        normalised.evaluate(grid_x, grid_y), shape.evaluate(grid_x, grid_y), atol=1e-12
+        normalised.evaluate(grid_x, grid_y),
+        shape.evaluate(grid_x, grid_y),
+        atol=1e-12,
     )
 
 
@@ -991,7 +1132,9 @@ def test_a_gaussians_fields_give_the_same_beam_with_its_major_radius_first(
     assert -90.0 < normalised.angle_degrees <= 90.0
     for same in (beam, normalised):
         np.testing.assert_allclose(
-            same.evaluate(grid_x, grid_y), shape.evaluate(grid_x, grid_y), atol=1e-12
+            same.evaluate(grid_x, grid_y),
+            shape.evaluate(grid_x, grid_y),
+            atol=1e-12,
         )
     assert _GaussianFields.from_beam(beam).beam == beam
 
@@ -1000,7 +1143,10 @@ def test_a_line_that_holds_its_angle_fits_its_length_and_its_radius_across():
     truth = _line(30.0)
 
     analysis = _track(
-        _shape_frame(truth), frames=3, fit="Line", **_holding(angle_degrees=30.0)
+        _shape_frame(truth),
+        frames=3,
+        fit="Line",
+        **_holding(angle_degrees=30.0),
     )
 
     line, numbers = analysis.beam, analysis.numbers
@@ -1020,7 +1166,9 @@ def test_a_failed_top_hat_or_line_fit_keeps_the_gaussian_beam_without_a_fit(
     monkeypatch, fit, shape
 ):
     # The Gaussian fit has its own curve_fit.
-    monkeypatch.setattr("hologradpy.beam_profiler.fitting.curve_fit", _no_convergence)
+    monkeypatch.setattr(
+        "hologradpy.beam_profiler.fitting.curve_fit", _no_convergence
+    )
 
     analysis = _track(_shape_frame(shape), frames=1, fit=fit)
 
@@ -1040,11 +1188,16 @@ def test_a_top_hat_whose_next_fit_fails_keeps_the_gaussian_beam_in_that_frame(
     frame = _shape_frame(_square())
     top_hat = _track(frame, frames=1, fit="Top hat").beam
     assert isinstance(top_hat, _TopHat)
-    monkeypatch.setattr("hologradpy.beam_profiler.fitting.curve_fit", _no_convergence)
+    monkeypatch.setattr(
+        "hologradpy.beam_profiler.fitting.curve_fit", _no_convergence
+    )
 
-    analysis = _analyse(frame, ZELUX_PITCH, FULL_SCALE, None, top_hat, "Top hat")
+    analysis = _analyse(
+        frame, ZELUX_PITCH, FULL_SCALE, None, top_hat, "Top hat"
+    )
 
-    # The frame is searched again from a Gaussian beam, so it isn't without a beam.
+    # The frame is searched again from a Gaussian beam, so it isn't without a
+    # beam.
     assert isinstance(analysis.beam, GaussianBeam)
     assert analysis.fitted is None
 

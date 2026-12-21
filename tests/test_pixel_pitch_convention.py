@@ -1,9 +1,10 @@
 """Non-square-pixel regression tests for the pitch-axis convention.
 
 slmsuite exposes camera ``pitch_um`` as ``(x, y)`` while hologradpy stores
-``pixel_size`` / ``resolution`` as ``(y, x) = (height, width)``. These orders are
-indistinguishable for square pixels, so the rest of the suite (square pixels) cannot
-catch an axis swap. These tests use deliberately non-square camera pixels.
+``pixel_size`` / ``resolution`` as ``(y, x) = (height, width)``. These orders
+are indistinguishable for square pixels, so the rest of the suite (square
+pixels) cannot catch an axis swap. These tests use deliberately non-square
+camera pixels.
 """
 
 from __future__ import annotations
@@ -32,9 +33,11 @@ FOCAL = 0.25
 WAVELENGTH = 0.630e-6
 SLM_PITCH = 12.5e-6
 PADDED = 512
-# Non-square camera: pixel_size (y, x) = (30, 20) um -> pitch_um (x, y) = (20, 30) um.
+# Non-square camera: pixel_size (y, x) = (30, 20) um -> pitch_um (x, y) =
+# (20, 30) um.
 CAMERA_PIXEL_SIZE = (30e-6, 20e-6)
-# The reference SLMFFT focal-plane pixel (square) = lambda * f / (slm_pitch * padded).
+# The reference SLMFFT focal-plane pixel (square) = lambda * f / (slm_pitch *
+# padded).
 MODEL_PIXEL = WAVELENGTH * FOCAL / (SLM_PITCH * PADDED)
 
 
@@ -60,8 +63,8 @@ def _build(camera_angle=0.0, camera_shift=(0.0, 0.0)):
         focal_length=FOCAL,
         slm_field=PixelwiseSLMField(beam),
         camera_angle=camera_angle,
-        # The test gives the zeroth order's position in camera pixels, and the systems
-        # take it in metres.
+        # The test gives the zeroth order's position in camera pixels, and the
+        # systems take it in metres.
         camera_shift=(
             camera_shift[0] * CAMERA_PIXEL_SIZE[1],
             camera_shift[1] * CAMERA_PIXEL_SIZE[0],
@@ -81,8 +84,9 @@ def _build(camera_angle=0.0, camera_shift=(0.0, 0.0)):
 
 
 def test_simulated_camera_exposes_pixel_size_in_yx():
-    """A non-square simulated camera exposes pixel_size as (y, x) in metres, the native
-    convention taken straight from the model (fails on an axis swap).
+    """A non-square simulated camera exposes pixel_size as (y, x) in metres,
+    the native convention taken straight from the model (fails on an axis
+    swap).
     """
     _, camera, _ = _build()
     # camera_pixel_size (y, x) = (30, 20) um.
@@ -90,9 +94,10 @@ def test_simulated_camera_exposes_pixel_size_in_yx():
 
 
 def test_coarse_mapper_recovers_anisotropic_scales_nonsquare_camera():
-    """With a non-square camera the coarse mapper must recover the correct anisotropic
-    scale (camera pitch / model pixel per axis). A pitch axis swap anywhere in the
-    detection chain would invert the anisotropy or raise the reprojection error.
+    """With a non-square camera the coarse mapper must recover the correct
+    anisotropic scale (camera pitch / model pixel per axis). A pitch axis swap
+    anywhere in the detection chain would invert the anisotropy or raise the
+    reprojection error.
     """
     slm, camera, reference = _build(camera_angle=8.0, camera_shift=(15, -10))
     coarse = CoarseMapper(slm, camera, reference).map_camera()

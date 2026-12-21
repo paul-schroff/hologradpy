@@ -14,8 +14,9 @@ from .sampling import get_zoom_frequency_grid
 
 CUFFT_FAST_PRIME_FACTORS = (2, 3, 5, 7)
 
-# oneMKL 2025.1 to 2026.2 applies the scale factor twice to a single-precision complex
-# transform of exactly 2048 x 2048 on two or more threads (PyTorch issue 169670).
+# oneMKL 2025.1 to 2026.2 applies the scale factor twice to a single-precision
+# complex transform of exactly 2048 x 2048 on two or more threads (PyTorch
+# issue 169670).
 MKL_DOUBLE_SCALE_RESOLUTION = (2048, 2048)
 
 
@@ -28,10 +29,11 @@ def _is_product_of_powers(number: int, primes: tuple[int, ...]) -> bool:
 
 
 def next_fast_fft_length(minimum: int, device: torch.device) -> int:
-    """The shortest FFT length of at least ``minimum`` that is fast on ``device``.
+    """The shortest FFT length of at least ``minimum`` that is fast on
+    ``device``.
 
-    On a CUDA device, the length is the smallest product of powers of 2, 3, 5 and 7, the
-    sizes the cuFFT documentation lists as highly optimized.
+    On a CUDA device, the length is the smallest product of powers of 2, 3, 5
+    and 7, the sizes the cuFFT documentation lists as highly optimized.
 
     Args:
         minimum: The shortest length the transform needs.
@@ -58,7 +60,8 @@ def _mkl_scales_twice(input: Tensor, dim: tuple[int, int]) -> bool:
     return (
         input.device.type == "cpu"
         and input.dtype in (torch.complex64, torch.float32)
-        and (input.shape[dim[0]], input.shape[dim[1]]) == MKL_DOUBLE_SCALE_RESOLUTION
+        and (input.shape[dim[0]], input.shape[dim[1]])
+        == MKL_DOUBLE_SCALE_RESOLUTION
     )
 
 
@@ -70,8 +73,8 @@ def _transform_2d(
 ) -> Tensor:
     """``fftn``, or ``ifftn`` with ``inverse``, of ``input`` over ``dim``.
 
-    Where oneMKL applies the scale twice, the transform runs unscaled and the scale
-    of ``norm`` follows as a multiplication.
+    Where oneMKL applies the scale twice, the transform runs unscaled and the
+    scale of ``norm`` follows as a multiplication.
     """
     transform = ifftn if inverse else fftn
     unscaled = "forward" if inverse else "backward"
@@ -151,7 +154,9 @@ class FastFourierTransform(FourierBase):
 
     @property
     def adjoint_scale(self) -> float:
-        """What :meth:`adjoint` must be multiplied by to be the conjugate transpose."""
+        """What :meth:`adjoint` must be multiplied by to be the conjugate
+        transpose.
+        """
         number_of_samples = float(self.resolution[0] * self.resolution[1])
         if self.norm == "ortho":
             return 1.0

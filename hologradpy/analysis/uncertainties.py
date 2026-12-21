@@ -35,16 +35,17 @@ def standard_deviation(
 ) -> float:
     """Return the standard deviation of ``quantity(fit)``.
 
-    The covariance of the fit's parameters is propagated linearly to the quantity.
-    ``quantity`` is any number derived from a fit, for example
-    ``standard_deviation(fit, lambda fit: fit.beam.mean_radius)``. It is evaluated on
-    copies of ``fit`` with stepped parameters.
+    The covariance of the fit's parameters is propagated linearly to the
+    quantity. ``quantity`` is any number derived from a fit, for example
+    ``standard_deviation(fit, lambda fit: fit.beam.mean_radius)``. It is
+    evaluated on copies of ``fit`` with stepped parameters.
 
     Args:
         fit: The fit.
         quantity: The quantity, as a function of the fit.
-        period: The period of a quantity that repeats, such as 180 for the angle of an
-            axis in degrees. None for a quantity that doesn't repeat.
+        period: The period of a quantity that repeats, such as 180 for the
+            angle of an axis in degrees. None for a quantity that doesn't
+            repeat.
 
     Returns:
         float: The standard deviation.
@@ -66,19 +67,20 @@ def propagate_covariance(
     covariance: ArrayLike,
     period: float | None = None,
 ) -> NDArray[np.float64]:
-    """Return the covariance of ``function(parameters)`` by linear error propagation.
+    """Return the covariance of ``function(parameters)`` by linear error
+    propagation.
 
-    The result is ``J C J^T``. ``C`` is ``covariance``, and ``J`` is the Jacobian of
-    ``function`` at ``parameters``. Central differences give ``J``.
+    The result is ``J C J^T``. ``C`` is ``covariance``, and ``J`` is the
+    Jacobian of ``function`` at ``parameters``. Central differences give ``J``.
 
     Args:
-        function: The values, as a function of the parameters. It returns one value or
-            an array of values.
+        function: The values, as a function of the parameters. It returns one
+            value or an array of values.
         parameters: The fitted parameters.
         covariance: The covariance of the parameters.
         period: The period of values that repeat, such as 2 pi for a phase. The
-            differences of the steps wrap into (-period / 2, period / 2]. None for
-            values that don't repeat.
+            differences of the steps wrap into (-period / 2, period / 2]. None
+            for values that don't repeat.
 
     Returns:
         NDArray[np.float64]: The ``(n, n)`` covariance of the ``n`` values.
@@ -97,7 +99,8 @@ def propagate_covariance(
         if deviation == 0.0:
             continue
         step = max(
-            _STEP_FRACTION * deviation, _MIN_RELATIVE_STEP * abs(parameters[index])
+            _STEP_FRACTION * deviation,
+            _MIN_RELATIVE_STEP * abs(parameters[index]),
         )
         forward, backward = parameters.copy(), parameters.copy()
         forward[index] += step

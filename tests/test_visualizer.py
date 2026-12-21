@@ -58,9 +58,14 @@ def _fake_raster_data(number=3, with_lattice=True, with_phases=True):
 def test_layout_builds_named_axes():
     layout = PlotLayout()
     layout.add_row(
-        [GridCell("a", colspan=2, aspect=0.8), GridCell("b", colspan=2, aspect=0.8)]
+        [
+            GridCell("a", colspan=2, aspect=0.8),
+            GridCell("b", colspan=2, aspect=0.8),
+        ]
     )
-    layout.add_row([GridCell("c"), GridCell("d"), GridCell("e"), GridCell("f")])
+    layout.add_row(
+        [GridCell("c"), GridCell("d"), GridCell("e"), GridCell("f")]
+    )
     figure = layout.build()
     assert set(layout.axes) == {"a", "b", "c", "d", "e", "f"}
     assert layout.colorbar_axes == {}
@@ -90,15 +95,17 @@ def test_layout_colorbar_slot_gets_its_own_axes():
 def test_sharex_links_axes():
     layout = PlotLayout()
     layout.add_row([GridCell("top", aspect="auto", height=2.0)])
-    layout.add_row([GridCell("bottom", aspect="auto", height=1.0, sharex="top")])
-    figure = layout.build()
-    assert layout.axes["bottom"] in layout.axes["top"].get_shared_x_axes().get_siblings(
-        layout.axes["top"]
+    layout.add_row(
+        [GridCell("bottom", aspect="auto", height=1.0, sharex="top")]
     )
+    figure = layout.build()
+    assert layout.axes["bottom"] in layout.axes[
+        "top"
+    ].get_shared_x_axes().get_siblings(layout.axes["top"])
     plt.close(figure)
 
 
-# --- BaseVisualizer.compose ---------------------------------------------------
+# --- BaseVisualizer.compose --------------------------------------------------
 
 
 def test_compose_renders_and_fills_colorbar():
@@ -127,7 +134,9 @@ def test_compose_renders_and_fills_colorbar():
 
 @pytest.fixture
 def svg_backend():
-    """Draw with the SVG backend for one test, then return to the suite's backend."""
+    """Draw with the SVG backend for one test, then return to the suite's
+    backend.
+    """
     backend = matplotlib.get_backend()
     plt.switch_backend("svg")
     yield
@@ -135,7 +144,9 @@ def svg_backend():
 
 
 def test_compose_fits_the_right_margin_on_an_svg_canvas(svg_backend):
-    """Only Agg canvases define ``get_renderer``, and the SVG canvas has none."""
+    """Only Agg canvases define ``get_renderer``, and the SVG canvas has
+    none.
+    """
     layout = PlotLayout(fit_right=True)
     layout.add_row([GridCell("image", colorbar=True)])
     figure = BaseVisualizer.compose(
@@ -150,7 +161,7 @@ def test_compose_fits_the_right_margin_on_an_svg_canvas(svg_backend):
     plt.close(figure)
 
 
-# --- PlotBuilder --------------------------------------------------------------
+# --- PlotBuilder -------------------------------------------------------------
 
 
 def test_plotbuilder_fills_named_cells_and_colorbar():
@@ -188,23 +199,29 @@ def test_plotbuilder_line_rows_with_sharex():
     x = np.arange(10)
     layout = PlotLayout(column_width=6.0)
     layout.add_row([GridCell("track", aspect="auto", height=3.0)])
-    layout.add_row([GridCell("resid", aspect="auto", height=1.5, sharex="track")])
+    layout.add_row(
+        [GridCell("resid", aspect="auto", height=1.5, sharex="track")]
+    )
     figure = (
         PlotBuilder(layout)
         .draw_line("track", [{"x": x, "y": np.sin(x)}], ylabel="y")
-        .draw_line("resid", [{"x": x, "y": np.cos(x)}], hlines=(0.0,), xlabel="i")
+        .draw_line(
+            "resid", [{"x": x, "y": np.cos(x)}], hlines=(0.0,), xlabel="i"
+        )
         .build()
     )
     track = layout.axes["track"]
-    assert layout.axes["resid"] in track.get_shared_x_axes().get_siblings(track)
+    assert layout.axes["resid"] in track.get_shared_x_axes().get_siblings(
+        track
+    )
     plt.close(figure)
 
 
 def _cell_size(layout, name):
     """One cell's size in inches, which is the size the eye compares.
 
-    The cells are placed by a Divider locator, which only resolves at draw time, so
-    the position before a draw is still the full figure rect.
+    The cells are placed by a Divider locator, which only resolves at draw
+    time, so the position before a draw is still the full figure rect.
     """
     layout.figure.canvas.draw()
     width, height = layout.figure.get_size_inches()
@@ -213,12 +230,14 @@ def _cell_size(layout, name):
 
 
 def test_cells_of_different_shapes_come_out_the_same_height():
-    """A square image beside a wide one should line up along the row, with the wide one
-    given the extra width it needs. Sizing both the same width instead leaves the wide
-    one letterboxed inside a cell taller than itself.
+    """A square image beside a wide one should line up along the row, with the
+    wide one given the extra width it needs. Sizing both the same width instead
+    leaves the wide one letterboxed inside a cell taller than itself.
     """
     layout = PlotLayout()
-    layout.add_row([GridCell("square", aspect=1.0), GridCell("wide", aspect=0.5)])
+    layout.add_row(
+        [GridCell("square", aspect=1.0), GridCell("wide", aspect=0.5)]
+    )
     layout.build()
 
     square_width, square_height = _cell_size(layout, "square")
@@ -233,8 +252,8 @@ def test_cells_of_different_shapes_come_out_the_same_height():
 
 
 def test_cells_of_the_same_shape_stay_equally_wide():
-    """The common case must not move: matching heights across a uniform row is just the
-    equal-width layout it always had.
+    """The common case must not move: matching heights across a uniform row is
+    just the equal-width layout it always had.
     """
     layout = PlotLayout()
     layout.add_row([GridCell("a", aspect=0.8), GridCell("b", aspect=0.8)])
@@ -247,14 +266,15 @@ def test_cells_of_the_same_shape_stay_equally_wide():
 
 
 def test_a_colorbar_gets_room_for_its_tick_labels():
-    """The labels hang off the right of the bar, into whatever comes next. Without an
-    allowance they run into the neighbouring panel, which the default col_gap
-    of 0.3 inches left them doing.
+    """The labels hang off the right of the bar, into whatever comes next.
+    Without an allowance they run into the neighbouring panel, which the
+    default col_gap of 0.3 inches left them doing.
     """
     layout = PlotLayout()
     layout.add_row([GridCell("left", colorbar=True), GridCell("right")])
     layout.build()
-    layout.figure.canvas.draw()  # the Divider locator only resolves at draw time
+    # the Divider locator only resolves at draw time
+    layout.figure.canvas.draw()
 
     left_box = layout.axes["left"].get_position()
     bar_box = layout.colorbar_axes["left"].get_position()
@@ -270,11 +290,13 @@ def test_a_colorbar_gets_room_for_its_tick_labels():
 
 
 def test_a_line_row_keeps_equal_columns():
-    """A line plot has no natural height, so there is nothing to match it against and
-    the row falls back to equal columns.
+    """A line plot has no natural height, so there is nothing to match it
+    against and the row falls back to equal columns.
     """
     layout = PlotLayout()
-    layout.add_row([GridCell("image", aspect=0.5), GridCell("curve", aspect="auto")])
+    layout.add_row(
+        [GridCell("image", aspect=0.5), GridCell("curve", aspect="auto")]
+    )
     layout.build()
 
     assert _cell_size(layout, "image")[0] == pytest.approx(
@@ -293,7 +315,7 @@ def test_plotlayout_copy_is_independent():
     assert clone._rows[0][0] is not layout._rows[0][0]  # cells not shared
 
 
-# --- VisualizationData wiring -------------------------------------------------
+# --- VisualizationData wiring ------------------------------------------------
 
 
 def test_raster_visualization_data_is_visualization_data():
@@ -326,7 +348,9 @@ def test_raster_visualizer_default_layout_named_axes():
 
 
 def test_raster_visualizer_layout_without_lattice():
-    visualizer = RasterCalibratorVisualizer(_fake_raster_data(with_lattice=False))
+    visualizer = RasterCalibratorVisualizer(
+        _fake_raster_data(with_lattice=False)
+    )
     layout = visualizer.default_layout()
     figure = layout.build()
     assert set(layout.axes) == {
@@ -339,7 +363,9 @@ def test_raster_visualizer_layout_without_lattice():
 
 
 def test_raster_visualizer_requires_displayed_phases():
-    visualizer = RasterCalibratorVisualizer(_fake_raster_data(with_phases=False))
+    visualizer = RasterCalibratorVisualizer(
+        _fake_raster_data(with_phases=False)
+    )
     with pytest.raises(RuntimeError):
         visualizer.default_layout()
 
@@ -369,7 +395,7 @@ def test_plot_drift_tracking_with_and_without_injected():
     plt.close(figure_residual)
 
 
-# --- speckle comparison panels --------------------------------------------------
+# --- speckle comparison panels -----------------------------------------------
 
 
 def _fake_speckle_data(
@@ -379,8 +405,9 @@ def _fake_speckle_data(
 ) -> SpeckleVisualizationData:
     """A payload shaped like one a speckle calibration records.
 
-    The recovered field is the injected one plus a small ripple, so the difference
-    panels have something to show and its RMS is a number the test can predict.
+    The recovered field is the injected one plus a small ripple, so the
+    difference panels have something to show and its RMS is a number the test
+    can predict.
     """
     rows, columns = np.mgrid[0:16, 0:16] / 15.0
     amplitude = np.exp(-((rows - 0.5) ** 2 + (columns - 0.5) ** 2) / 0.1)
@@ -403,7 +430,7 @@ def _fake_speckle_data(
     )
 
 
-# --- convergence panel ------------------------------------------------------------
+# --- convergence panel -------------------------------------------------------
 
 
 THREE_TERMS = {
@@ -421,10 +448,13 @@ def _loss_axes(visualizer):
 
 
 def test_the_convergence_panel_draws_the_total_and_each_term():
-    """The point of recording the terms: a flat total can be the mismatch still falling
-    while a prior climbs to meet it, and only the separate curves show that.
+    """The point of recording the terms: a flat total can be the mismatch still
+    falling while a prior climbs to meet it, and only the separate curves show
+    that.
     """
-    visualizer = _fake_speckle_data(loss_component_history=THREE_TERMS).visualizer()
+    visualizer = _fake_speckle_data(
+        loss_component_history=THREE_TERMS
+    ).visualizer()
 
     figure, axs = _loss_axes(visualizer)
 
@@ -440,8 +470,9 @@ def test_the_convergence_panel_draws_the_total_and_each_term():
 
 
 def test_the_total_curve_follows_the_theme():
-    """It used to be hard coded black, which is invisible on a dark background. A PSF
-    fit draws that one curve and nothing else, so the whole panel came out empty.
+    """It used to be hard coded black, which is invisible on a dark background.
+    A PSF fit draws that one curve and nothing else, so the whole panel came
+    out empty.
     """
     with plt.style.context("dark_background"):
         visualizer = _fake_speckle_data(
@@ -451,14 +482,16 @@ def test_the_total_curve_follows_the_theme():
         total = axs.get_lines()[0]
 
         assert to_hex(total.get_color()) == to_hex(plt.rcParams["text.color"])
-        assert to_hex(total.get_color()) != to_hex(plt.rcParams["figure.facecolor"])
+        assert to_hex(total.get_color()) != to_hex(
+            plt.rcParams["figure.facecolor"]
+        )
 
     plt.close(figure)
 
 
 def test_the_convergence_panel_skips_a_lone_term():
-    """A PSF calibration fits against the mismatch alone, so its one component curve
-    would sit exactly on the total and say nothing.
+    """A PSF calibration fits against the mismatch alone, so its one component
+    curve would sit exactly on the total and say nothing.
     """
     visualizer = _fake_speckle_data(
         loss_component_history={"intensity mse": [1.0, 0.5]}
@@ -472,8 +505,8 @@ def test_the_convergence_panel_skips_a_lone_term():
 
 
 def test_a_record_without_the_terms_still_draws_its_total():
-    """Payloads pickled before the terms were recorded have to keep rendering, which is
-    what the field's default is for.
+    """Payloads pickled before the terms were recorded have to keep rendering,
+    which is what the field's default is for.
     """
     visualizer = _fake_speckle_data().visualizer()
 
@@ -485,9 +518,10 @@ def test_a_record_without_the_terms_still_draws_its_total():
 
 
 def test_a_term_starting_at_zero_leaves_the_log_axis_alone():
-    """A smoothness prior on a field that starts flat is exactly zero for the first
-    epoch, every single run. Letting that pick the scale would flatten a loss that falls
-    two decades, so the total governs it and the zero simply has no point.
+    """A smoothness prior on a field that starts flat is exactly zero for the
+    first epoch, every single run. Letting that pick the scale would flatten a
+    loss that falls two decades, so the total governs it and the zero simply
+    has no point.
     """
     terms = dict(THREE_TERMS)
     terms["amplitude smoothness"] = [0.0, 0.05]
@@ -500,8 +534,8 @@ def test_a_term_starting_at_zero_leaves_the_log_axis_alone():
 
 
 def test_a_non_positive_total_drops_the_panel_to_a_linear_axis():
-    """A cost with a negative term, such as an efficiency reward, has no log axis to
-    draw on and must not lose points to one.
+    """A cost with a negative term, such as an efficiency reward, has no log
+    axis to draw on and must not lose points to one.
     """
     data = _fake_speckle_data(loss_component_history=THREE_TERMS)
     data.loss_history = [1.0, -0.5]
@@ -530,8 +564,8 @@ def test_speckle_comparison_draws_six_cells():
 
 
 def test_speckle_comparison_difference_is_symmetric_about_zero():
-    """The neutral color has to mean agreement, which only holds if the limits are
-    symmetric. Otherwise a residual of zero reads as some arbitrary color.
+    """The neutral color has to mean agreement, which only holds if the limits
+    are symmetric. Otherwise a residual of zero reads as some arbitrary color.
     """
     visualizer = _fake_speckle_data().visualizer()
 
@@ -551,8 +585,8 @@ def test_speckle_comparison_difference_is_symmetric_about_zero():
 
 
 def test_speckle_comparison_without_truth_says_why():
-    """A calibration from a real bench has nothing to compare against. Asking has to
-    name what is missing.
+    """A calibration from a real bench has nothing to compare against. Asking
+    has to name what is missing.
     """
     data = _fake_speckle_data(with_truth=False)
 
@@ -565,8 +599,8 @@ def test_speckle_comparison_without_truth_says_why():
 
 
 def test_speckle_payload_predating_the_comparison_still_renders():
-    """The two fields were added with defaults so that records pickled before they
-    existed keep working. Constructing without them is that case.
+    """The two fields were added with defaults so that records pickled before
+    they existed keep working. Constructing without them is that case.
     """
     data = SpeckleVisualizationData(
         camera_image=np.zeros((8, 8)),
@@ -591,8 +625,8 @@ def test_speckle_payload_predating_the_comparison_still_renders():
 
 
 def test_the_dataset_figure_needs_a_pattern_to_be_worth_drawing():
-    """Without one it would be a single cell the full diagnostics already carries, so
-    it says so on the figure.
+    """Without one it would be a single cell the full diagnostics already
+    carries, so it says so on the figure.
     """
     data = SpeckleVisualizationData(
         camera_image=np.zeros((8, 8)), roi_mask=np.ones((8, 8), dtype=bool)
@@ -603,8 +637,8 @@ def test_the_dataset_figure_needs_a_pattern_to_be_worth_drawing():
 
 
 def test_the_dataset_figure_draws_before_anything_is_fitted():
-    """The point of it: a capture can be checked before a fit is spent on it, so it
-    must not need any of the fitted arrays.
+    """The point of it: a capture can be checked before a fit is spent on it,
+    so it must not need any of the fitted arrays.
     """
     data = SpeckleVisualizationData(
         camera_image=np.random.default_rng(0).uniform(size=(8, 8)),
@@ -657,7 +691,9 @@ def test_the_bounding_box_stays_inside_the_frame():
 
 
 def test_an_empty_region_falls_back_to_the_whole_frame():
-    """Cropping to nothing would leave an empty panel, so nothing is cropped."""
+    """Cropping to nothing would leave an empty panel, so nothing is
+    cropped.
+    """
     rows, columns = region_bounding_box(np.zeros((5, 5), dtype=bool))
 
     assert rows == slice(None)
@@ -667,9 +703,10 @@ def test_an_empty_region_falls_back_to_the_whole_frame():
 def test_image_grid_shapes_each_cell_like_its_own_image():
     """The reason the helper exists.
 
-    An image is drawn with square pixels, so one placed in a cell of a different shape
-    is shrunk to fit while the colorbar stays pinned to the cell, and the two come
-    apart. Deriving the aspect from the array is what makes that impossible.
+    An image is drawn with square pixels, so one placed in a cell of a
+    different shape is shrunk to fit while the colorbar stays pinned to the
+    cell, and the two come apart. Deriving the aspect from the array is what
+    makes that impossible.
     """
     from hologradpy.visualizer import image_grid
 
@@ -688,9 +725,9 @@ def test_image_grid_shapes_each_cell_like_its_own_image():
 
 
 def test_image_grid_lets_a_caller_say_the_pixels_are_not_square():
-    """A cross section is millimetres one way and microns the other, so its pixel
-    shape says nothing about the shape the cell should be. Given an aspect, the cell
-    takes it and the image is stretched to fill it.
+    """A cross section is millimetres one way and microns the other, so its
+    pixel shape says nothing about the shape the cell should be. Given an
+    aspect, the cell takes it and the image is stretched to fill it.
     """
     from hologradpy.visualizer import image_grid
 
@@ -718,7 +755,9 @@ def test_image_grid_takes_rows_of_differing_length():
     """Rows are given as nested sequences, and need not match in length."""
     from hologradpy.visualizer import image_grid
 
-    builder = image_grid([[np.zeros((8, 8)), np.zeros((8, 8))], [np.zeros((8, 8))]])
+    builder = image_grid(
+        [[np.zeros((8, 8)), np.zeros((8, 8))], [np.zeros((8, 8))]]
+    )
 
     assert [len(row) for row in builder.layout._rows] == [2, 1]
 
@@ -731,27 +770,34 @@ def test_image_grid_puts_every_panel_on_one_scale_when_asked():
     bright = np.full((4, 4), 5.0)
 
     figure = image_grid([dim, bright], shared_scale=True).build()
-    limits = [image.get_clim() for image in
-              [axs.images[0] for axs in figure.axes if axs.images]]
+    limits = [
+        image.get_clim()
+        for image in [axs.images[0] for axs in figure.axes if axs.images]
+    ]
 
     assert limits[0] == limits[1] == (1.0, 5.0)
 
 
 def test_image_grid_merges_the_colorbars_of_panels_sharing_a_scale():
-    """Three panels on one scale need one bar, not three saying the same thing."""
+    """Three panels on one scale need one bar, not three saying the same
+    thing.
+    """
     from hologradpy.visualizer import image_grid
 
     row = [np.zeros((8, 8)) for _ in range(3)]
 
     builder = image_grid([row, row], vmin=0.0, vmax=1.0, merge_colorbars=True)
-    cells = [cell for layout_row in builder.layout._rows for cell in layout_row]
+    cells = [
+        cell for layout_row in builder.layout._rows for cell in layout_row
+    ]
 
     assert [cell.colorbar for cell in cells] == [False, False, True] * 2
 
 
 def test_merging_colorbars_takes_their_width_out_of_the_figure():
-    """Dropping a bar has to reclaim its column, or the row just grows a gap where it
-    used to be. The panels keep their size and the figure loses the width instead.
+    """Dropping a bar has to reclaim its column, or the row just grows a gap
+    where it used to be. The panels keep their size and the figure loses the
+    width instead.
     """
     from hologradpy.visualizer import image_grid
 
@@ -762,7 +808,9 @@ def test_merging_colorbars_takes_their_width_out_of_the_figure():
     separate = image_grid([row], **kwargs).build()
     layout = image_grid([row], **kwargs).layout
     dropped = 2 * (
-        layout.colorbar_pad + layout.colorbar_width + layout.colorbar_label_width
+        layout.colorbar_pad
+        + layout.colorbar_width
+        + layout.colorbar_label_width
     )
 
     assert merged.get_size_inches()[0] == pytest.approx(
@@ -771,14 +819,17 @@ def test_merging_colorbars_takes_their_width_out_of_the_figure():
     assert (
         merged.axes[0].get_position().width * merged.get_size_inches()[0]
     ) == pytest.approx(
-        separate.axes[0].get_position().width * separate.get_size_inches()[0], rel=0.02
+        separate.axes[0].get_position().width * separate.get_size_inches()[0],
+        rel=0.02,
     )
     plt.close(merged)
     plt.close(separate)
 
 
 def test_panels_left_to_scale_themselves_keep_their_own_colorbars():
-    """Without limits each panel scales to its own data, so equal bars would lie."""
+    """Without limits each panel scales to its own data, so equal bars would
+    lie.
+    """
     from hologradpy.visualizer import image_grid
 
     builder = image_grid(
@@ -790,12 +841,17 @@ def test_panels_left_to_scale_themselves_keep_their_own_colorbars():
 
 
 def test_image_grid_labels_the_outer_panels_only():
-    """Interior panels repeat their neighbours' numbers, which only crowds the grid."""
+    """Interior panels repeat their neighbours' numbers, which only crowds the
+    grid.
+    """
     from hologradpy.visualizer import image_grid
 
     row = [np.zeros((8, 8)) for _ in range(2)]
     figure = image_grid(
-        [row, row], extent=(-5.0, 5.0, 5.0, -5.0), xlabel="x [um]", ylabel="y [um]"
+        [row, row],
+        extent=(-5.0, 5.0, 5.0, -5.0),
+        xlabel="x [um]",
+        ylabel="y [um]",
     ).build()
     panels = [axs for axs in figure.axes if axs.images]
 
@@ -805,13 +861,25 @@ def test_image_grid_labels_the_outer_panels_only():
     top_left, top_right, bottom_left, bottom_right = panels
     assert [axs.get_xlabel() for axs in panels] == ["", "", "x [um]", "x [um]"]
     assert [axs.get_ylabel() for axs in panels] == ["y [um]", "", "y [um]", ""]
-    assert [numbered(axs.xaxis) for axs in panels] == [False, False, True, True]
-    assert [numbered(axs.yaxis) for axs in panels] == [True, False, True, False]
+    assert [numbered(axs.xaxis) for axs in panels] == [
+        False,
+        False,
+        True,
+        True,
+    ]
+    assert [numbered(axs.yaxis) for axs in panels] == [
+        True,
+        False,
+        True,
+        False,
+    ]
     plt.close(figure)
 
 
 def test_an_extent_puts_the_image_on_its_own_coordinates():
-    """The point of the extent: pixels are addressed in microns, not indices."""
+    """The point of the extent: pixels are addressed in microns, not
+    indices.
+    """
     from hologradpy.visualizer import image_grid
 
     extent = (-110.0, 110.0, 165.0, -165.0)
@@ -823,14 +891,16 @@ def test_an_extent_puts_the_image_on_its_own_coordinates():
 
 
 def test_both_axes_of_a_panel_get_the_same_tick_spacing():
-    """Matplotlib budgets ticks from a label's width on x but its height on y, so a
-    square panel over one range comes out with twice as many ticks on y. One budget for
-    both is what makes the grid read as a map.
+    """Matplotlib budgets ticks from a label's width on x but its height on y,
+    so a square panel over one range comes out with twice as many ticks on y.
+    One budget for both is what makes the grid read as a map.
     """
     from hologradpy.visualizer import image_grid
 
     figure = image_grid(
-        [np.zeros((128, 128))], extent=(-220.0, 220.0, 220.0, -220.0), max_ticks=5
+        [np.zeros((128, 128))],
+        extent=(-220.0, 220.0, 220.0, -220.0),
+        max_ticks=5,
     ).build()
     figure.canvas.draw()
     panel = next(axs for axs in figure.axes if axs.images)
@@ -840,7 +910,9 @@ def test_both_axes_of_a_panel_get_the_same_tick_spacing():
 
 
 def test_image_grid_centres_a_symmetric_scale_on_zero():
-    """So the neutral colour of a diverging map means agreement, not the midpoint."""
+    """So the neutral colour of a diverging map means agreement, not the
+    midpoint.
+    """
     from hologradpy.visualizer import image_grid
 
     difference = np.array([[-1.0, 3.0], [0.0, 2.0]])
@@ -880,11 +952,15 @@ def test_a_cell_matching_its_image_does_not_warn():
         warnings.simplefilter("always")
         PlotBuilder(layout).draw_image("panel", np.zeros((400, 640))).build()
 
-    assert not any("no longer line up" in str(entry.message) for entry in caught)
+    assert not any(
+        "no longer line up" in str(entry.message) for entry in caught
+    )
 
 
 def test_image_grid_dpi_scales_pixels_but_not_inches():
-    """A denser render, from a layout that is sized in inches and does not move."""
+    """A denser render, from a layout that is sized in inches and does not
+    move.
+    """
     from hologradpy.visualizer import image_grid
 
     images = [np.zeros((16, 24)), np.zeros((16, 24))]
@@ -895,10 +971,12 @@ def test_image_grid_dpi_scales_pixels_but_not_inches():
 
     dense = image_grid(images, dpi=2 * default.dpi).build().figure
     assert dense.dpi == pytest.approx(2 * default.dpi)
-    # Not exact: fit_right measures rendered text, which depends on the dpi. The
-    # layout stays put to well under a percent, and the pixels double.
+    # Not exact: fit_right measures rendered text, which depends on the dpi.
+    # The layout stays put to well under a percent, and the pixels double.
     np.testing.assert_allclose(dense.get_size_inches(), inches, rtol=1e-2)
-    assert dense.get_size_inches()[0] * dense.dpi > 1.9 * inches[0] * default.dpi
+    assert (
+        dense.get_size_inches()[0] * dense.dpi > 1.9 * inches[0] * default.dpi
+    )
     plt.close(dense)
 
 
@@ -908,4 +986,3 @@ def test_plot_layout_takes_a_dpi():
     figure = layout.build()
     assert figure.dpi == pytest.approx(150)
     plt.close(figure)
-

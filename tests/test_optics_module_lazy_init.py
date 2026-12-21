@@ -1,10 +1,10 @@
 """The lazy-init subclassing contract for OpticsModule.
 
 A subclass just implements forward/adjoint (and optionally lazy_init to build
-state); initialization is automatic and symmetric -- forward inits from its input,
-adjoint requires a prior forward / initialize_from_geometry. Output geometry
-defaults to the input; set_output_geometry() changes it. No subclass writes an
-init/guard by hand.
+state); initialization is automatic and symmetric -- forward inits from its
+input, adjoint requires a prior forward / initialize_from_geometry. Output
+geometry defaults to the input; set_output_geometry() changes it. No subclass
+writes an init/guard by hand.
 """
 
 import pytest
@@ -29,8 +29,8 @@ def _field() -> ComplexAmplitude:
 
 
 class _Preserving(OpticsModule):
-    """Sampling-preserving: overrides only lazy_init to build state -- no super()
-    call, no geometry code, no init/guard in forward/adjoint.
+    """Sampling-preserving: overrides only lazy_init to build state -- no
+    super() call, no geometry code, no init/guard in forward/adjoint.
     """
 
     def lazy_init(self, complex_amplitude: ComplexAmplitude) -> None:
@@ -44,14 +44,18 @@ class _Preserving(OpticsModule):
 
 
 class _Downsample(OpticsModule):
-    """Geometry-changing: declares output sampling via set_output_geometry()."""
+    """Geometry-changing: declares output sampling via
+    set_output_geometry().
+    """
 
     def lazy_init(self, complex_amplitude: ComplexAmplitude) -> None:
         self.set_output_geometry(resolution=(2, 2), pixel_size=(2e-5, 2e-5))
 
     def forward(self, complex_amplitude: ComplexAmplitude) -> ComplexAmplitude:
         data = complex_amplitude.as_tensor()[..., ::2, ::2]
-        return ComplexAmplitude(data, complex_amplitude.wavelength, self.pixel_size_out)
+        return ComplexAmplitude(
+            data, complex_amplitude.wavelength, self.pixel_size_out
+        )
 
 
 def test_forward_auto_inits_without_manual_guard():
@@ -97,11 +101,13 @@ def test_set_output_geometry_changes_output_sampling():
     )
 
 
-# --- Checkpoints -------------------------------------------------------------------
+# --- Checkpoints -------------------------------------------------------------
 
 
 def _lens():
-    from hologradpy.optics.modules.propagators.fourier_lens_fft import FourierLensFFT
+    from hologradpy.optics.modules.propagators.fourier_lens_fft import (
+        FourierLensFFT,
+    )
 
     return FourierLensFFT(focal_length=0.1, padded_resolution=(8, 8))
 
@@ -119,7 +125,9 @@ def _warp():
 
 
 def _pixelwise():
-    from hologradpy.optics.modules.slm_fields.pixelwise import PixelwiseSLMField
+    from hologradpy.optics.modules.slm_fields.pixelwise import (
+        PixelwiseSLMField,
+    )
 
     return PixelwiseSLMField(
         init_field=ComplexAmplitude(
@@ -130,10 +138,13 @@ def _pixelwise():
     )
 
 
-@pytest.mark.parametrize("build", [_lens, _warp, _pixelwise], ids=lambda f: f.__name__)
+@pytest.mark.parametrize(
+    "build", [_lens, _warp, _pixelwise], ids=lambda f: f.__name__
+)
 def test_a_module_reopens_as_what_it_was(build, tmp_path):
-    """save() and from_file() are a pair, so a saved module comes back producing the
-    same field. The base used to write a file its own from_file could not read.
+    """save() and from_file() are a pair, so a saved module comes back
+    producing the same field. The base used to write a file its own from_file
+    could not read.
     """
     module = build()
     before = module(_field())
@@ -142,13 +153,16 @@ def test_a_module_reopens_as_what_it_was(build, tmp_path):
 
     reopened = type(module).from_file(path)
     torch.testing.assert_close(
-        reopened(_field()).as_tensor(), before.as_tensor(), rtol=1e-5, atol=1e-6
+        reopened(_field()).as_tensor(),
+        before.as_tensor(),
+        rtol=1e-5,
+        atol=1e-6,
     )
 
 
 def test_a_checkpoint_refuses_the_wrong_class(tmp_path):
-    """One module's weights landing in another's parameters either fails on a shape a
-    long way from here, or does not fail at all.
+    """One module's weights landing in another's parameters either fails on a
+    shape a long way from here, or does not fail at all.
     """
     path = str(tmp_path / "lens.pt")
     lens = _lens()

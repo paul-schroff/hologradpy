@@ -46,8 +46,8 @@ from .visualizer import CoarseVisualizationData
 
 _PROBE_RECTANGLE = ((-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0))
 
-# Rotation-safe grid spacing for a W x H sensor is min(W, H / sqrt(2)). At least
-# one spot lands on the sensor at any rotation.
+# Rotation-safe grid spacing for a W x H sensor is min(W, H / sqrt(2)). At
+# least one spot lands on the sensor at any rotation.
 _PROBE_SPACING_FRACTION = 1.0 / np.sqrt(2.0)
 
 _MAIN_ORDER_BRIGHTNESS_RATIO = 2.0
@@ -62,30 +62,34 @@ class _ProbeMeasurements:
     camera_frames: list[NDArray]
     simulated_frames: list[NDArray]
     focal_spot_radius: float
-    # The (column, row) offset of the window the simulated frames were rendered in.
+    # The (column, row) offset of the window the simulated frames were rendered
+    # in.
     window_offset: tuple[float, float]
 
 
 class CoarseMapper(CameraMapper):
     """Coarse camera mapping from sequential single probe spots.
 
-    Linear-phase tilts across the full SLM aperture are displayed one at a time, and
-    each spot is fitted on the camera (:func:`get_diffraction_spot_position`). The
-    fitted camera positions are matched with the model's output for the same tilts.
+    Linear-phase tilts across the full SLM aperture are displayed one at a
+    time, and each spot is fitted on the camera
+    (:func:`get_diffraction_spot_position`). The fitted camera positions are
+    matched with the model's output for the same tilts.
 
     A zeroth order on the sensor is located first, as the spot a 0/pi grating
-    suppresses. It seeds the search for the sensor centre and is masked out of every
-    probe fit, so it may be brighter than the probes. Without a zeroth order on the
-    sensor, the focal plane is searched along an outward spiral of probe spots until
-    one lands on the sensor. The spiral stays within the model's field of view. The
-    probe pattern is placed around the tilt of that spot. The mapping then places the
-    zeroth order off the sensor (:attr:`~.CameraMapping.zeroth_order_position`).
+    suppresses. It seeds the search for the sensor centre and is masked out of
+    every probe fit, so it may be brighter than the probes. Without a zeroth
+    order on the sensor, the focal plane is searched along an outward spiral of
+    probe spots until one lands on the sensor. The spiral stays within the
+    model's field of view. The probe pattern is placed around the tilt of that
+    spot. The mapping then places the zeroth order off the sensor
+    (:attr:`~.CameraMapping.zeroth_order_position`).
 
-    The result gives the turn, the zeroth order and the zoom of the focal plane as the
-    camera shows it (:attr:`~.CameraMapping.camera_angle`,
-    :attr:`~.CameraMapping.camera_shift` and :attr:`~.CameraMapping.camera_zoom`), and
-    whether the camera shows it mirrored (:attr:`~.CameraMapping.is_mirrored`). It
-    can seed :meth:`SpotArrayMapper.map_camera`, so the fine spot array is placed
+    The result gives the turn, the zeroth order and the zoom of the focal plane
+    as the camera shows it (:attr:`~.CameraMapping.camera_angle`,
+    :attr:`~.CameraMapping.camera_shift` and
+    :attr:`~.CameraMapping.camera_zoom`), and whether the camera shows it
+    mirrored (:attr:`~.CameraMapping.is_mirrored`). It can seed
+    :meth:`SpotArrayMapper.map_camera`, so the fine spot array is placed
     entirely on the sensor.
     """
 
@@ -101,9 +105,10 @@ class CoarseMapper(CameraMapper):
         Args:
             slm: Hardware (or simulated) SLM that displays the probe gratings.
             camera: Camera observing the focal plane.
-            slm_camera_model: Ideal SLM -> camera model. The camera is mapped against
-                the output plane of the model without its partial affine, and the model
-                is called once here to initialize its lazy modules.
+            slm_camera_model: Ideal SLM -> camera model. The camera is mapped
+                against the output plane of the model without its partial
+                affine, and the model is called once here to initialize its
+                lazy modules.
         """
         super().__init__(slm, camera, slm_camera_model)
 
@@ -121,41 +126,47 @@ class CoarseMapper(CameraMapper):
     ) -> CameraMapping:
         """Measure the coarse mapping of the camera from probe spots.
 
-        The mapping is measured with the model's focal-plane partial affine at identity
+        The mapping is measured with the model's focal-plane partial affine at
+        identity
         (:meth:`~hologradpy.optics.systems.SLMFourierLensModel.bypass_partial_affine`).
-        The whole sensor is read out while the camera is mapped, and its exposure, gain
-        and region of interest are put back afterwards
+        The whole sensor is read out while the camera is mapped, and its
+        exposure, gain and region of interest are put back afterwards
         (:meth:`~hologradpy.hardware.camera.Camera.preserve_settings`).
 
         Args:
-            exposure_time: Camera exposure in seconds per probe. If None, exposure is
-                calibrated automatically.
-            search_radius: How far from the zeroth order to search for the sensor, in
-                focal-plane metres. Defaults to the full SLM Nyquist-addressable region.
-            search_step: Spacing of the rectangular search spiral in metres. Defaults to
-                the rotation-safe grid spacing min(W, H / sqrt(2)) of the camera-sensor
-                extents (W smaller, H larger), minus the detection window (2 *
-                DETECTION_HALF_WIDTH_RADII focal-spot radii).
-            beam_diameter: Beam diameter on the SLM in metres. The initial focal-spot
-                radius is estimated from it and sizes the spot detection window and
-                thresholds. Defaults to the smaller SLM dimension.
-            initial_tilt: An (x, y) tilt in focal-plane metres, known to land a spot
-                on the sensor. It seeds the centre search directly, so the spiral
-                search is skipped and ``search_radius`` is ignored. No spot array
-                calibrates the exposure, so with no ``exposure_time``, each frame adapts
-                its own. A ValueError is raised if no spot is detected at this tilt. A
-                zeroth order located on the sensor seeds the centre search at zero tilt,
-                and ``initial_tilt`` is then not used.
-            find_camera_orientation: If True, suggest the discrete camera orientation
-                that aligns the camera best with the output plane. The suggestion and
-                its near-identity residual are recorded on the result as
-                ``orientation``. The camera is not modified. Apply the suggestion
-                yourself with ``camera.set_orientation(mapping.orientation.suggested)``
-                for visually-aligned frames.
+            exposure_time: Camera exposure in seconds per probe. If None,
+                exposure is calibrated automatically.
+            search_radius: How far from the zeroth order to search for the
+                sensor, in focal-plane metres. Defaults to the full SLM
+                Nyquist-addressable region.
+            search_step: Spacing of the rectangular search spiral in metres.
+                Defaults to the rotation-safe grid spacing min(W, H / sqrt(2))
+                of the camera-sensor extents (W smaller, H larger), minus the
+                detection window (2 * DETECTION_HALF_WIDTH_RADII focal-spot
+                radii).
+            beam_diameter: Beam diameter on the SLM in metres. The initial
+                focal-spot radius is estimated from it and sizes the spot
+                detection window and thresholds. Defaults to the smaller SLM
+                dimension.
+            initial_tilt: An (x, y) tilt in focal-plane metres, known to land a
+                spot on the sensor. It seeds the centre search directly, so the
+                spiral search is skipped and ``search_radius`` is ignored. No
+                spot array calibrates the exposure, so with no
+                ``exposure_time``, each frame adapts its own. A ValueError is
+                raised if no spot is detected at this tilt. A zeroth order
+                located on the sensor seeds the centre search at zero tilt, and
+                ``initial_tilt`` is then not used.
+            find_camera_orientation: If True, suggest the discrete camera
+                orientation that aligns the camera best with the output plane.
+                The suggestion and its near-identity residual are recorded on
+                the result as ``orientation``. The camera is not modified.
+                Apply the suggestion yourself with
+                ``camera.set_orientation(mapping.orientation.suggested)`` for
+                visually-aligned frames.
 
         Returns:
-            CameraMapping: The mapping named ``"coarse"``, with the affine transform and
-            its reprojection residuals.
+            CameraMapping: The mapping named ``"coarse"``, with the affine
+            transform and its reprojection residuals.
         """
         with (
             self.camera.preserve_settings(full_sensor=True),
@@ -169,7 +180,9 @@ class CoarseMapper(CameraMapper):
             camera_pixel_size = np.asarray(
                 self.camera.pixel_size, dtype=float
             )  # (y, x) m
-            camera_pitch = camera_pixel_size[::-1]  # (x, y) for Cartesian geometry
+            camera_pitch = camera_pixel_size[
+                ::-1
+            ]  # (x, y) for Cartesian geometry
             camera_shape = tuple(self.camera.resolution)  # (height, width)
 
             field_of_view = (
@@ -186,7 +199,9 @@ class CoarseMapper(CameraMapper):
             )
 
             if search_step is None:
-                search_step = self._default_search_step(spot_radius, field_of_view)
+                search_step = self._default_search_step(
+                    spot_radius, field_of_view
+                )
 
             probe_shift = max(
                 0.1 * min(field_of_view),
@@ -208,11 +223,12 @@ class CoarseMapper(CameraMapper):
             # The zeroth order is located first if it hits the sensor
             zeroth_order_position = self._locate_zeroth_order(spot_radius)
 
-            # In auto-exposure mode with the zeroth order off the sensor, the spiral
-            # search holds one exposure for all its probes. A spot array is generated
-            # over the entire addressable area, and the camera autoexposes on it to
-            # calibrate that exposure upfront. A given tilt needs no search, so each
-            # frame adapts its own exposure instead.
+            # In auto-exposure mode with the zeroth order off the sensor, the
+            # spiral search holds one exposure for all its probes. A spot array
+            # is generated over the entire addressable area, and the camera
+            # autoexposes on it to calibrate that exposure upfront. A given
+            # tilt needs no search, so each frame adapts its own exposure
+            # instead.
             if (
                 exposure_time is None
                 and zeroth_order_position is None
@@ -232,19 +248,20 @@ class CoarseMapper(CameraMapper):
                 spot_radius=spot_radius,
             )
 
-            # The spot radius and the centre search run at an exposure and a gain
-            # autoexposed on the found spot. The block then puts back the probe
-            # exposure and its gain, so the probes run at the gain the probe exposure
-            # was calculated for.
+            # The spot radius and the centre search run at an exposure and a
+            # gain autoexposed on the found spot. The block then puts back the
+            # probe exposure and its gain, so the probes run at the gain the
+            # probe exposure was calculated for.
             with self.camera.preserve_settings():
-                # Measuring the focal spot radius from a Gaussian fit. The center
-                # search uses this to scale its probe offset and detection window.
+                # Measuring the focal spot radius from a Gaussian fit. The
+                # center search uses this to scale its probe offset and
+                # detection window.
                 spot_radius = self._measure_spot_radius(
                     tilt_on_sensor, spot_radius
                 )
 
-                # Finding the center of the camera sensor and the local tilt that
-                # places the probe spots.
+                # Finding the center of the camera sensor and the local tilt
+                # that places the probe spots.
                 center_tilt, jacobian = self._center_search(
                     tilt=tilt_on_sensor,
                     camera_shape=camera_shape,
@@ -255,7 +272,9 @@ class CoarseMapper(CameraMapper):
             probe_mask = None
             if zeroth_order_position is not None:
                 # The zeroth order is masked out of every probe fit.
-                mask_radius = zeroth_order_mask_radius(spot_radius, camera_pixel_size)
+                mask_radius = zeroth_order_mask_radius(
+                    spot_radius, camera_pixel_size
+                )
                 probe_mask = ~disc_mask(
                     camera_shape, zeroth_order_position, mask_radius
                 )
@@ -272,9 +291,15 @@ class CoarseMapper(CameraMapper):
                 mask=probe_mask,
             )
 
-            affine = AffineTransform.fit(probes.camera_points, probes.simulated_points)
+            affine = AffineTransform.fit(
+                probes.camera_points, probes.simulated_points
+            )
             self._warn_about_unaddressable_sensor(
-                affine, camera_shape, pixel_size_out, resolution_out, addressable
+                affine,
+                camera_shape,
+                pixel_size_out,
+                resolution_out,
+                addressable,
             )
 
             transform = affine.as_matrix(homogeneous=False)
@@ -307,9 +332,10 @@ class CoarseMapper(CameraMapper):
             orientation = mapping.suggest_orientation()
             if orientation is None:
                 raise ValueError(
-                    f"{type(self.camera).__name__} applies a frame transform that is "
-                    "not one of the eight orientations, so there is no mounting to "
-                    "suggest. Map it with find_camera_orientation=False."
+                    f"{type(self.camera).__name__} applies a frame transform "
+                    "that is not one of the eight orientations, so there is "
+                    "no mounting to suggest. Map it with "
+                    "find_camera_orientation=False."
                 )
             return replace(mapping, orientation=orientation)
 
@@ -325,9 +351,10 @@ class CoarseMapper(CameraMapper):
     ) -> tuple[float, float]:
         """A tilt that lands a spot on the sensor, to seed the centre search.
 
-        A zeroth order on the sensor is a spot at zero tilt. Without one, a given
-        ``initial_tilt`` is checked for a spot. Without either, the focal plane is
-        searched along an outward spiral of tilts (:meth:`_search_spot`).
+        A zeroth order on the sensor is a spot at zero tilt. Without one, a
+        given ``initial_tilt`` is checked for a spot. Without either, the focal
+        plane is searched along an outward spiral of tilts
+        (:meth:`_search_spot`).
 
         Raises:
             ValueError: No spot was found at ``initial_tilt``.
@@ -342,9 +369,10 @@ class CoarseMapper(CameraMapper):
                 exposure_time=exposure_time,
                 spot_radius=spot_radius,
             )
-        if self._spot_on_sensor(
-            initial_tilt, exposure_time, spot_radius
-        ) is None:
+        if (
+            self._spot_on_sensor(initial_tilt, exposure_time, spot_radius)
+            is None
+        ):
             raise ValueError(
                 f"No spot was found on the sensor at initial_tilt "
                 f"{initial_tilt} (focal-plane metres). Check the tilt and "
@@ -359,17 +387,21 @@ class CoarseMapper(CameraMapper):
         camera_shape: tuple[int, int],
         camera_pitch: NDArray,
     ) -> list[tuple[float, float]]:
-        """The tilts of the four affine probes, at the corners of a rectangle centred in
-        the camera frame. The rectangle spans half the sensor width and height.
+        """The tilts of the four affine probes, at the corners of a rectangle
+        centred in the camera frame. The rectangle spans half the sensor width
+        and height.
 
-        The measured ``jacobian``, the change of the sensor ``(column, row)`` per metre
-        of tilt along x and y, places the probes. Without one, a nominal unrotated
-        tilt-to-pixel map at unit magnification places them, with +y towards row 0.
-        The affine fit still recovers the transform from wherever the probes land.
+        The measured ``jacobian``, the change of the sensor ``(column, row)``
+        per metre of tilt along x and y, places the probes. Without one, a
+        nominal unrotated tilt-to-pixel map at unit magnification places them,
+        with +y towards row 0. The affine fit still recovers the transform from
+        wherever the probes land.
         """
         if jacobian is None:
             jacobian = np.diag(
-                pixel_frame_vector((1.0 / camera_pitch[0], 1.0 / camera_pitch[1]))
+                pixel_frame_vector(
+                    (1.0 / camera_pitch[0], 1.0 / camera_pitch[1])
+                )
             )
         half_extent_px = np.array(
             [camera_shape[1] / 4.0, camera_shape[0] / 4.0]  # (column, row)
@@ -388,10 +420,10 @@ class CoarseMapper(CameraMapper):
         resolution_out: tuple[int, int],
         addressable: tuple[float, float],
     ) -> None:
-        """Warn about sensor regions that the SLM cannot address due to its limited
-        diffraction angle. The sensor is sampled on a grid, mapped to focal-plane
-        metres through ``affine`` and compared with the first-order Nyquist deflection,
-        ``addressable``.
+        """Warn about sensor regions that the SLM cannot address due to its
+        limited diffraction angle. The sensor is sampled on a grid, mapped to
+        focal-plane metres through ``affine`` and compared with the first-order
+        Nyquist deflection, ``addressable``.
         """
         rows, columns = np.meshgrid(
             np.linspace(0, camera_shape[0] - 1, 16),
@@ -431,11 +463,12 @@ class CoarseMapper(CameraMapper):
         detected_points: NDArray,
         affine_probe_positions: NDArray,
     ) -> CoarseVisualizationData:
-        """Bundle the per-stage captures and output-plane geometry recorded during
-        map_camera into a self-contained CoarseVisualizationData for
-        CoarseMapperVisualizer. Output-plane pixels are (column, row); pixel_size_out /
-        resolution_out are (y, x) / (height, width). The simulated image was rendered in
-        a window moved by simulated_image_offset, (column, row) output pixels.
+        """Bundle the per-stage captures and output-plane geometry recorded
+        during map_camera into a self-contained CoarseVisualizationData for
+        CoarseMapperVisualizer. Output-plane pixels are (column, row);
+        pixel_size_out / resolution_out are (y, x) / (height, width). The
+        simulated image was rendered in a window moved by
+        simulated_image_offset, (column, row) output pixels.
         """
         # Spiral candidate tilts (metres) to output-plane pixels
         tilts = np.asarray(
@@ -443,20 +476,24 @@ class CoarseMapper(CameraMapper):
             dtype=np.float64,
         )
         array_spot_positions = np.column_stack(
-            metres_to_pixel((tilts[:, 0], tilts[:, 1]), pixel_size_out, resolution_out)
+            metres_to_pixel(
+                (tilts[:, 0], tilts[:, 1]), pixel_size_out, resolution_out
+            )
         )
         nyquist_half_extent_px = (
             addressable[0] / pixel_size_out[1],
             addressable[1] / pixel_size_out[0],
         )
-        # Camera-sensor corners (column, row) to output-plane pixels via the transform.
+        # Camera-sensor corners (column, row) to output-plane pixels via the
+        # transform.
         height, width = camera_shape
         corners = np.array(
-            [[0, 0], [width, 0], [width, height], [0, height]], dtype=np.float64
+            [[0, 0], [width, 0], [width, height], [0, height]],
+            dtype=np.float64,
         )
-        sensor_polygon = AffineTransform.from_matrix(transform).transform_points(
-            corners
-        )
+        sensor_polygon = AffineTransform.from_matrix(
+            transform
+        ).transform_points(corners)
         walk_image = (
             np.maximum.reduce(self._walk_frames) if self._walk_frames else None
         )
@@ -485,26 +522,30 @@ class CoarseMapper(CameraMapper):
         model_window_center: tuple[float, float] = (0.0, 0.0),
         mask: NDArray[np.bool_] | None = None,
     ) -> _ProbeMeasurements:
-        """Measure every probe on the camera and in the model. Raises RuntimeError when
-        a probe fit fails or lands implausibly.
+        """Measure every probe on the camera and in the model. Raises
+        RuntimeError when a probe fit fails or lands implausibly.
 
         Args:
-            probe_tilts: The ``(x, y)`` probe tilts in focal-plane metres, displayed
-                one at a time on the SLM and rendered in the model.
-            exposure_time: Camera exposure in seconds held for every probe. If None,
-                the camera autoexposes on each probe.
-            camera_pixel_size: Camera pixel size ``(y, x)`` in metres, converting each
-                fitted spot position into camera pixels.
-            camera_shape: Camera resolution ``(height, width)`` in pixels, used for
-                that conversion and to pad every cropped frame back to a full frame.
-            field_of_view: Extent ``(width, height)`` of the camera sensor in metres.
-            model_window_center: The ``(x, y)`` focal-plane point in metres that the
-                model's window is centred on while the probes are measured, so it covers
-                the region the camera images (:meth:`_model_window_centered_on`). The
-                reported model positions stay in the plane's own frame, centred on the
-                zeroth order.
-            mask: True at the sensor pixels each probe is exposed and fitted on, and
-                False over the zeroth order. Every pixel is used when None.
+            probe_tilts: The ``(x, y)`` probe tilts in focal-plane metres,
+                displayed one at a time on the SLM and rendered in the model.
+            exposure_time: Camera exposure in seconds held for every probe. If
+                None, the camera autoexposes on each probe.
+            camera_pixel_size: Camera pixel size ``(y, x)`` in metres,
+                converting each fitted spot position into camera pixels.
+            camera_shape: Camera resolution ``(height, width)`` in pixels, used
+                for that conversion and to pad every cropped frame back to a
+                full frame.
+            field_of_view: Extent ``(width, height)`` of the camera sensor in
+                metres.
+            model_window_center: The ``(x, y)`` focal-plane point in metres
+                that the model's window is centred on while the probes are
+                measured, so it covers the region the camera images
+                (:meth:`_model_window_centered_on`). The reported model
+                positions stay in the plane's own frame, centred on the zeroth
+                order.
+            mask: True at the sensor pixels each probe is exposed and fitted
+                on, and False over the zeroth order. Every pixel is used when
+                None.
         """
         camera_points: list[tuple[float, float]] = []
         simulated_points: list[tuple[float, float]] = []
@@ -512,23 +553,28 @@ class CoarseMapper(CameraMapper):
         simulated_frames: list[NDArray] = []
         focal_spot_radius = 0.0
 
-        # The peaks below are found in the moved window, so the offset is added back to
-        # each.
-        with self._model_window_centered_on(model_window_center) as window_offset:
+        # The peaks below are found in the moved window, so the offset is added
+        # back to each.
+        with self._model_window_centered_on(
+            model_window_center
+        ) as window_offset:
             column_offset, row_offset = window_offset
 
             for index, probe in enumerate(probe_tilts):
-                # Camera side: display the tilt on the hardware and fit the spot.
+                # Camera side: display the tilt on the hardware and fit the
+                # spot.
                 try:
-                    (x, y), radius, cropped, roi = get_diffraction_spot_position(
-                        self.slm,
-                        self.camera,
-                        linear_phase_tilt=probe,
-                        slm_camera_model=self.slm_camera_model,
-                        exposure_time=exposure_time,
-                        units="metres",
-                        verbose=False,
-                        mask=mask,
+                    (x, y), radius, cropped, roi = (
+                        get_diffraction_spot_position(
+                            self.slm,
+                            self.camera,
+                            linear_phase_tilt=probe,
+                            slm_camera_model=self.slm_camera_model,
+                            exposure_time=exposure_time,
+                            units="metres",
+                            verbose=False,
+                            mask=mask,
+                        )
                     )
                 except (RuntimeError, ValueError) as error:
                     raise RuntimeError(
@@ -536,7 +582,9 @@ class CoarseMapper(CameraMapper):
                     ) from error
 
                 camera_points.append(
-                    metres_to_pixel((x, y), self.camera.pixel_size, camera_shape)
+                    metres_to_pixel(
+                        (x, y), self.camera.pixel_size, camera_shape
+                    )
                 )
                 camera_frames.append(roi.pad(cropped, camera_shape))
                 if index == 0:
@@ -546,26 +594,31 @@ class CoarseMapper(CameraMapper):
                 self.slm_camera_model.get(VirtualSLM).set_phase(
                     self.slm_camera_model.steering_phase(probe)
                 )
-                simulated = gpu_to_numpy(as_image(self.slm_camera_model().intensity))
+                simulated = gpu_to_numpy(
+                    as_image(self.slm_camera_model().intensity)
+                )
                 peak = subpixel_peak(simulated)
                 if peak is None:
                     raise RuntimeError(
-                        f"The model's spot of probe {probe} lies on the edge of its "
-                        "window."
+                        f"The model's spot of probe {probe} lies on the edge "
+                        "of its window."
                     )
                 _, column, row = peak
-                simulated_points.append((column + column_offset, row + row_offset))
+                simulated_points.append(
+                    (column + column_offset, row + row_offset)
+                )
                 simulated_frames.append(simulated)
 
-        # The probe pattern must not have collapsed (e.g. every "fit" locked onto the
-        # same bright artefact).
+        # The probe pattern must not have collapsed (e.g. every "fit" locked
+        # onto the same bright artefact).
         points = np.asarray(camera_points)
         if smallest_spacing(points) < 2.0:
             raise RuntimeError("Probe spots collapsed onto each other.")
 
-        # Affine consistency: the fourth probe tilt is a linear combination of the
-        # others (t3 = t0 - t1 + t2), so its camera position must be too. A probe that
-        # locked onto a conjugate ghost or an edge artefact breaks this parallelogram.
+        # Affine consistency: the fourth probe tilt is a linear combination of
+        # the others (t3 = t0 - t1 + t2), so its camera position must be too. A
+        # probe that locked onto a conjugate ghost or an edge artefact breaks
+        # this parallelogram.
         expected = points[0] - points[1] + points[2]
         deviation = float(np.linalg.norm(points[3] - expected))
         span = float(np.linalg.norm(points[1] - points[0]))
@@ -591,20 +644,21 @@ class CoarseMapper(CameraMapper):
         search_step: float,
         spot_radius: float,
     ) -> float | None:
-        """Calibrate one fixed per-probe exposure before the sequential search, for a
-        zeroth order off the sensor.
+        """Calibrate one fixed per-probe exposure before the sequential search,
+        for a zeroth order off the sensor.
 
-        A spot array covering the entire addressable area is displayed, and the camera
-        autoexposes on it. A phase-only superposition of N spots makes each spot ~1/N
-        as bright as a single-spot probe, so the per-probe equivalent exposure is the
-        array's divided by N
-        (:meth:`~hologradpy.hardware.camera.Camera.get_equivalent_exposure`). It is set
-        through :meth:`~hologradpy.hardware.camera.Camera.set_equivalent_exposure`, so a
-        gain raised for the dim array returns to 0 dB when the per-probe exposure lies
-        below the gain onset.
+        A spot array covering the entire addressable area is displayed, and the
+        camera autoexposes on it. A phase-only superposition of N spots makes
+        each spot ~1/N as bright as a single-spot probe, so the per-probe
+        equivalent exposure is the array's divided by N
+        (:meth:`~hologradpy.hardware.camera.Camera.get_equivalent_exposure`).
+        It is set through
+        :meth:`~hologradpy.hardware.camera.Camera.set_equivalent_exposure`, so
+        a gain raised for the dim array returns to 0 dB when the per-probe
+        exposure lies below the gain onset.
 
-        Returns the per-probe exposure in seconds, at the gain left set here, or None
-        to fall back to the adaptive per-probe ladder.
+        Returns the per-probe exposure in seconds, at the gain left set here,
+        or None to fall back to the adaptive per-probe ladder.
         """
         # Display the full probe array and autoexpose once.
         tilts = [
@@ -619,7 +673,9 @@ class CoarseMapper(CameraMapper):
         )
         generator = torch.Generator(device=targets.device).manual_seed(0)
         target_phases = (
-            torch.rand(targets.shape[0], generator=generator, device=targets.device)
+            torch.rand(
+                targets.shape[0], generator=generator, device=targets.device
+            )
             * 2.0
             * np.pi
         )
@@ -630,7 +686,9 @@ class CoarseMapper(CameraMapper):
         ).retrieve_phase()
         self.slm.set_phase(gpu_to_numpy(phase))
         try:
-            self.camera.autoexpose(set_fraction=0.5, raise_on_rail=False, verbose=False)
+            self.camera.autoexpose(
+                set_fraction=0.5, raise_on_rail=False, verbose=False
+            )
         except RuntimeError:
             return None  # An autoexposure that raises has found no signal.
 
@@ -640,7 +698,9 @@ class CoarseMapper(CameraMapper):
         if not has_prominent_peak(array_image, self.camera):
             return None
 
-        probe_exposure = self.camera.get_equivalent_exposure() / targets.shape[0]
+        probe_exposure = (
+            self.camera.get_equivalent_exposure() / targets.shape[0]
+        )
         self.camera.set_equivalent_exposure(probe_exposure)
         exposure = float(self.camera.get_exposure())
         # The exposure is held at the hardware minimum, and the frames come out
@@ -652,40 +712,49 @@ class CoarseMapper(CameraMapper):
             and self.camera.get_equivalent_exposure() > probe_exposure
         ):
             warnings.warn(
-                f"The calibrated per-probe exposure ({probe_exposure * 1e6:.2f} us at "
-                "0 dB) is below the camera's minimum exposure "
-                f"({bounds[0] * 1e6:.2f} us), so the probe spots are overexposed. "
-                "Attenuate the beam with less power or a denser ND filter to bring the "
-                "exposure into range.",
+                "The calibrated per-probe exposure "
+                f"({probe_exposure * 1e6:.2f} us at 0 dB) is below the "
+                f"camera's minimum exposure ({bounds[0] * 1e6:.2f} us), so "
+                "the probe spots are overexposed. Attenuate the beam with "
+                "less power or a denser ND filter to bring the exposure into "
+                "range.",
                 stacklevel=2,
             )
         return exposure
 
-    def _locate_zeroth_order(self, spot_radius: float) -> tuple[float, float] | None:
-        """The ``(column, row)`` of the zeroth order, or None when it misses the sensor.
+    def _locate_zeroth_order(
+        self, spot_radius: float
+    ) -> tuple[float, float] | None:
+        """The ``(column, row)`` of the zeroth order, or None when it misses
+        the sensor.
 
-        With the zeroth order off the sensor, the camera can still find a spot at zero
-        tilt in fixed background, such as stray light or speckle. The frame is
-        autoexposed, and the spot is located at its brightest pixel, so an overexposed
-        frame cannot misplace it. A 2-pixel-period 0/pi binary grating has no DC term
-        (``exp(1j*0) + exp(1j*pi) = 0``), so it strongly suppresses the zeroth order and
-        leaves fixed background untouched. The spot is the zeroth order when its peak
-        within the zeroth-order mask falls below half under the grating. A spot within
-        a detection window of the sensor edge counts as off the sensor, since the centre
-        search cannot start from it. The camera's exposure, gain and region of interest
-        are put back afterwards.
+        With the zeroth order off the sensor, the camera can still find a spot
+        at zero tilt in fixed background, such as stray light or speckle. The
+        frame is autoexposed, and the spot is located at its brightest pixel,
+        so an overexposed frame cannot misplace it. A 2-pixel-period 0/pi
+        binary grating has no DC term (``exp(1j*0) + exp(1j*pi) = 0``), so it
+        strongly suppresses the zeroth order and leaves fixed background
+        untouched. The spot is the zeroth order when its peak within the
+        zeroth-order mask falls below half under the grating. A spot within a
+        detection window of the sensor edge counts as off the sensor, since the
+        centre search cannot start from it. The camera's exposure, gain and
+        region of interest are put back afterwards.
 
         Args:
-            spot_radius: The focal-spot radius in metres, which sizes the mask the two
-                peaks are compared in.
+            spot_radius: The focal-spot radius in metres, which sizes the mask
+                the two peaks are compared in.
         """
         if self._spot_on_sensor((0.0, 0.0), None, spot_radius) is None:
             return None
-        mask_radius = zeroth_order_mask_radius(spot_radius, self.camera.pixel_size)
+        mask_radius = zeroth_order_mask_radius(
+            spot_radius, self.camera.pixel_size
+        )
         half = int(np.ceil(mask_radius))
 
         with self.camera.preserve_settings():
-            self.camera.autoexpose(set_fraction=0.5, raise_on_rail=False, verbose=False)
+            self.camera.autoexpose(
+                set_fraction=0.5, raise_on_rail=False, verbose=False
+            )
             autoexposed = np.asarray(self.camera.get_image(), dtype=np.float64)
             column, row = brightest_pixel(autoexposed)
             if not self._clear_of_the_edge(
@@ -700,8 +769,8 @@ class CoarseMapper(CameraMapper):
                 return float(window.crop(frame).max())
 
             peak = window_peak(autoexposed)
-            # 2-px-period 0/pi vertical binary grating: diffracts the light into the
-            # Nyquist-edge +/-1 orders, minimizing the zeroth order.
+            # 2-px-period 0/pi vertical binary grating: diffracts the light
+            # into the Nyquist-edge +/-1 orders, minimizing the zeroth order.
             self.slm.set_phase(binary_phase_grating(self.slm.resolution))
             suppressed = np.asarray(self.camera.get_image(), dtype=np.float64)
         if window_peak(suppressed) < 0.5 * peak:
@@ -709,15 +778,18 @@ class CoarseMapper(CameraMapper):
         return None
 
     def _clear_of_the_edge(
-        self, shape: tuple[int, ...], point: tuple[float, float], spot_radius: float
+        self,
+        shape: tuple[int, ...],
+        point: tuple[float, float],
+        spot_radius: float,
     ) -> bool:
-        """Whether a spot peaking at the pixel ``point``, ``(column, row)``, lies at
-        least ``DETECTION_HALF_WIDTH_RADII`` focal-spot radii inside a frame of
-        ``shape``.
+        """Whether a spot peaking at the pixel ``point``, ``(column, row)``,
+        lies at least ``DETECTION_HALF_WIDTH_RADII`` focal-spot radii inside a
+        frame of ``shape``.
 
-        A spot nearer the edge can be the clipped tail of one off the sensor. The
-        centre search cannot measure how such a spot moves. The search step leaves
-        room for a spot clear of the edge.
+        A spot nearer the edge can be the clipped tail of one off the sensor.
+        The centre search cannot measure how such a spot moves. The search step
+        leaves room for a spot clear of the edge.
         """
         column, row = point
         pixel_pitch = float(np.min(self.camera.pixel_size))
@@ -731,15 +803,17 @@ class CoarseMapper(CameraMapper):
     def _default_search_step(
         self, spot_radius: float, field_of_view: tuple[float, float]
     ) -> float:
-        """The rotation-safe grid spacing for the aspect ratio of the sensor, minus the
-        detection window.
+        """The rotation-safe grid spacing for the aspect ratio of the sensor,
+        minus the detection window.
 
         Raises:
-            ValueError: The smaller extent of the sensor lies below the detection
-                window, so no step places a probe spot clear of the edge.
+            ValueError: The smaller extent of the sensor lies below the
+                detection window, so no step places a probe spot clear of the
+                edge.
         """
         step_over = min(
-            min(field_of_view), _PROBE_SPACING_FRACTION * max(field_of_view),
+            min(field_of_view),
+            _PROBE_SPACING_FRACTION * max(field_of_view),
         )
         detection_window = 2.0 * DETECTION_HALF_WIDTH_RADII * spot_radius
         search_step = step_over - detection_window
@@ -747,9 +821,9 @@ class CoarseMapper(CameraMapper):
             raise ValueError(
                 "The camera sensor's smaller extent "
                 f"({min(field_of_view) * 1e3:.2f} mm) is below the focal-spot "
-                f"detection window ({detection_window * 1e3:.2f} mm), so probe "
-                "spots cannot be reliably placed. Use a larger sensor, a "
-                "smaller focal spot, or pass search_step explicitly."
+                f"detection window ({detection_window * 1e3:.2f} mm), so "
+                "probe spots cannot be reliably placed. Use a larger sensor, "
+                "a smaller focal spot, or pass search_step explicitly."
             )
         return search_step
 
@@ -758,8 +832,9 @@ class CoarseMapper(CameraMapper):
         tilt: tuple[float, float],
         spot_radius_guess: float,
     ) -> float:
-        """Measure the focal-spot 1/e^2 radius by fitting a Gaussian to the found spot,
-        replacing the initial estimate. Falls back to the guess if the fit fails.
+        """Measure the focal-spot 1/e^2 radius by fitting a Gaussian to the
+        found spot, replacing the initial estimate. Falls back to the guess if
+        the fit fails.
 
         The camera is autoexposed on the spot and left at that exposure.
         :meth:`_center_search` holds this exposure for its captures.
@@ -771,7 +846,9 @@ class CoarseMapper(CameraMapper):
         image = np.asarray(self.camera.get_image())
         row, column = np.unravel_index(int(np.argmax(image)), image.shape)
         spot_radius_px = spot_radius_guess / (min(self.camera.pixel_size))
-        half_window = max(int(round(DETECTION_HALF_WIDTH_RADII * spot_radius_px)), 1)
+        half_window = max(
+            int(round(DETECTION_HALF_WIDTH_RADII * spot_radius_px)), 1
+        )
         roi = ROI.centered(
             (int(column), int(row)), (2 * half_window + 1, 2 * half_window + 1)
         ).trimmed_to(image.shape)
@@ -796,20 +873,18 @@ class CoarseMapper(CameraMapper):
         exposure_time: float | None,
         spot_radius: float,
     ) -> tuple[float, float]:
-        """Find a tilt whose probe spot lands on the sensor, walking the rectangular
-        spiral outward from the zeroth order.
+        """Find a tilt whose probe spot lands on the sensor, walking the
+        rectangular spiral outward from the zeroth order.
 
-        The search runs once the zeroth order is known to miss the sensor, so zero tilt
-        is left out of the spiral.
+        The search runs once the zeroth order is known to miss the sensor, so
+        zero tilt is left out of the spiral.
         """
         for tilt in self._spiral_tilts(
             half_extent[0], half_extent[1], search_step
         ):
             if np.hypot(tilt[0], tilt[1]) <= 1e-9:
                 continue
-            image = self._spot_on_sensor(
-                tilt, exposure_time, spot_radius
-            )
+            image = self._spot_on_sensor(tilt, exposure_time, spot_radius)
             if image is None:
                 continue
             if not self._clear_of_the_edge(
@@ -817,29 +892,35 @@ class CoarseMapper(CameraMapper):
             ):
                 continue
             if self._is_static_background(
-                tilt, image, probe_shift, spot_radius,
+                tilt,
+                image,
+                probe_shift,
+                spot_radius,
             ):
                 continue
             return self._prefer_main_order(tilt)
         raise RuntimeError(
             "Could not find any probe spot on the sensor within the search "
-            f"extent (+/-{half_extent[0] * 1e3:.1f}, {half_extent[1] * 1e3:.1f}) "
-            "mm. Check the camera images the focal plane."
+            f"extent (+/-{half_extent[0] * 1e3:.1f}, "
+            f"{half_extent[1] * 1e3:.1f}) mm. Check the camera images the "
+            "focal plane."
         )
-    
-    def _prefer_main_order(self, tilt: tuple[float, float]) -> tuple[float, float]:
-        """The found spot can be the much dimmer conjugate ghost of the blazed grating.
-        Its main order then sits at the mirrored tilt.
 
-        The camera is autoexposed on the frame of each tilt, and a brighter spot needs a
-        shorter equivalent exposure to reach the same peak
-        (:meth:`~hologradpy.hardware.camera.Camera.get_equivalent_exposure`). The
-        mirrored tilt is preferred when its equivalent exposure is shorter than the
-        found spot's by more than ``_MAIN_ORDER_BRIGHTNESS_RATIO``. If both orders land
-        on the sensor with similar brightness, either choice is a genuine spot. The
-        found tilt is kept when both spots are overexposed even at the shortest
-        exposure. The camera's exposure, gain and region of interest are put back
-        afterwards.
+    def _prefer_main_order(
+        self, tilt: tuple[float, float]
+    ) -> tuple[float, float]:
+        """The found spot can be the much dimmer conjugate ghost of the blazed
+        grating. Its main order then sits at the mirrored tilt.
+
+        The camera is autoexposed on the frame of each tilt, and a brighter
+        spot needs a shorter equivalent exposure to reach the same peak
+        (:meth:`~hologradpy.hardware.camera.Camera.get_equivalent_exposure`).
+        The mirrored tilt is preferred when its equivalent exposure is shorter
+        than the found spot's by more than ``_MAIN_ORDER_BRIGHTNESS_RATIO``. If
+        both orders land on the sensor with similar brightness, either choice
+        is a genuine spot. The found tilt is kept when both spots are
+        overexposed even at the shortest exposure. The camera's exposure, gain
+        and region of interest are put back afterwards.
         """
         mirrored = (-tilt[0], -tilt[1])
         with self.camera.preserve_settings(full_sensor=True):
@@ -860,11 +941,11 @@ class CoarseMapper(CameraMapper):
         probe_shift: float,
         spot_radius: float,
     ) -> bool:
-        """True if the found spot does not move when the tilt changes. A real probe spot
-        moves (the tilt is stepped by ``probe_shift``, kept small so the spot stays on 
-        the sensor), while static background (stray light) does not. A spot that shifts 
-        by less than one focal-spot radius (``spot_radius``, metres) is deemed static 
-        background.
+        """True if the found spot does not move when the tilt changes. A real
+        probe spot moves (the tilt is stepped by ``probe_shift``, kept small so
+        the spot stays on the sensor), while static background (stray light)
+        does not. A spot that shifts by less than one focal-spot radius
+        (``spot_radius``, metres) is deemed static background.
         """
         row, column = np.unravel_index(int(np.argmax(image)), image.shape)
         self._display_tilt((tilt[0] + probe_shift, tilt[1]))
@@ -873,7 +954,9 @@ class CoarseMapper(CameraMapper):
         if shifted_peak is None:
             return False
         shifted_column, shifted_row = shifted_peak
-        pixel_pitch = self.camera.pixel_size[::-1]  # (x, y) for Cartesian geometry
+        pixel_pitch = self.camera.pixel_size[
+            ::-1
+        ]  # (x, y) for Cartesian geometry
         shift_x = (shifted_column - column) * pixel_pitch[0]
         shift_y = (shifted_row - row) * pixel_pitch[1]
         return bool(np.hypot(shift_x, shift_y) < spot_radius)
@@ -887,30 +970,38 @@ class CoarseMapper(CameraMapper):
     ) -> tuple[tuple[float, float], NDArray | None]:
         """Move the found spot to the sensor centre by a local linear fit.
 
-        Returns the centre tilt and ``jacobian``, the measured 2x2 change of the spot's
-        ``(column, row)`` pixel per metre of tilt. The ``jacobian`` places the affine
-        probes, and is None when an offset spot is not detected or the matrix is
-        singular.
+        Returns the centre tilt and ``jacobian``, the measured 2x2 change of
+        the spot's ``(column, row)`` pixel per metre of tilt. The ``jacobian``
+        places the affine probes, and is None when an offset spot is not
+        detected or the matrix is singular.
 
-        Each column of ``jacobian`` comes from a step of the tilt in the negative
-        direction of its axis, or in the positive direction when no spot is found
-        there. The spot found at ``tilt`` is masked in these captures, since a zeroth
-        order there stays in place when the tilt moves. When the sensor centre lies
-        clear of the zeroth order at ``zeroth_order_position``, ``(column, row)``, the
-        zeroth order is also masked in the capture that confirms the centre tilt.
+        Each column of ``jacobian`` comes from a step of the tilt in the
+        negative direction of its axis, or in the positive direction when no
+        spot is found there. The spot found at ``tilt`` is masked in these
+        captures, since a zeroth order there stays in place when the tilt
+        moves. When the sensor centre lies clear of the zeroth order at
+        ``zeroth_order_position``, ``(column, row)``, the zeroth order is also
+        masked in the capture that confirms the centre tilt.
         """
-        center = np.array([(camera_shape[1] - 1) / 2, (camera_shape[0] - 1) / 2])
+        center = np.array(
+            [(camera_shape[1] - 1) / 2, (camera_shape[0] - 1) / 2]
+        )
         exposure = float(self.camera.get_exposure())
-        # Deflect by twice the detection window, so the offset spot lies well clear of
-        # the zeroth-order mask applied in the derivative captures. On a sensor that is
-        # small against the spot, the step is held to a quarter of its smaller side, so
-        # the offset spot stays on the sensor on at least one side.
-        pixel_size = np.asarray(self.camera.pixel_size, dtype=float)  # (y, x) metres
+        # Deflect by twice the detection window, so the offset spot lies well
+        # clear of the zeroth-order mask applied in the derivative captures. On
+        # a sensor that is small against the spot, the step is held to a
+        # quarter of its smaller side, so the offset spot stays on the sensor
+        # on at least one side.
+        pixel_size = np.asarray(
+            self.camera.pixel_size, dtype=float
+        )  # (y, x) metres
         smaller_side = float(np.min(np.asarray(camera_shape) * pixel_size))
         offset = min(
             2.0 * DETECTION_HALF_WIDTH_RADII * spot_radius, 0.25 * smaller_side
         )
-        mask_radius = zeroth_order_mask_radius(spot_radius, self.camera.pixel_size)
+        mask_radius = zeroth_order_mask_radius(
+            spot_radius, self.camera.pixel_size
+        )
 
         def spot_position(
             candidate: tuple[float, float], mask_center: NDArray | None = None
@@ -920,12 +1011,14 @@ class CoarseMapper(CameraMapper):
             image = np.asarray(self.camera.get_image())
             self._walk_frames.append(image)
             if mask_center is not None:
-                # The disc around mask_center is set to the median of the frame, so a
-                # stationary and possibly brighter zeroth order cannot take the place
-                # of the spot.
+                # The disc around mask_center is set to the median of the
+                # frame, so a stationary and possibly brighter zeroth order
+                # cannot take the place of the spot.
                 image = image.copy()
                 column, row = mask_center
-                disk = disc_mask(image.shape, (float(column), float(row)), mask_radius)
+                disk = disc_mask(
+                    image.shape, (float(column), float(row)), mask_radius
+                )
                 image[disk] = float(np.median(image))
             peak = detect_spot(image, spot_radius, self.camera)
             if peak is None:
@@ -963,10 +1056,10 @@ class CoarseMapper(CameraMapper):
             return tilt, None
         center_tilt = (tilt[0] + float(delta[0]), tilt[1] + float(delta[1]))
 
-        # Confirm the extrapolated tilt lands the spot near the sensor center. The spot
-        # there and a located zeroth order stay apart when they lie two mask radii
-        # apart, and the zeroth order is then masked. Fall back to the found tilt if the
-        # linear step overshot off the sensor.
+        # Confirm the extrapolated tilt lands the spot near the sensor center.
+        # The spot there and a located zeroth order stay apart when they lie
+        # two mask radii apart, and the zeroth order is then masked. Fall back
+        # to the found tilt if the linear step overshot off the sensor.
         confirm_mask_center = None
         if zeroth_order_position is not None:
             zeroth = np.asarray(zeroth_order_position, dtype=float)
@@ -982,15 +1075,15 @@ class CoarseMapper(CameraMapper):
     ) -> list[tuple[float, float]]:
         """Rectangular spiral of probe tilts over the addressable rectangle.
 
-        A grid spaced at exactly ``search_step`` ordered as expanding square rings
-        starting at ``(0, 0)``. The outermost ring sits just inside the addressable 
-        half-extent. All lengths are focal-plane metres, and the returned ``(x, y)`` 
-        tilts are focal-plane displacements in metres.
+        A grid spaced at exactly ``search_step`` ordered as expanding square
+        rings starting at ``(0, 0)``. The outermost ring sits just inside the
+        addressable half-extent. All lengths are focal-plane metres, and the
+        returned ``(x, y)`` tilts are focal-plane displacements in metres.
         """
 
         def axis(half_extent: float) -> NDArray:
-            # Points at multiples of search_step, stopping just inside the addressable
-            # half-extent.
+            # Points at multiples of search_step, stopping just inside the
+            # addressable half-extent.
             n = int(np.floor(half_extent / search_step))
             if n == 0:
                 return np.array([0.0])
@@ -998,21 +1091,27 @@ class CoarseMapper(CameraMapper):
 
         x_coordinates = axis(half_extent_x)
         y_coordinates = axis(half_extent_y)
-        grid = [(float(x), float(y)) for y in y_coordinates for x in x_coordinates]
+        grid = [
+            (float(x), float(y)) for y in y_coordinates for x in x_coordinates
+        ]
 
-        def chebyshev_spiral_sort(point: tuple[float, float]) -> tuple[float, float]:
+        def chebyshev_spiral_sort(
+            point: tuple[float, float],
+        ) -> tuple[float, float]:
             """Sort by Chebyshev distance from the origin, then by angle."""
             return (
-                max(np.abs(point[0]), np.abs(point[1])), 
-                np.arctan2(point[1], point[0])
+                max(np.abs(point[0]), np.abs(point[1])),
+                np.arctan2(point[1], point[0]),
             )
-        
+
         grid.sort(key=chebyshev_spiral_sort)
         return grid
 
     def _display_tilt(self, tilt: tuple[float, float]) -> None:
         """Display a full-frame linear-phase tilt on the hardware SLM."""
-        self.slm.set_phase(gpu_to_numpy(self.slm_camera_model.steering_phase(tilt)))
+        self.slm.set_phase(
+            gpu_to_numpy(self.slm_camera_model.steering_phase(tilt))
+        )
 
     def _spot_on_sensor(
         self,
@@ -1020,12 +1119,15 @@ class CoarseMapper(CameraMapper):
         exposure_time: float | None,
         spot_radius: float,
     ) -> NDArray | None:
-        """Display a probe tilt and check whether a spot lands on the sensor, adapting
-        the exposure. Returns the captured image when a spot is present, else None.
+        """Display a probe tilt and check whether a spot lands on the sensor,
+        adapting the exposure. Returns the captured image when a spot is
+        present, else None.
         """
         self._display_tilt(tilt)
         if exposure_time is not None:
             self.camera.set_exposure(exposure_time)
             image = np.asarray(self.camera.get_image())
-            return image if detect_spot(image, spot_radius, self.camera) else None
+            return (
+                image if detect_spot(image, spot_radius, self.camera) else None
+            )
         return expose_until_spot(self.camera, spot_radius)

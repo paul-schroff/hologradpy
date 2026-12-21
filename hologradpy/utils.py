@@ -27,8 +27,8 @@ if importlib.util.find_spec("ipywidgets") is not None:
     # The widget bar, which is the nicer one and always renders under a kernel.
     from tqdm.auto import tqdm
 else:
-    # Without ipywidgets, ``tqdm.auto`` under a kernel warns that IProgress was not
-    # found and then renders nothing. The text bar renders everywhere.
+    # Without ipywidgets, ``tqdm.auto`` under a kernel warns that IProgress was
+    # not found and then renders nothing. The text bar renders everywhere.
     from tqdm import tqdm
 
 if TYPE_CHECKING:
@@ -37,9 +37,11 @@ if TYPE_CHECKING:
 
 @runtime_checkable
 class SupportsArrayArithmetic(Protocol):
-    """The array operations used by the functions taking a NumPy array or a tensor.
+    """The array operations used by the functions taking a NumPy array or a
+    tensor.
 
-    The arithmetic operators and indexing return an array of the operand's own kind.
+    The arithmetic operators and indexing return an array of the operand's own
+    kind.
     """
 
     @property
@@ -72,18 +74,20 @@ class SupportsArrayArithmetic(Protocol):
 
 @runtime_checkable
 class SupportsAsTensor(Protocol):
-    """An object with an ``as_tensor`` method that returns its values as a plain tensor,
-    such as a :class:`~hologradpy.optics.complex_amplitude.ComplexAmplitude`.
+    """An object with an ``as_tensor`` method that returns its values as a
+    plain tensor, such as a
+    :class:`~hologradpy.optics.complex_amplitude.ComplexAmplitude`.
     """
 
     def as_tensor(self) -> torch.Tensor: ...
 
 
-# A NumPy array or a tensor. A call passes one kind, and the result is of that kind.
+# A NumPy array or a tensor. A call passes one kind, and the result is of that
+# kind.
 ArrayOrTensor = TypeVar("ArrayOrTensor", bound=SupportsArrayArithmetic)
 
-# A float in host code and a tensor in the optical model. A call passes one kind, and
-# the result is of that kind.
+# A float in host code and a tensor in the optical model. A call passes one
+# kind, and the result is of that kind.
 FloatOrTensor = TypeVar("FloatOrTensor", float, torch.Tensor)
 
 # A tensor, or a subclass such as ComplexAmplitude, returned as the same class.
@@ -110,12 +114,12 @@ def to_canvas(field: NDArray, resolution: tuple[int, int]) -> NDArray: ...
 def to_canvas(
     field: torch.Tensor | NDArray, resolution: tuple[int, int]
 ) -> torch.Tensor | NDArray:
-    """Center ``field``'s last two axes on a canvas of ``resolution``, zero-padding or
-    cropping each axis as needed.
+    """Center ``field``'s last two axes on a canvas of ``resolution``,
+    zero-padding or cropping each axis as needed.
 
     Args:
-        field: The array to reframe, with the plane on its last two axes. Any leading
-            batch and wavelength axes are left unchanged.
+        field: The array to reframe, with the plane on its last two axes. Any
+            leading batch and wavelength axes are left unchanged.
         resolution: The ``(height, width)`` of the wanted canvas.
 
     Returns:
@@ -143,8 +147,8 @@ def to_canvas(
 
 
 def _canvas_margins(length: int, target: int) -> tuple[int, int]:
-    """How much to add either side of an axis of ``length`` to make it ``target``.
-    Negative means cropping.
+    """How much to add either side of an axis of ``length`` to make it
+    ``target``. Negative means cropping.
     """
     before = target // 2 - length // 2
     return (before, target - length - before)
@@ -164,21 +168,25 @@ def resolve_padded_resolution(
         tuple[int, int]: The padded resolution.
 
     Raises:
-        ValueError: ``padded_resolution`` is smaller than ``resolution`` along an axis,
-            or odd.
+        ValueError: ``padded_resolution`` is smaller than ``resolution`` along
+            an axis, or odd.
     """
     if padded_resolution is None:
         height, width = resolution
         return 2 * int(height), 2 * int(width)
     padded_resolution = as_resolution(padded_resolution)
-    if any(padded < length for padded, length in zip(padded_resolution, resolution)):
+    if any(
+        padded < length
+        for padded, length in zip(padded_resolution, resolution)
+    ):
         raise ValueError(
-            f"The padded resolution {padded_resolution} has to be at least the input "
-            f"resolution {tuple(resolution)} along each axis."
+            f"The padded resolution {padded_resolution} has to be at least "
+            f"the input resolution {tuple(resolution)} along each axis."
         )
     if any(length % 2 for length in padded_resolution):
         raise ValueError(
-            f"The padded resolution {padded_resolution} has to be even along each axis."
+            f"The padded resolution {padded_resolution} has to be even along "
+            f"each axis."
         )
     return padded_resolution
 
@@ -202,7 +210,8 @@ def as_resolution(shape: Sequence[int]) -> tuple[int, int]:
     """``shape`` as a ``(height, width)`` resolution.
 
     Args:
-        shape: The two lengths, for example the last two axes of an image's shape.
+        shape: The two lengths, for example the last two axes of an image's
+            shape.
 
     Returns:
         tuple[int, int]: The lengths as ints, in the order given.
@@ -211,7 +220,9 @@ def as_resolution(shape: Sequence[int]) -> tuple[int, int]:
         ValueError: ``shape`` holds fewer or more than two lengths.
     """
     if len(shape) != 2:
-        raise ValueError(f"A resolution holds two lengths, got {tuple(shape)}.")
+        raise ValueError(
+            f"A resolution holds two lengths, got {tuple(shape)}."
+        )
     height, width = shape
     return int(height), int(width)
 
@@ -252,40 +263,47 @@ def gpu_to_numpy(array: torch.Tensor | NDArray) -> NDArray:
 
 
 @overload
-def as_image(array: Shaped[torch.Tensor, "... H W"]) -> Shaped[torch.Tensor, "H W"]: ...
+def as_image(
+    array: Shaped[torch.Tensor, "... H W"],
+) -> Shaped[torch.Tensor, "H W"]: ...
 @overload
-def as_image(array: Shaped[np.ndarray, "... H W"]) -> Shaped[np.ndarray, "H W"]: ...
+def as_image(
+    array: Shaped[np.ndarray, "... H W"],
+) -> Shaped[np.ndarray, "H W"]: ...
 def as_image(
     array: Shaped[torch.Tensor, "... H W"] | Shaped[np.ndarray, "... H W"],
 ) -> Shaped[torch.Tensor, "H W"] | Shaped[np.ndarray, "H W"]:
-    """The ``(height, width)`` image inside an array whose other axes are singleton.
+    """The ``(height, width)`` image inside an array whose other axes are
+    singleton.
 
-    A :class:`~hologradpy.optics.complex_amplitude.ComplexAmplitude` is read as a plain
-    tensor, so the result is a tensor or a numpy array in either case.
+    A :class:`~hologradpy.optics.complex_amplitude.ComplexAmplitude` is read as
+    a plain tensor, so the result is a tensor or a numpy array in either case.
 
     Args:
-        array: A tensor or numpy array shaped ``(*leading, height, width)`` with every
-            leading axis of length one.
+        array: A tensor or numpy array shaped ``(*leading, height, width)``
+            with every leading axis of length one.
 
     Returns:
-        The same values reshaped to ``(height, width)``, sharing memory with ``array``
-        where the layout allows it.
+        The same values reshaped to ``(height, width)``, sharing memory with
+        ``array`` where the layout allows it.
 
     Raises:
-        ValueError: If a leading axis is longer than one, since dropping it discards a
-            batch element, a wavelength or a field component.
+        ValueError: If a leading axis is longer than one, since dropping it
+            discards a batch element, a wavelength or a field component.
     """
     if isinstance(array, SupportsAsTensor):
         array = array.as_tensor()
     if array.ndim < 2:
         raise ValueError(
-            f"as_image needs at least two axes, got shape {tuple(array.shape)}."
+            f"as_image needs at least two axes, got shape "
+            f"{tuple(array.shape)}."
         )
     height, width = array.shape[-2:]
     if any(length != 1 for length in array.shape[:-2]):
         raise ValueError(
             "as_image needs every leading axis to have length one, got shape "
-            f"{tuple(array.shape)}. Index the batch, wavelength or component first."
+            f"{tuple(array.shape)}. Index the batch, wavelength or component "
+            "first."
         )
     return array.reshape(height, width)
 
@@ -293,12 +311,12 @@ def as_image(
 def load_grayscale_image(
     path: str | PathLike, device: torch.device | None = None
 ) -> NDArray | torch.Tensor:
-    """Load a picture file as a grayscale ``(height, width)`` image in [0, 1], with
-    row 0 at the top.
+    """Load a picture file as a grayscale ``(height, width)`` image in [0, 1],
+    with row 0 at the top.
 
-    Pillow reads the file, so PNG, JPEG, BMP, TIFF and GIF work. A file with several
-    frames gives its first frame. The values are used as stored, without gamma
-    decoding.
+    Pillow reads the file, so PNG, JPEG, BMP, TIFF and GIF work. A file with
+    several frames gives its first frame. The values are used as stored,
+    without gamma decoding.
 
     - Colour becomes luma, with Pillow's ITU-R 601-2 weights.
     - An alpha channel multiplies the gray, so transparent pixels are 0.
@@ -307,7 +325,8 @@ def load_grayscale_image(
 
     Args:
         path: The picture file.
-        device: The device of the returned tensor. If None, a numpy array is returned.
+        device: The device of the returned tensor. If None, a numpy array is
+            returned.
 
     Returns:
         The image, as float64 numpy, or as a float32 tensor on ``device``.
@@ -321,7 +340,11 @@ def load_grayscale_image(
             picture = picture.convert("RGBA")
         if "A" in picture.getbands():
             alpha = np.asarray(picture.getchannel("A"), dtype=np.float64) / 255
-            gray = np.asarray(picture.convert("L"), dtype=np.float64) / 255 * alpha
+            gray = (
+                np.asarray(picture.convert("L"), dtype=np.float64)
+                / 255
+                * alpha
+            )
         elif picture.mode == "F":
             gray = np.asarray(picture, dtype=np.float64)
         elif picture.mode.startswith("I"):
@@ -331,15 +354,17 @@ def load_grayscale_image(
             gray = np.asarray(picture.convert("L"), dtype=np.float64) / 255
     if not (np.all(gray >= 0) and np.all(gray <= 1)):
         raise ValueError(
-            f"The picture's values run from {gray.min()} to {gray.max()}, outside "
-            f"[0, 1]: {path}."
+            f"The picture's values run from {gray.min()} to {gray.max()}, "
+            f"outside [0, 1]: {path}."
         )
     if device is not None:
         return torch.as_tensor(gray, dtype=torch.float32, device=device)
     return gray
 
 
-def unsqueeze_to(input: torch.Tensor, max_dim: int, dim: int = 0) -> torch.Tensor:
+def unsqueeze_to(
+    input: torch.Tensor, max_dim: int, dim: int = 0
+) -> torch.Tensor:
     while input.dim() < max_dim:
         input = input.unsqueeze(dim)
     return input
@@ -348,15 +373,15 @@ def unsqueeze_to(input: torch.Tensor, max_dim: int, dim: int = 0) -> torch.Tenso
 def as_real_vector(
     tensors: Sequence[torch.Tensor],
 ) -> tuple[torch.Tensor, list[slice]]:
-    """One real vector holding every value of ``tensors``. A complex tensor is stored
-    as its real and imaginary parts.
+    """One real vector holding every value of ``tensors``. A complex tensor is
+    stored as its real and imaginary parts.
 
     Args:
         tensors: The tensors, real or complex, of one real dtype.
 
     Returns:
-        tuple[torch.Tensor, list[slice]]: The vector, detached, and the slice of it
-        each tensor takes.
+        tuple[torch.Tensor, list[slice]]: The vector, detached, and the slice
+        of it each tensor takes.
     """
     pieces = []
     blocks = []
@@ -374,8 +399,8 @@ def as_real_vector(
 def from_real_vector(
     vector: torch.Tensor, like: Sequence[torch.Tensor], blocks: Sequence[slice]
 ) -> list[torch.Tensor]:
-    """The tensors that :func:`as_real_vector` put into ``vector``, differentiable in
-    ``vector``.
+    """The tensors that :func:`as_real_vector` put into ``vector``,
+    differentiable in ``vector``.
 
     Args:
         vector: The real vector.
@@ -389,7 +414,9 @@ def from_real_vector(
     for tensor, block in zip(like, blocks):
         values = vector[block]
         if tensor.is_complex():
-            tensors.append(torch.view_as_complex(values.reshape(*tensor.shape, 2)))
+            tensors.append(
+                torch.view_as_complex(values.reshape(*tensor.shape, 2))
+            )
         else:
             tensors.append(values.reshape(tensor.shape))
     return tensors
@@ -424,13 +451,16 @@ def progress(
 
 
 class ProgressBar:
-    """A bar for loops that are not a plain ``for``, advanced by :meth:`update`.
+    """A bar for loops that are not a plain ``for``, advanced by
+    :meth:`update`.
 
-    A line-search optimizer runs its whole loop inside one ``step`` call and reports
-    each iteration to a callback, so there is no iterable to wrap. Use as a context
-    manager so the bar closes even when the loop raises::
+    A line-search optimizer runs its whole loop inside one ``step`` call and
+    reports each iteration to a callback, so there is no iterable to wrap. Use
+    as a context manager so the bar closes even when the loop raises::
 
-        with ProgressBar(total=iterations, description="Conjugate gradient") as bar:
+        with ProgressBar(
+            total=iterations, description="Conjugate gradient"
+        ) as bar:
             ...
             bar.update(loss=value)
 
@@ -462,15 +492,17 @@ class ProgressBar:
         self.close()
 
     def update(self, steps: int = 1, /, **postfix) -> None:
-        """Advance by ``steps``, showing ``postfix`` after the bar. Postfix values are
-        formatted to four significant figures when they are numbers.
+        """Advance by ``steps``, showing ``postfix`` after the bar. Postfix
+        values are formatted to four significant figures when they are numbers.
         """
         if self._bar is None:
             return
         if postfix:
             self._bar.set_postfix(
                 {
-                    key: f"{value:.4g}" if isinstance(value, (int, float)) else value
+                    key: f"{value:.4g}"
+                    if isinstance(value, (int, float))
+                    else value
                     for key, value in postfix.items()
                 },
                 refresh=False,
@@ -491,7 +523,8 @@ class ProgressBar:
 
 
 def format_time_of_day(timestamp: datetime) -> str:
-    """The time of day of a timestamp to the millisecond, such as ``"14:03:27.512"``.
+    """The time of day of a timestamp to the millisecond, such as
+    ``"14:03:27.512"``.
 
     Args:
         timestamp: The date and time to format.
@@ -505,8 +538,8 @@ def format_time_of_day(timestamp: datetime) -> str:
 class Timer:
     """Time a block of work, as a context manager.
 
-    Reads the wall clock, or the CUDA stream through events when ``use_cuda`` is set.
-    The measured span is left on :attr:`elapsed_time` in seconds.
+    Reads the wall clock, or the CUDA stream through events when ``use_cuda``
+    is set. The measured span is left on :attr:`elapsed_time` in seconds.
     """
 
     def __init__(
@@ -518,9 +551,9 @@ class Timer:
         """
         Args:
             label: Name used in the printed messages.
-            use_cuda: Time the CUDA stream with events rather than the wall clock. Only
-                measures device work, so it under-reports anything that waits on
-                hardware or on the CPU.
+            use_cuda: Time the CUDA stream with events rather than the wall
+                clock. Only measures device work, so it under-reports anything
+                that waits on hardware or on the CPU.
             verbose: Print when the timing starts and what it measured.
         """
         self.label: str = label
@@ -531,7 +564,9 @@ class Timer:
         self.start_time: float | None = None
         self.stop_time: float | None = None
         # The start and stop events of a CUDA timing, made by start().
-        self._cuda_events: tuple[torch.cuda.Event, torch.cuda.Event] | None = None
+        self._cuda_events: tuple[torch.cuda.Event, torch.cuda.Event] | None = (
+            None
+        )
 
     def start(self) -> Timer:
         if self.use_cuda:
@@ -574,11 +609,14 @@ class Timer:
             return f"{self.elapsed_time * 1e3:.0f} ms"
         if self.elapsed_time < 60.0:
             return f"{self.elapsed_time:.1f} s"
-        return f"{self.elapsed_time // 60:.0f} min {self.elapsed_time % 60:.1f} s"
+        return (
+            f"{self.elapsed_time // 60:.0f} min {self.elapsed_time % 60:.1f} s"
+        )
 
     def __enter__(self) -> Timer:
         return self.start()
 
     def __exit__(self, *exception) -> None:
-        # Stops on the way out of a failed block too, so a partial run still reports.
+        # Stops on the way out of a failed block too, so a partial run still
+        # reports.
         self.stop()

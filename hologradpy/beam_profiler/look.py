@@ -20,8 +20,11 @@ def _dark_palette():
     """Return the window's dark palette."""
     role = QtGui.QPalette.ColorRole
     text = QtGui.QColor(230, 230, 230)
-    # Qt works out the shades of the edges from the button's and the window's colours.
-    palette = QtGui.QPalette(QtGui.QColor(48, 48, 48), QtGui.QColor(30, 30, 30))
+    # Qt works out the shades of the edges from the button's and the window's
+    # colours.
+    palette = QtGui.QPalette(
+        QtGui.QColor(48, 48, 48), QtGui.QColor(30, 30, 30)
+    )
     for name, colour in (
         (role.WindowText, text),
         (role.Text, text),
@@ -41,7 +44,9 @@ def _dark_palette():
 
 @contextmanager
 def _dark_look() -> Generator[None, None, None]:
-    """Draw every window of the Qt application dark and rounded until the block ends."""
+    """Draw every window of the Qt application dark and rounded until the block
+    ends.
+    """
     app = pg.mkQApp()
     style = app.style()
     # A QApplication always has a style.
@@ -63,13 +68,15 @@ def _dark_look() -> Generator[None, None, None]:
 
 
 def _taskbar_icon_filter(widget):
-    """Return a filter of the application's native events that sends the shown window
-    ``widget`` its icon again once Windows has made its taskbar button.
+    """Return a filter of the application's native events that sends the shown
+    window ``widget`` its icon again once Windows has made its taskbar button.
     """
     # Called only on Windows.
     assert sys.platform == "win32"
     window = int(widget.winId())
-    button_made = ctypes.windll.user32.RegisterWindowMessageW("TaskbarButtonCreated")
+    button_made = ctypes.windll.user32.RegisterWindowMessageW(
+        "TaskbarButtonCreated"
+    )
 
     class TaskbarIcon(QtCore.QAbstractNativeEventFilter):
         def nativeEventFilter(self, eventType, message):

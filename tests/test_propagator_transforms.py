@@ -2,10 +2,10 @@
 the ``hologradpy.fourier_transforms`` transforms.
 
 * ``FourierLensNUFFT`` -> ``NUFFTPartialAffine``: the focal field matches the
-  exact chirp-z lens in orientation and in value, which catches a swapped axis or
-  an x/y scale as well as the historical omega[0]<->omega[1] transpose.
-* ``FourierLensFFT`` -> ``FastFourierTransform``: forward/adjoint equal the plain
-  padded FFT / cropped IFFT.
+  exact chirp-z lens in orientation and in value, which catches a swapped axis
+  or an x/y scale as well as the historical omega[0]<->omega[1] transpose.
+* ``FourierLensFFT`` -> ``FastFourierTransform``: forward/adjoint equal the
+  plain padded FFT / cropped IFFT.
 * ``AngularSpectrumMethod``: the forward pass equals the padded orthonormal FFT
   multiplied by the analytic transfer function on the same frequency grid.
 """
@@ -58,14 +58,14 @@ def make_field(shape, n_wl, seed=0, pixel_size=PIXEL_IN):
 @requires_nufft
 def test_fourier_lens_nufft_orientation_matches_czt() -> None:
     """The NUFFT lens shares the x/y orientation of the exact CZT lens and of a
-    plain FFT, so an x-tilt deflects the focal spot along x. This is the regression
-    guard for the historical omega[0] to omega[1] transpose. The two also agree to
-    within the NUFFT's interpolation error.
+    plain FFT, so an x-tilt deflects the focal spot along x. This is the
+    regression guard for the historical omega[0] to omega[1] transpose. The two
+    also agree to within the NUFFT's interpolation error.
     """
     resolution = (32, 32)
     pixel_in = (8e-6, 8e-6)
-    # Output pixel = the natural focal pixel (magnification 1), so a tilt gives a
-    # resolvable, in-FOV spot.
+    # Output pixel = the natural focal pixel (magnification 1), so a tilt gives
+    # a resolvable, in-FOV spot.
     pixel_out = (
         800e-9 * 0.1 / (pixel_in[0] * resolution[0]),
         800e-9 * 0.1 / (pixel_in[1] * resolution[1]),
@@ -77,10 +77,14 @@ def test_fourier_lens_nufft_orientation_matches_czt() -> None:
     )
     phase = 2 * math.pi * (0.31 * cols + 0.15 * rows)  # x-tilt > y-tilt
     field = ComplexAmplitude(
-        torch.exp(1j * phase).to(torch.complex64), torch.tensor(800e-9), pixel_in
+        torch.exp(1j * phase).to(torch.complex64),
+        torch.tensor(800e-9),
+        pixel_in,
     )
 
-    nufft = FourierLensNUFFT(0.1, resolution, pixel_out)(field)._data.abs().pow(2)
+    nufft = (
+        FourierLensNUFFT(0.1, resolution, pixel_out)(field)._data.abs().pow(2)
+    )
     czt = (
         FourierLensCZT(0.1, resolution, pixel_out, learnable=False)(field)
         ._data.abs()
@@ -115,8 +119,8 @@ def test_fourier_lens_fft_forward_is_padded_fft() -> None:
 def test_fourier_lens_fft_adjoint_is_scaled_cropped_ifft() -> None:
     """The adjoint is the conjugate transpose, so ``N`` times the cropped ifft.
 
-    ``ifft`` carries a ``1 / N`` under ``norm="backward"``, and undoing that factor
-    is what makes this the conjugate transpose.
+    ``ifft`` carries a ``1 / N`` under ``norm="backward"``, and undoing that
+    factor is what makes this the conjugate transpose.
     """
     lens = FourierLensFFT(focal_length=0.1, power_normalized=False)
     field = make_field((2, H, W), 2, seed=0)
@@ -129,12 +133,12 @@ def test_fourier_lens_fft_adjoint_is_scaled_cropped_ifft() -> None:
     torch.testing.assert_close(restored, expected)
 
 
-def test_asm_forward_is_the_padded_fft_with_the_analytic_transfer_function() -> None:
+def test_asm_forward_is_the_padded_fft_with_the_transfer_function() -> None:
     """The whole propagation, written out by hand on the padded frequency grid.
 
-    The transfer function is built here from ``get_frequency_grid``, so a change to
-    either the grid convention or the norm of the transform shows up as a
-    difference.
+    The transfer function is built here from ``get_frequency_grid``, so a
+    change to either the grid convention or the norm of the transform shows up
+    as a difference.
     """
     distance = 1e-3
     field = make_field((2, H, W), 2, seed=0)
@@ -151,28 +155,34 @@ def test_asm_forward_is_the_padded_fft_with_the_analytic_transfer_function() -> 
         - frequency_x.unsqueeze(0) ** 2
         - frequency_y.unsqueeze(0) ** 2
     )
-    transfer = torch.exp(1j * distance * torch.sqrt(argument + 0j)).to(field.dtype)
+    transfer = torch.exp(1j * distance * torch.sqrt(argument + 0j)).to(
+        field.dtype
+    )
 
     padded = to_canvas(field, padded_resolution)
     spectrum = fft_2d(padded, norm="ortho")
-    expected = to_canvas(ifft_2d(spectrum * transfer, norm="ortho"), (H, W))._data
+    expected = to_canvas(
+        ifft_2d(spectrum * transfer, norm="ortho"), (H, W)
+    )._data
 
     torch.testing.assert_close(out, expected)
 
 
-def test_asm_keeps_the_phase_of_a_long_propagation_in_single_precision() -> None:
-    """Over 250 mm at 1039 nm the transfer phase reaches about 1.5e6 rad, which single
-    precision resolves to about 0.1 rad. A field of many plane waves propagated in
-    single precision matches the same field propagated in double precision. The
-    single-precision field holds its wavelength in single precision, which shifts the
-    carrier ``k z`` of every wave alike. The two fields are therefore compared up to a
-    global phase.
+def test_asm_keeps_the_phase_of_a_long_propagation_in_float32() -> None:
+    """Over 250 mm at 1039 nm the transfer phase reaches about 1.5e6 rad, which
+    single precision resolves to about 0.1 rad. A field of many plane waves
+    propagated in single precision matches the same field propagated in double
+    precision. The single-precision field holds its wavelength in single
+    precision, which shifts the carrier ``k z`` of every wave alike. The two
+    fields are therefore compared up to a global phase.
     """
     resolution = (64, 64)
     pixel_size = (12.5e-6, 12.5e-6)
     generator = torch.Generator().manual_seed(0)
     data = torch.exp(
-        2j * math.pi * torch.rand(resolution, generator=generator, dtype=torch.float64)
+        2j
+        * math.pi
+        * torch.rand(resolution, generator=generator, dtype=torch.float64)
     )
     single = ComplexAmplitude(data.to(torch.complex64), 1039e-9, pixel_size)
     double = ComplexAmplitude(
@@ -187,20 +197,25 @@ def test_asm_keeps_the_phase_of_a_long_propagation_in_single_precision() -> None
     assert propagated_double.dtype == torch.complex128
     widened = propagated_single.to(torch.complex128)
     global_phase = torch.angle((propagated_double.conj() * widened).sum())
-    error = (widened * torch.exp(-1j * global_phase) - propagated_double).abs().max()
+    error = (
+        (widened * torch.exp(-1j * global_phase) - propagated_double)
+        .abs()
+        .max()
+    )
     assert float(error / propagated_double.abs().max()) < 1e-4
 
 
 def _focal_spot_polar_angle(intensity: torch.Tensor) -> float:
-    """Polar angle of the focal spot, in degrees about the frame center. The angle
-    turns +x towards +y in the physical frame, as the camera angle does.
+    """Polar angle of the focal spot, in degrees about the frame center. The
+    angle turns +x towards +y in the physical frame, as the camera angle does.
     """
     values = intensity.detach().to(torch.float64)
     x_grid, y_grid = get_pixel_grid(values.shape, dtype=torch.float64)
     peak = int(values.argmax())
     peak_x, peak_y = x_grid.flatten()[peak], y_grid.flatten()[peak]
 
-    # Moments about the peak only, so sidelobes do not drag the centroid inward.
+    # Moments about the peak only, so sidelobes do not drag the centroid
+    # inward.
     window = ((x_grid - peak_x).abs() <= 12) & ((y_grid - peak_y).abs() <= 12)
     local = values * window
     total = local.sum()
@@ -210,7 +225,9 @@ def _focal_spot_polar_angle(intensity: torch.Tensor) -> float:
 
 
 def _tilted_beam(resolution, pixel_in, wavelength):
-    """An apodized off-axis tilt, giving one clean focal spot away from center."""
+    """An apodized off-axis tilt, giving one clean focal spot away from
+    center.
+    """
     rows, cols = torch.meshgrid(
         torch.arange(resolution[0]) - resolution[0] // 2,
         torch.arange(resolution[1]) - resolution[1] // 2,
@@ -232,13 +249,15 @@ def _tilted_beam(resolution, pixel_in, wavelength):
 
 @requires_nufft
 @pytest.mark.parametrize("angle", [5.0, 20.0, -30.0])
-def test_camera_angle_turns_the_focal_plane_the_same_way_in_both_lenses(angle) -> None:
+def test_camera_angle_turns_the_focal_plane_the_same_way_in_both_lenses(
+    angle,
+) -> None:
     """A positive camera angle means one rotation, whichever lens is used.
 
     Both lenses sample a window turned in one sense
-    (:func:`~hologradpy.fourier_transforms.rotated_zoom_trajectory`). The orientation
-    check above runs at an angle of zero, where the two agree regardless. This test
-    therefore turns the window by non-zero angles.
+    (:func:`~hologradpy.fourier_transforms.rotated_zoom_trajectory`). The
+    orientation check above runs at an angle of zero, where the two agree
+    regardless. This test therefore turns the window by non-zero angles.
     """
     resolution = (128, 128)
     pixel_in = (12.5e-6, 12.5e-6)
@@ -264,7 +283,8 @@ def test_camera_angle_turns_the_focal_plane_the_same_way_in_both_lenses(angle) -
     czt_turn = spot(czt, angle) - spot(czt, 0.0)
     nufft_turn = spot(nufft, angle) - spot(nufft, 0.0)
 
-    # Same direction, and the same amount to within the NUFFT's interpolation error.
+    # Same direction, and the same amount to within the NUFFT's interpolation
+    # error.
     assert czt_turn * nufft_turn > 0, (
         "the lenses rotate opposite ways: CZT %+.3f deg, NUFFT %+.3f deg"
         % (czt_turn, nufft_turn)
@@ -276,9 +296,10 @@ def test_camera_angle_turns_the_focal_plane_the_same_way_in_both_lenses(angle) -
 
 
 def test_a_frame_the_same_size_is_left_alone() -> None:
-    """Both propagators explicitly allow a padded resolution equal to the input, and
-    the crop helper they used to share returned an empty tensor for it: the slice was
-    ``[..., 0:-0]``. Nothing raised, so the shape simply vanished.
+    """Both propagators explicitly allow a padded resolution equal to the
+    input, and the crop helper they used to share returned an empty tensor for
+    it: the slice was ``[..., 0:-0]``. Nothing raised, so the shape simply
+    vanished.
     """
     field = make_field((H, W), 1, seed=0)
 
@@ -292,9 +313,9 @@ def test_a_frame_the_same_size_is_left_alone() -> None:
 
 
 def test_an_odd_size_difference_pads_to_what_was_asked_for() -> None:
-    """The pad used to round down, so a one-pixel difference was a no-op: the lens
-    reported a padded resolution it had not produced, and the output geometry it
-    computed belonged to a frame that never existed.
+    """The pad used to round down, so a one-pixel difference was a no-op: the
+    lens reported a padded resolution it had not produced, and the output
+    geometry it computed belonged to a frame that never existed.
     """
     field = make_field((H - 1, W - 1), 1, seed=0)
 

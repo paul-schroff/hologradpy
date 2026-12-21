@@ -1,4 +1,6 @@
-"""The feedback of Bruce et al., https://dx.doi.org/10.1088/0953-4075/48/11/115303."""
+"""The feedback of Bruce et al.,
+https://dx.doi.org/10.1088/0953-4075/48/11/115303.
+"""
 
 from __future__ import annotations
 
@@ -31,17 +33,19 @@ class SimpleFeedbackCorrector(FeedbackCorrectorBase):
     """Correct a light potential against the camera, one measurement at a time.
 
     Each iteration measures the potential of the current hologram and takes its
-    discrepancy from the original target. The discrepancy is added to the target the
-    retriever is given next
+    discrepancy from the original target. The discrepancy is added to the
+    target the retriever is given next
     (:func:`~hologradpy.holography.camera_feedback.abstract.corrected_target_intensity`).
-    Where the measurement holds too little light, the target intensity is raised to
-    cancel the error, and vice versa.
+    Where the measurement holds too little light, the target intensity is
+    raised to cancel the error, and vice versa.
 
-    Every frame of a measurement is moved onto the target by its own fitted shift along
-    the columns and rows (:func:`~hologradpy.analysis.fitting.fit_translation`) before
-    the frames are averaged. The loop therefore corrects the shape of the potential and
-    leaves it where it landed. An offset of the pattern from the target is not taken for
-    an error at its edges, whether it comes from the camera mapping or a drift.
+    Every frame of a measurement is moved onto the target by its own fitted
+    shift along the columns and rows
+    (:func:`~hologradpy.analysis.fitting.fit_translation`) before the frames
+    are averaged. The loop therefore corrects the shape of the potential and
+    leaves it where it landed. An offset of the pattern from the target is not
+    taken for an error at its edges, whether it comes from the camera mapping
+    or a drift.
     """
 
     def run(
@@ -64,55 +68,62 @@ class SimpleFeedbackCorrector(FeedbackCorrectorBase):
         """Run the feedback loop.
 
         Args:
-            retriever_iterations: Optimizer iterations to spend on each feedback
-                iteration, one entry per iteration. Its length is how many feedback
-                iterations run. Later corrections are smaller than the first, so a
-                decreasing sequence often converges in less total time.
-            gain: How much of the discrepancy to apply, per iteration or once for all.
-                One is the textbook choice. Lower it if the loop oscillates.
-            exposure: Camera exposure in seconds while ``autoexpose`` is off, or None to
-                leave it as set.
-            autoexpose: Autoexpose on the signal region of every hologram before it is
-                measured. The potential's peak moves as the corrections change it, so
-                each frame is autoexposed on its own.
-            averages: Camera frames to average per measurement. A measurement counts as
-                overexposed when a pixel of the signal region reaches full scale in any
-                of its frames (:attr:`~hologradpy.hardware.camera.Camera.overexposed`).
-            background: The counts subtracted from every measurement before it is
-                compared with the target. It is one level for every pixel, a
+            retriever_iterations: Optimizer iterations to spend on each
+                feedback iteration, one entry per iteration. Its length is how
+                many feedback iterations run. Later corrections are smaller
+                than the first, so a decreasing sequence often converges in
+                less total time.
+            gain: How much of the discrepancy to apply, per iteration or once
+                for all. One is the textbook choice. Lower it if the loop
+                oscillates.
+            exposure: Camera exposure in seconds while ``autoexpose`` is off,
+                or None to leave it as set.
+            autoexpose: Autoexpose on the signal region of every hologram
+                before it is measured. The potential's peak moves as the
+                corrections change it, so each frame is autoexposed on its own.
+            averages: Camera frames to average per measurement. A measurement
+                counts as overexposed when a pixel of the signal region reaches
+                full scale in any of its frames
+                (:attr:`~hologradpy.hardware.camera.Camera.overexposed`).
+            background: The counts subtracted from every measurement before it
+                is compared with the target. It is one level for every pixel, a
                 whole-sensor frame, or a function of the equivalent exposure in
-                seconds returning either. A function is evaluated at the equivalent
-                exposure of each measurement
+                seconds returning either. A function is evaluated at the
+                equivalent exposure of each measurement
                 (:meth:`~hologradpy.hardware.camera.Camera.get_equivalent_exposure`).
                 None, the default, subtracts nothing.
-            blur: Gaussian blur applied to the corrected target, in pixels. Smooths the
-                correction so the retriever is not asked to reproduce measurement noise
-                smaller than the diffraction limit.
-            metrics: How the measured potential is compared against the target each
-                iteration. Each one gets its own series in the result and its own
-                convergence panel. Defaults to rmse and psnr.
+            blur: Gaussian blur applied to the corrected target, in pixels.
+                Smooths the correction so the retriever is not asked to
+                reproduce measurement noise smaller than the diffraction limit.
+            metrics: How the measured potential is compared against the target
+                each iteration. Each one gets its own series in the result and
+                its own convergence panel. Defaults to rmse and psnr.
             step_stride: Save the SLM phase every nth optimizer iteration of
                 every search. None, the default, saves nothing.
-            step_directory: Where those files go. Each feedback iteration gets its
-                own subdirectory, so the searches do not overwrite each other.
-            dataset_path: Write the full sensor frame and the SLM phase of every
-                iteration into a sample store. None, the default, writes nothing.
+            step_directory: Where those files go. Each feedback iteration gets
+                its own subdirectory, so the searches do not overwrite each
+                other.
+            dataset_path: Write the full sensor frame and the SLM phase of
+                every iteration into a sample store. None, the default, writes
+                nothing.
             retrieve_options: Extra keyword arguments for the retriever's
-                ``retrieve_phase``, such as ``method``. These options differ between
-                retrievers and are not retriever state.
+                ``retrieve_phase``, such as ``method``. These options differ
+                between retrievers and are not retriever state.
             name: Label stored on the record.
             verbose: Show a progress bar carrying the error metrics.
 
         Returns:
-            CameraFeedbackData: The corrected hologram, and the whole run behind it.
-            Its ``measured_images`` hold the frames moved onto the target and divided
-            by the mean of their bright pixels. Its metrics compare these frames with
-            the target. Its metadata holds the exposure of every measurement under
-            ``"exposures"``, and the gain of the camera in dB under ``"camera_gains"``.
-            The iterations with an overexposed measurement inside the signal region are
-            listed under ``"overexposed_iterations"``. The offset of the pattern from
-            the target is kept under ``"pattern_offsets"``, as ``(columns, rows)`` in
-            sensor pixels averaged over the frames of a measurement.
+            CameraFeedbackData: The corrected hologram, and the whole run
+            behind it. Its ``measured_images`` hold the frames moved onto the
+            target and divided by the mean of their bright pixels. Its metrics
+            compare these frames with the target. Its metadata holds the
+            exposure of every measurement under ``"exposures"``, and the gain
+            of the camera in dB under ``"camera_gains"``. The iterations with
+            an overexposed measurement inside the signal region are listed
+            under ``"overexposed_iterations"``. The offset of the pattern from
+            the target is kept under ``"pattern_offsets"``, as
+            ``(columns, rows)`` in sensor pixels averaged over the frames of a
+            measurement.
         """
         window = self._prepare_run(verbose)
         retriever_steps = self._retriever_steps(retriever_iterations)
@@ -126,7 +137,8 @@ class SimpleFeedbackCorrector(FeedbackCorrectorBase):
         sensor_region = window.sensor_region
         target = window.target
         region = window.region
-        # The first update finds no error, so the first retrieval is given the target.
+        # The first update finds no error, so the first retrieval is given the
+        # target.
         aligned = target
         corrected = target
 
@@ -148,7 +160,12 @@ class SimpleFeedbackCorrector(FeedbackCorrectorBase):
         ):
             for iteration in range(iterations):
                 corrected = corrected_target_intensity(
-                    corrected, aligned, target, region, gains[iteration], blur=blur
+                    corrected,
+                    aligned,
+                    target,
+                    region,
+                    gains[iteration],
+                    blur=blur,
                 )
                 self.update_target(corrected)
 
@@ -159,7 +176,9 @@ class SimpleFeedbackCorrector(FeedbackCorrectorBase):
                     metrics,
                     retriever_bar,
                     step_stride=step_stride,
-                    step_directory=self._step_subdirectory(step_directory, iteration),
+                    step_directory=self._step_subdirectory(
+                        step_directory, iteration
+                    ),
                     **options,
                 )
                 # .lean() removes target and signal region
@@ -181,7 +200,9 @@ class SimpleFeedbackCorrector(FeedbackCorrectorBase):
                     )
                     background_images.append(
                         signal_roi.crop(
-                            np.broadcast_to(background_counts, sensor_region.shape)
+                            np.broadcast_to(
+                                background_counts, sensor_region.shape
+                            )
                         ).copy()
                     )
                 aligned, fits, overexposed, measured = self._aligned_frame(
@@ -195,7 +216,9 @@ class SimpleFeedbackCorrector(FeedbackCorrectorBase):
                 if overexposed:
                     overexposed_iterations.append(iteration)
                 pattern_offsets.append(
-                    tuple(np.mean([fit.shift for fit in fits], axis=0).tolist())
+                    tuple(
+                        np.mean([fit.shift for fit in fits], axis=0).tolist()
+                    )
                 )
 
                 corrected_targets.append(gpu_to_numpy(corrected))
@@ -210,7 +233,9 @@ class SimpleFeedbackCorrector(FeedbackCorrectorBase):
                     history,
                 )
 
-                bar.update(**{label: values[-1] for label, values in history.items()})
+                bar.update(
+                    **{label: values[-1] for label, values in history.items()}
+                )
 
         if overexposed_iterations:
             self._warn_overexposed(f"iterations {overexposed_iterations}")
@@ -223,7 +248,9 @@ class SimpleFeedbackCorrector(FeedbackCorrectorBase):
             history,
             corrected_targets=corrected_targets,
             measured_images=measured_images,
-            background_images=background_images if background is not None else None,
+            background_images=background_images
+            if background is not None
+            else None,
             final_camera_image=final_camera_image,
             initial_guess=initial_guess,
             retrievals=retrievals,
@@ -237,7 +264,8 @@ class SimpleFeedbackCorrector(FeedbackCorrectorBase):
         if dataset_path is not None:
             bitdepth = self.slm.bitdepth
             patterns = [
-                self.slm.phase_to_levels(retrieval.phase) for retrieval in retrievals
+                self.slm.phase_to_levels(retrieval.phase)
+                for retrieval in retrievals
             ]
 
             CaptureStore.write(

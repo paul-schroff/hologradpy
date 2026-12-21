@@ -1,10 +1,11 @@
 """The base class for 2D geometric-transform value objects.
 
-A transform maps source-plane points to destination-plane points and is represented by
-a 3x3 homogeneous matrix. The points are pairs in the frame the caller passes,
-``(x, y)`` positions or ``(column, row)`` pixels, and an angle turns the first
-coordinate towards the second. The camera mappings pass ``(column, row)`` pixels. Value
-objects are immutable, so operations return new instances.
+A transform maps source-plane points to destination-plane points and is
+represented by a 3x3 homogeneous matrix. The points are pairs in the frame the
+caller passes, ``(x, y)`` positions or ``(column, row)`` pixels, and an angle
+turns the first coordinate towards the second. The camera mappings pass
+``(column, row)`` pixels. Value objects are immutable, so operations return new
+instances.
 """
 
 from __future__ import annotations
@@ -23,9 +24,9 @@ if TYPE_CHECKING:
 class GeometricTransform(ABC):
     """A 2D coordinate transform from a source plane to a destination plane.
 
-    Subclasses constrain the degrees of freedom (partial affine, affine) and supply a
-    type-specific :meth:`fit`. Everything else (applying to
-    points, inverting, composing) is shared and works on the 3x3 matrix.
+    Subclasses constrain the degrees of freedom (partial affine, affine) and
+    supply a type-specific :meth:`fit`. Everything else (applying to points,
+    inverting, composing) is shared and works on the 3x3 matrix.
     """
 
     def __init__(self, matrix: ArrayLike) -> None:
@@ -51,10 +52,13 @@ class GeometricTransform(ABC):
 
     @classmethod
     @abstractmethod
-    def fit(cls, source: ArrayLike, destination: ArrayLike) -> GeometricTransform:
+    def fit(
+        cls, source: ArrayLike, destination: ArrayLike
+    ) -> GeometricTransform:
         """Estimate the transform from ``source -> destination`` point pairs.
 
-        ``source`` and ``destination`` are ``(N, 2)`` arrays of ``(x, y)`` points.
+        ``source`` and ``destination`` are ``(N, 2)`` arrays of ``(x, y)``
+        points.
         """
 
     @classmethod
@@ -63,7 +67,9 @@ class GeometricTransform(ABC):
         return cls(matrix)
 
     def transform_points(self, points: ArrayLike) -> NDArray:
-        """Map ``(N, 2)`` source ``(x, y)`` points to destination ``(x, y)`` points."""
+        """Map ``(N, 2)`` source ``(x, y)`` points to destination ``(x, y)``
+        points.
+        """
         points = np.asarray(points, dtype=np.float64).reshape(-1, 2)
         homogeneous = np.hstack([points, np.ones((points.shape[0], 1))])
         mapped = homogeneous @ self._matrix.T
@@ -96,7 +102,9 @@ class GeometricTransform(ABC):
         return self.matrix if homogeneous else self._matrix[:2, :].copy()
 
     def to_torch(
-        self, device: torch.device | None = None, dtype: torch.dtype | None = None
+        self,
+        device: torch.device | None = None,
+        dtype: torch.dtype | None = None,
     ) -> torch.Tensor:
         """The 3x3 matrix as a torch tensor (torch imported lazily)."""
         import torch

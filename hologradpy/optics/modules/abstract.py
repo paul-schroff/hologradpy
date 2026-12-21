@@ -1,4 +1,6 @@
-"""OpticsModule, the base class every optical element subclasses (backend core)."""
+"""OpticsModule, the base class every optical element subclasses (backend
+core).
+"""
 
 from __future__ import annotations
 import functools
@@ -19,9 +21,10 @@ from .recording import RecordingMixin
 class SaveDict(TypedDict):
     """What a checkpoint of one module holds.
 
-    ``class_name`` identifies what wrote it, so a state dict cannot be loaded into an
-    unrelated module. ``kwargs`` are the constructor arguments :func:`capture_init`
-    recorded, so the file can be reopened, or None for a class without it.
+    ``class_name`` identifies what wrote it, so a state dict cannot be loaded
+    into an unrelated module. ``kwargs`` are the constructor arguments
+    :func:`capture_init` recorded, so the file can be reopened, or None for a
+    class without it.
     """
 
     class_name: str
@@ -38,14 +41,14 @@ def capture_init(init: Callable[..., None]) -> Callable[..., None]:
     arguments into ``self._init_kwargs``.
 
     Shared by :class:`OpticsModule` and
-    :class:`~hologradpy.optics.systems.OpticalSystem`: both need to rebuild an object
-    from a checkpoint, and neither should carry a hand-written list of what its
-    constructor took. The original ``__init__`` runs first, so ``nn.Module`` is fully
-    initialized before anything is recorded.
+    :class:`~hologradpy.optics.systems.OpticalSystem`: both need to rebuild an
+    object from a checkpoint, and neither should carry a hand-written list of
+    what its constructor took. The original ``__init__`` runs first, so
+    ``nn.Module`` is fully initialized before anything is recorded.
 
-    A ``**kwargs`` parameter is flattened into the recorded arguments, so passing them
-    back as keywords reproduces the original call. ``*args`` cannot be reproduced by
-    keyword and is therefore not recorded.
+    A ``**kwargs`` parameter is flattened into the recorded arguments, so
+    passing them back as keywords reproduces the original call. ``*args``
+    cannot be reproduced by keyword and is therefore not recorded.
     """
     signature = inspect.signature(init)
 
@@ -74,9 +77,9 @@ def _check_checkpoint_class(
 ) -> None:
     """Refuse a checkpoint written by a different module class.
 
-    Mirrors what :meth:`hologradpy.optics.systems.OpticalSystem.load` does for a whole
-    system. A checkpoint written before the class name was recorded carries none, and is
-    accepted.
+    Mirrors what :meth:`hologradpy.optics.systems.OpticalSystem.load` does for
+    a whole system. A checkpoint written before the class name was recorded
+    carries none, and is accepted.
     """
     written_by = state.get("class_name")
     if written_by is not None and written_by != expected.__name__:
@@ -85,12 +88,14 @@ def _check_checkpoint_class(
         )
 
 
-# The wrappers __init_subclass__ installed, so a subclass that reuses a wrapped method
-# is not wrapped twice.
+# The wrappers __init_subclass__ installed, so a subclass that reuses a wrapped
+# method is not wrapped twice.
 _AUTO_INIT_WRAPPERS: weakref.WeakSet[Callable[..., Tensor]] = weakref.WeakSet()
 
 
-def _auto_init_forward(forward: Callable[..., Tensor]) -> Callable[..., Tensor]:
+def _auto_init_forward(
+    forward: Callable[..., Tensor],
+) -> Callable[..., Tensor]:
     """Wrap a subclass ``forward`` so the module lazily initializes itself from
     its input field on first use (replaces the old forward pre-hook).
     """
@@ -105,7 +110,9 @@ def _auto_init_forward(forward: Callable[..., Tensor]) -> Callable[..., Tensor]:
     return wrapper
 
 
-def _auto_init_adjoint(adjoint: Callable[..., Tensor]) -> Callable[..., Tensor]:
+def _auto_init_adjoint(
+    adjoint: Callable[..., Tensor],
+) -> Callable[..., Tensor]:
     """Wrap a subclass ``adjoint`` so it requires the module to be initialized
     first -- its input is an output-plane field, so it cannot infer the input
     geometry and must have seen a forward() / initialize_from_geometry().
@@ -125,25 +132,26 @@ class OpticsModule(RecordingMixin, nn.Module):
 
     Subclassing contract:
 
-    - Implement ``forward(field) -> field`` and, if invertible, ``adjoint(field)``.
-    - Initialization is **automatic**: the module lazily initializes from the input
-      field on the first ``forward``; ``adjoint`` requires a prior ``forward`` (or
-      ``initialize_from_geometry``) because its input carries the *output*-plane
-      geometry. You never call an init/guard yourself.
-    - Build any device/geometry-dependent state (buffers, Parameters, transforms)
-      by overriding ``lazy_init(field)`` -- it runs once, before the first
-      forward/adjoint, with the input geometry available via ``pixel_size_in`` /
-      ``resolution_in`` / ``input_geometry``.
-    - Output sampling defaults to the input (sampling-preserving). To change it,
-      pass ``pixel_size_out`` / ``resolution_out`` to ``super().__init__()`` (when
-      known at construction) or call ``self.set_output_geometry(...)`` in
-      ``lazy_init``.
+    - Implement ``forward(field) -> field`` and, if invertible,
+      ``adjoint(field)``.
+    - Initialization is **automatic**: the module lazily initializes from the
+      input field on the first ``forward``; ``adjoint`` requires a prior
+      ``forward`` (or ``initialize_from_geometry``) because its input carries
+      the *output*-plane geometry. You never call an init/guard yourself.
+    - Build any device/geometry-dependent state (buffers, Parameters,
+      transforms) by overriding ``lazy_init(field)`` -- it runs once, before
+      the first forward/adjoint, with the input geometry available via
+      ``pixel_size_in`` / ``resolution_in`` / ``input_geometry``.
+    - Output sampling defaults to the input (sampling-preserving). To change
+      it, pass ``pixel_size_out`` / ``resolution_out`` to
+      ``super().__init__()`` (when known at construction) or call
+      ``self.set_output_geometry(...)`` in ``lazy_init``.
     """
 
     def __init_subclass__(cls, **kwargs) -> None:
-        # Auto-wrap the subclass's forward/adjoint so initialization is automatic
-        # and symmetric. Only wrap methods the subclass defines itself, and never
-        # double-wrap.
+        # Auto-wrap the subclass's forward/adjoint so initialization is
+        # automatic and symmetric. Only wrap methods the subclass defines
+        # itself, and never double-wrap.
         super().__init_subclass__(**kwargs)
         forward = cls.__dict__.get("forward")
         if forward is not None and forward not in _AUTO_INIT_WRAPPERS:
@@ -159,11 +167,12 @@ class OpticsModule(RecordingMixin, nn.Module):
     ) -> None:
         """
         Args:
-            pixel_size_out: Output pixel size in metres ``(height, width)`` when known
-                at construction. Defaults to None, which preserves the input sampling,
-                or set it later with :meth:`set_output_geometry`.
-            resolution_out: Output resolution in pixels ``(height, width)`` when known
-                at construction. Defaults to None.
+            pixel_size_out: Output pixel size in metres ``(height, width)``
+                when known at construction. Defaults to None, which preserves
+                the input sampling, or set it later with
+                :meth:`set_output_geometry`.
+            resolution_out: Output resolution in pixels ``(height, width)``
+                when known at construction. Defaults to None.
         """
         super().__init__()
         self._pixel_size_out_init = pixel_size_out
@@ -174,13 +183,15 @@ class OpticsModule(RecordingMixin, nn.Module):
         self.initialized = False
 
     def lazy_init(self, complex_amplitude: ComplexAmplitude) -> None:
-        """Build device/geometry-dependent state (buffers, Parameters, transforms).
+        """Build device/geometry-dependent state (buffers, Parameters,
+        transforms).
 
-        Called once, automatically, before the first forward()/adjoint(), with the
-        input geometry available via self.pixel_size_in / resolution_in /
-        input_geometry. The output geometry is already set (to the input, or to the
-        pixel_size_out/resolution_out passed at construction); call
-        self.set_output_geometry(...) here to change it. The base builds nothing.
+        Called once, automatically, before the first forward()/adjoint(), with
+        the input geometry available via self.pixel_size_in / resolution_in /
+        input_geometry. The output geometry is already set (to the input, or to
+        the pixel_size_out/resolution_out passed at construction); call
+        self.set_output_geometry(...) here to change it. The base builds
+        nothing.
         """
         return
 
@@ -192,9 +203,10 @@ class OpticsModule(RecordingMixin, nn.Module):
     ) -> None:
         """Declare the module's output-plane sampling from within lazy_init().
 
-        Call this when the module changes resolution, pixel size or the number of field
-        components. An omitted argument keeps the current default, the input geometry.
-        ``pixel_size`` may be a ``(height, width)`` tuple or a tensor.
+        Call this when the module changes resolution, pixel size or the number
+        of field components. An omitted argument keeps the current default, the
+        input geometry. ``pixel_size`` may be a ``(height, width)`` tuple or a
+        tensor.
         """
         if resolution is not None:
             self._resolution_out = resolution
@@ -225,22 +237,24 @@ class OpticsModule(RecordingMixin, nn.Module):
         if self._resolution_out is None:
             self._resolution_out = self.resolution_in
         if self._number_of_components_out is None:
-            self._number_of_components_out = self.input_geometry.number_of_components
+            self._number_of_components_out = (
+                self.input_geometry.number_of_components
+            )
 
     def _finalize_output_geometry(self) -> None:
-        """Validate the output geometry is set and broadcast the output pixel size
-        across wavelengths.
+        """Validate the output geometry is set and broadcast the output pixel
+        size across wavelengths.
         """
         if self._resolution_out is None or self._pixel_size_out is None:
             raise ValueError(
                 f"{type(self).__name__}: output geometry is unset after "
-                "lazy_init(). Pass pixel_size_out/resolution_out to __init__ or "
-                "call set_output_geometry() in lazy_init()."
+                "lazy_init(). Pass pixel_size_out/resolution_out to __init__ "
+                "or call set_output_geometry() in lazy_init()."
             )
         if self._number_of_components_out not in (SCALAR, VECTOR):
             raise ValueError(
-                f"{type(self).__name__}: an output carries {SCALAR} field component "
-                f"or {VECTOR}, and set_output_geometry() was given "
+                f"{type(self).__name__}: an output carries {SCALAR} field "
+                f"component or {VECTOR}, and set_output_geometry() was given "
                 f"{self._number_of_components_out}."
             )
         if self._pixel_size_out.ndim == 1:
@@ -255,8 +269,8 @@ class OpticsModule(RecordingMixin, nn.Module):
 
     def _lazy_initialize(self, complex_amplitude: ComplexAmplitude) -> None:
         """Initialize from an input-plane field (or probe): record the input
-        geometry, set the default output geometry, let the subclass build its state
-        in lazy_init(), then validate + broadcast the output geometry.
+        geometry, set the default output geometry, let the subclass build its
+        state in lazy_init(), then validate + broadcast the output geometry.
         """
         self._input_geometry = complex_amplitude.geometry
         self.initialized = True
@@ -308,9 +322,9 @@ class OpticsModule(RecordingMixin, nn.Module):
 
     @property
     def is_stochastic(self) -> bool:
-        """Whether :meth:`forward` draws randomness, so two passes can differ. Anything
-        that draws once in :meth:`lazy_init` into a registered buffer stays False, since
-        the draw is then part of the state dict.
+        """Whether :meth:`forward` draws randomness, so two passes can differ.
+        Anything that draws once in :meth:`lazy_init` into a registered buffer
+        stays False, since the draw is then part of the state dict.
         """
         return False
 
@@ -360,14 +374,15 @@ class OpticsModule(RecordingMixin, nn.Module):
 
     @property
     def resolution_out(self) -> tuple[int, int]:
-        """Output resolution in pixels, from the constructor or the first forward pass.
+        """Output resolution in pixels, from the constructor or the first
+        forward pass.
 
         Returns:
             tuple[int, int]: Output resolution (height, width).
 
         Raises:
-            ValueError: The module has not run yet, and its constructor was given no
-                output resolution.
+            ValueError: The module has not run yet, and its constructor was
+                given no output resolution.
         """
         if self._resolution_out is None:
             raise ValueError(
@@ -381,16 +396,16 @@ class OpticsModule(RecordingMixin, nn.Module):
         """How many field components the output carries.
 
         Returns:
-            int: One for a scalar field and three for a field vector. A module that
-            leaves the components alone reports what it was given.
+            int: One for a scalar field and three for a field vector. A module
+            that leaves the components alone reports what it was given.
 
         Raises:
             ValueError: The module has not run yet.
         """
         if self._number_of_components_out is None:
             raise ValueError(
-                "OpticsModule.number_of_components_out is not available until the "
-                "first forward() call."
+                "OpticsModule.number_of_components_out is not available until "
+                "the first forward() call."
             )
         return self._number_of_components_out
 
@@ -433,9 +448,9 @@ class OpticsModule(RecordingMixin, nn.Module):
     ) -> OpticsModule:
         """Rebuild a module saved by :meth:`save`.
 
-        The constructor arguments are replayed first. The module is then initialized
-        from the input geometry in the checkpoint, so its lazily built state exists.
-        Finally, the weights are loaded on top.
+        The constructor arguments are replayed first. The module is then
+        initialized from the input geometry in the checkpoint, so its lazily
+        built state exists. Finally, the weights are loaded on top.
 
         Args:
             path: The file written by :meth:`save`.
@@ -443,23 +458,25 @@ class OpticsModule(RecordingMixin, nn.Module):
 
         Raises:
             TypeError: The checkpoint was written by a different class.
-            NotImplementedError: The checkpoint holds no constructor arguments, since
-                the class is not decorated with :func:`capture_init`.
+            NotImplementedError: The checkpoint holds no constructor arguments,
+                since the class is not decorated with :func:`capture_init`.
         """
         device = resolve_device(device)
-        state: SaveDict = torch.load(path, map_location=device, weights_only=False)
+        state: SaveDict = torch.load(
+            path, map_location=device, weights_only=False
+        )
         _check_checkpoint_class(state, cls, path)
 
         kwargs = state.get("kwargs")
         if kwargs is None:
             raise NotImplementedError(
-                f"{path} holds no constructor arguments, so a {cls.__name__} cannot be "
-                f"rebuilt from it. Decorate {cls.__name__}.__init__ with @capture_init "
-                "and save it again."
+                f"{path} holds no constructor arguments, so a {cls.__name__} "
+                f"cannot be rebuilt from it. Decorate {cls.__name__}.__init__ "
+                "with @capture_init and save it again."
             )
 
-        # map_location has already moved the geometry's tensors, so the module builds
-        # its lazy state on the device the caller asked for.
+        # map_location has already moved the geometry's tensors, so the module
+        # builds its lazy state on the device the caller asked for.
         module = cls(**kwargs)
         module.initialize_from_geometry(state["input_geometry"])
         module.load_state_dict(state["state_dict"])

@@ -10,17 +10,18 @@ from torch import Tensor
 
 from array_api_compat import array_namespace
 
-# The result of comparing a coordinate grid with a number, a bool NumPy array for a
-# NumPy grid and a bool tensor for a tensor grid.
+# The result of comparing a coordinate grid with a number, a bool NumPy array
+# for a NumPy grid and a bool tensor for a tensor grid.
 Mask = TypeVar("Mask")
 Mask_co = TypeVar("Mask_co", covariant=True)
 
 
 class CoordinateGrid(Protocol[Mask_co]):
-    """A NumPy array or a tensor of coordinates, with the operations of the masks.
+    """A NumPy array or a tensor of coordinates, with the operations of the
+    masks.
 
-    The arithmetic returns a grid with the same mask type, and a comparison with a
-    number returns the mask.
+    The arithmetic returns a grid with the same mask type, and a comparison
+    with a number returns the mask.
     """
 
     def __add__(self, other: Any, /) -> CoordinateGrid[Mask_co]: ...
@@ -52,7 +53,9 @@ def rectangular_mask(
         Mask: True inside the rectangle, as a bool array of the kind of ``x``.
     """
     xp = array_namespace(x, y)
-    return (xp.abs(x - shift_x) < width / 2) & (xp.abs(y - shift_y) < height / 2)
+    return (xp.abs(x - shift_x) < width / 2) & (
+        xp.abs(y - shift_y) < height / 2
+    )
 
 
 def elliptical_mask(
@@ -78,7 +81,9 @@ def elliptical_mask(
     Returns:
         Mask: True inside the ellipse, as a bool array of the kind of ``x``.
     """
-    return ((x - shift_x) / radius_x) ** 2 + ((y - shift_y) / radius_y) ** 2 < 1.0
+    return ((x - shift_x) / radius_x) ** 2 + (
+        (y - shift_y) / radius_y
+    ) ** 2 < 1.0
 
 
 def circular_mask(
@@ -106,7 +111,8 @@ def circular_mask(
 def disc_mask(
     shape: tuple[int, int], center: tuple[float, float], radius: float
 ) -> NDArray:
-    """Boolean pixel mask, True inside the disc of ``radius`` around ``center``.
+    """Boolean pixel mask, True inside the disc of ``radius`` around
+    ``center``.
 
     Args:
         shape: Image shape ``(height, width)``.

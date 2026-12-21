@@ -21,7 +21,9 @@ NUMBER_OF_HOLOGRAMS = 5
 
 
 def _model() -> SLMCZT:
-    """A chirp-z model with a Gaussian beam, run once so its field has parameters."""
+    """A chirp-z model with a Gaussian beam, run once so its field has
+    parameters.
+    """
     geometry = FieldGeometry(
         resolution=SLM_RESOLUTION,
         pixel_size=torch.tensor([12.5e-6, 12.5e-6]),
@@ -30,7 +32,8 @@ def _model() -> SLMCZT:
     x, y = geometry.get_spatial_grid()
     beam = ComplexAmplitude.from_geometry(
         geometry,
-        data=gaussian_beam_intensity(x, y, beam_radius_major=1.5e-4).sqrt() + 0j,
+        data=gaussian_beam_intensity(x, y, beam_radius_major=1.5e-4).sqrt()
+        + 0j,
     )
     model = SLMCZT(
         input_geometry=geometry,
@@ -45,9 +48,9 @@ def _model() -> SLMCZT:
 
 
 def test_the_cost_compares_the_root_intensities_over_the_region() -> None:
-    """The cost is half the sum of squares of ``sqrt(I_model) - sqrt(I_frame)`` at the
-    pixels of an elliptical region, with each intensity scaled to mean 1 over the
-    region. The frames carry no band, so the noise floor is zero.
+    """The cost is half the sum of squares of ``sqrt(I_model) - sqrt(I_frame)``
+    at the pixels of an elliptical region, with each intensity scaled to mean 1
+    over the region. The frames carry no band, so the noise floor is zero.
     """
     model = _model()
     generator = torch.Generator().manual_seed(0)
@@ -63,12 +66,18 @@ def test_the_cost_compares_the_root_intensities_over_the_region() -> None:
             ),
             torch.rand(CAMERA_RESOLUTION, generator=generator),
         )
-    fitter = ModelFitter(model, frames, parameters=model.slm_field.parameters())
+    fitter = ModelFitter(
+        model, frames, parameters=model.slm_field.parameters()
+    )
 
-    (cost,) = fitter.fit_levenberg_marquardt(steps=0, chunk_size=2, verbose=False)
+    (cost,) = fitter.fit_levenberg_marquardt(
+        steps=0, chunk_size=2, verbose=False
+    )
 
     with torch.no_grad():
-        predicted = fitter.predicted_fields(frames.levels).abs()[:, region] ** 2
+        predicted = (
+            fitter.predicted_fields(frames.levels).abs()[:, region] ** 2
+        )
     measured = frames.frames.clamp(min=0.0)[:, region]
     pixel_count = int(region.sum())
     predicted = predicted / predicted.sum(dim=-1, keepdim=True) * pixel_count

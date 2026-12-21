@@ -19,11 +19,15 @@ if TYPE_CHECKING:
 INTENSITY_MSE_SCALE = 1e12
 
 # A field at the image plane, complex or, for an amplitude-only field, real.
-ImagePlaneField = Complex[torch.Tensor, "... H W"] | Float[torch.Tensor, "... H W"]
+ImagePlaneField = (
+    Complex[torch.Tensor, "... H W"] | Float[torch.Tensor, "... H W"]
+)
 
 
 def smallest_divisor(tensor: torch.Tensor) -> float:
-    """The smallest value it is safe to divide ``tensor`` by, for its own dtype."""
+    """The smallest value it is safe to divide ``tensor`` by, for its own
+    dtype.
+    """
     return torch.finfo(tensor.dtype).smallest_normal
 
 
@@ -45,10 +49,11 @@ def masked_intensity_mse(
     mask: torch.Tensor,
     region_pixel_count: float,
 ) -> Float[torch.Tensor, ""]:
-    """Squared error between a predicted and a measured intensity over a region.
+    """Squared error between a predicted and a measured intensity over a
+    region.
 
-    Both are masked and normalized to unit sum first, so the comparison is of intensity
-    distribution rather than absolute counts.
+    Both are masked and normalized to unit sum first, so the comparison is of
+    intensity distribution rather than absolute counts.
 
     Args:
         field: Predicted complex field, ``(batch, height, width)``.
@@ -80,9 +85,10 @@ def masked_intensity_mse(
 class LossFunction:
     """A term measuring a predicted field, addable to other terms.
 
-    Terms compose with ``+``, which is how a data term and a prior are combined, or how
-    several hologram-search costs are weighted against one another. Each term carries
-    its own ``scale``, so a sum needs none of its own.
+    Terms compose with ``+``, which is how a data term and a prior are
+    combined, or how several hologram-search costs are weighted against one
+    another. Each term carries its own ``scale``, so a sum needs none of its
+    own.
     """
 
     name: str = ""
@@ -100,15 +106,20 @@ class LossFunction:
         field: ImagePlaneField | None = None,
         target: torch.Tensor | None = None,
     ) -> Float[torch.Tensor, ""]:
-        """The unweighted cost, which ``__call__`` scales. Implemented by every term."""
+        """The unweighted cost, which ``__call__`` scales. Implemented by every
+        term.
+        """
         raise NotImplementedError(
             f"evaluate has not been implemented for {type(self).__name__}."
         )
 
     def components(
-        self, field: torch.Tensor | None = None, target: torch.Tensor | None = None
+        self,
+        field: torch.Tensor | None = None,
+        target: torch.Tensor | None = None,
     ) -> dict[str, torch.Tensor]:
-        """The named parts this term is made of, whose sum is what ``__call__`` returns.
+        """The named parts this term is made of, whose sum is what ``__call__``
+        returns.
 
         Args:
             field: Predicted field, as :meth:`__call__` takes it.
@@ -140,7 +151,9 @@ class SumOfLosses(LossFunction):
         return merged
 
     def components(
-        self, field: torch.Tensor | None = None, target: torch.Tensor | None = None
+        self,
+        field: torch.Tensor | None = None,
+        target: torch.Tensor | None = None,
     ) -> dict[str, torch.Tensor]:
         parts = self._term_components(field, target)
         if self.scale == 1.0:
@@ -152,7 +165,9 @@ class SumOfLosses(LossFunction):
         field: ImagePlaneField | None = None,
         target: torch.Tensor | None = None,
     ) -> Float[torch.Tensor, ""]:
-        return reduce(operator.add, self._term_components(field, target).values())
+        return reduce(
+            operator.add, self._term_components(field, target).values()
+        )
 
     def __add__(self, other: LossFunction) -> SumOfLosses:
         return SumOfLosses(*self.terms, other)
@@ -170,11 +185,13 @@ def _unused_label(labels: dict[str, torch.Tensor], label: str) -> str:
 
 
 class MaskedIntensityMSE(LossFunction):
-    """Error between the predicted intensity and the measured frame, over a region.
+    """Error between the predicted intensity and the measured frame, over a
+    region.
 
-    :class:`LossIntensityMSE` measures the same quantity against a fixed target held
-    construction rather than a measured frame per batch, and without the region scaling
-    (see :func:`masked_intensity_mse`), so the two are not interchangeable weights.
+    :class:`LossIntensityMSE` measures the same quantity against a fixed target
+    held construction rather than a measured frame per batch, and without the
+    region scaling (see :func:`masked_intensity_mse`), so the two are not
+    interchangeable weights.
     """
 
     name = "intensity mse"
@@ -182,8 +199,8 @@ class MaskedIntensityMSE(LossFunction):
     def __init__(self, mask: torch.Tensor, scale: float = 1.0) -> None:
         """
         Args:
-            mask: Region of interest, already cropped to its bounding box and in the
-                model's dtype and device.
+            mask: Region of interest, already cropped to its bounding box and
+                in the model's dtype and device.
             scale: Weight of this term.
         """
         self.mask: torch.Tensor = mask
@@ -197,8 +214,8 @@ class MaskedIntensityMSE(LossFunction):
     ) -> Float[torch.Tensor, ""]:
         if target is None:
             raise ValueError(
-                "MaskedIntensityMSE measures against a measured frame, and none was "
-                "given."
+                "MaskedIntensityMSE measures against a measured frame, and "
+                "none was given."
             )
         return masked_intensity_mse(
             _measured_field(field, "MaskedIntensityMSE"),
@@ -211,18 +228,20 @@ class MaskedIntensityMSE(LossFunction):
 class PhaseSmoothness(LossFunction):
     """Penalize structure in the SLM-plane phase.
 
-    An SLM-plane field stored one value per pixel can fit the speckle with a rough,
-    unphysical solution, so it needs a prior. A parameterization that is band limited by
-    construction, such as a compact point spread function kernel, does not, and simply
-    goes without one.
+    An SLM-plane field stored one value per pixel can fit the speckle with a
+    rough, unphysical solution, so it needs a prior. A parameterization that is
+    band limited by construction, such as a compact point spread function
+    kernel, does not, and simply goes without one.
 
-    Ignores ``field`` and ``target``: it reads the field module it was built on, which
-    is what makes it addable to a data term.
+    Ignores ``field`` and ``target``: it reads the field module it was built
+    on, which is what makes it addable to a data term.
     """
 
     name = "phase smoothness"
 
-    def __init__(self, slm_field: PixelwiseSLMField, scale: float = 1e-3) -> None:
+    def __init__(
+        self, slm_field: PixelwiseSLMField, scale: float = 1e-3
+    ) -> None:
         """
         Args:
             slm_field: The field module being fitted, carrying ``phase``.
@@ -242,14 +261,16 @@ class PhaseSmoothness(LossFunction):
 class AmplitudeSmoothness(LossFunction):
     """Penalize structure in the SLM-plane amplitude.
 
-    The amplitude counterpart of :class:`PhaseSmoothness`, and the other half of the
-    prior a per-pixel field needs. Weighted separately, since the two quantities are
-    independent.
+    The amplitude counterpart of :class:`PhaseSmoothness`, and the other half
+    of the prior a per-pixel field needs. Weighted separately, since the two
+    quantities are independent.
     """
 
     name = "amplitude smoothness"
 
-    def __init__(self, slm_field: PixelwiseSLMField, scale: float = 1e-3) -> None:
+    def __init__(
+        self, slm_field: PixelwiseSLMField, scale: float = 1e-3
+    ) -> None:
         """
         Args:
             slm_field: The field module being fitted, carrying ``amplitude``.
@@ -263,7 +284,8 @@ class AmplitudeSmoothness(LossFunction):
         field: ImagePlaneField | None = None,
         target: torch.Tensor | None = None,
     ) -> Float[torch.Tensor, ""]:
-        # Scale-free, so the weight means the same thing at any beam brightness.
+        # Scale-free, so the weight means the same thing at any beam
+        # brightness.
         unit_amplitude = self.slm_field.amplitude.abs()
         mean_amplitude = unit_amplitude.mean()
         unit_amplitude = unit_amplitude / mean_amplitude.clamp_min(
@@ -272,7 +294,9 @@ class AmplitudeSmoothness(LossFunction):
         return gradient_loss(unit_amplitude)
 
 
-def gradient_loss(input: torch.Tensor, aperture_relative: bool = True) -> torch.Tensor:
+def gradient_loss(
+    input: torch.Tensor, aperture_relative: bool = True
+) -> torch.Tensor:
     """Mean squared finite difference, measured across the aperture by default.
 
     Args:
@@ -288,10 +312,11 @@ def gradient_loss(input: torch.Tensor, aperture_relative: bool = True) -> torch.
 
 
 class LossIntensityMSE(LossFunction):
-    """Squared error between the produced and target intensity, over the signal region.
+    """Squared error between the produced and target intensity, over the signal
+    region.
 
-    Compares intensity alone and says nothing about phase, so a retrieval driven by
-    this term is free to choose whatever image-plane phase suits it.
+    Compares intensity alone and says nothing about phase, so a retrieval
+    driven by this term is free to choose whatever image-plane phase suits it.
     """
 
     def __init__(
@@ -300,7 +325,8 @@ class LossIntensityMSE(LossFunction):
         signal_mask: torch.Tensor,
         scale: float = INTENSITY_MSE_SCALE,
     ) -> None:
-        """Amplitude-only cost function from https://doi.org/10.1364/OE.22.026548.
+        """Amplitude-only cost function from
+        https://doi.org/10.1364/OE.22.026548.
 
         Args:
             target_intensity: Target intensity pattern.
@@ -319,7 +345,8 @@ class LossIntensityMSE(LossFunction):
         field: ImagePlaneField | None = None,
         target: torch.Tensor | None = None,
     ) -> Float[torch.Tensor, ""]:
-        """Calculate the loss based on the complex amplitude at the image plane.
+        """Calculate the loss based on the complex amplitude at the image
+        plane.
 
         Args:
             field: Complex amplitude at the image plane.
@@ -337,11 +364,12 @@ class LossIntensityMSE(LossFunction):
 class LossFidelity(LossFunction):
     """Overlap of the produced field with a target amplitude and phase.
 
-    Measures amplitude and phase together, so unlike :class:`LossIntensityMSE` it
-    constrains the image-plane phase as well.
+    Measures amplitude and phase together, so unlike :class:`LossIntensityMSE`
+    it constrains the image-plane phase as well.
 
-    Equation (5) of https://doi.org/10.1364/OE.25.011692, where the intensity and the
-    target are each normalized over the signal region before being overlapped.
+    Equation (5) of https://doi.org/10.1364/OE.25.011692, where the intensity
+    and the target are each normalized over the signal region before being
+    overlapped.
     """
 
     def __init__(
@@ -351,7 +379,8 @@ class LossFidelity(LossFunction):
         signal_mask: torch.Tensor,
         scale: float = 1e12,
     ) -> None:
-        """Phase and amplitude cost function from https://doi.org/10.1364/OE.25.011692.
+        """Phase and amplitude cost function from
+        https://doi.org/10.1364/OE.25.011692.
 
         Args:
             target_intensity: Target intensity pattern.
@@ -391,9 +420,9 @@ class LossFidelity(LossFunction):
             * (phase_out - self.target_phase).cos()
         ).sum()
         power_out = ((amplitude_out * self.signal_mask) ** 2).sum()
-        overlap = overlap / (self.target_intensity.sum() * power_out).sqrt().clamp_min(
-            torch.finfo(amplitude_out.dtype).tiny
-        )
+        overlap = overlap / (
+            self.target_intensity.sum() * power_out
+        ).sqrt().clamp_min(torch.finfo(amplitude_out.dtype).tiny)
 
         return (1 - overlap) ** 2
 
@@ -410,7 +439,8 @@ class LossAbsoluteFidelity(LossFunction):
     ) -> None:
         """
         Args:
-            target_intensity: Target intensity in the same units the model produces.
+            target_intensity: Target intensity in the same units the model
+                produces.
             target_phase: Target phase in radians.
             signal_mask: Binary mask containing the signal region.
             scale: Weight of this term.
@@ -418,7 +448,9 @@ class LossAbsoluteFidelity(LossFunction):
         self.signal_mask = signal_mask
         self.target_intensity = target_intensity * signal_mask
         self.target_field = (
-            self.target_intensity.sqrt() * torch.exp(1j * target_phase) * signal_mask
+            self.target_intensity.sqrt()
+            * torch.exp(1j * target_phase)
+            * signal_mask
         )
 
         total = self.target_intensity.sum()
@@ -453,8 +485,8 @@ class LossAbsoluteFidelity(LossFunction):
 class LossEfficiency(LossFunction):
     """The fraction of the total power that misses the signal region.
 
-    Costs light thrown outside the target, so adding this term to a shape term trades
-    accuracy inside the region against how much power reaches it.
+    Costs light thrown outside the target, so adding this term to a shape term
+    trades accuracy inside the region against how much power reaches it.
     """
 
     def __init__(
@@ -491,7 +523,7 @@ class LossEfficiency(LossFunction):
         field = _measured_field(field, "LossEfficiency")
         intensity = field_intensity(field)
         efficiency = (intensity * self.signal_mask).sum() / self.total_power
-        return (1 - efficiency)
+        return 1 - efficiency
 
 
 class LossVorticity(LossFunction):
@@ -510,18 +542,22 @@ class LossVorticity(LossFunction):
     ) -> Float[torch.Tensor, ""]:
         field = _measured_field(field, "LossVorticity")
         _reject_field_vector(field, "LossVorticity")
-        field = field.as_tensor() if isinstance(field, SupportsAsTensor) else field
+        field = (
+            field.as_tensor() if isinstance(field, SupportsAsTensor) else field
+        )
         intensity = field_intensity(field) + 1e-12
         _, gradient_x = torch.gradient(field.conj(), dim=(-2, -1))
         gradient_y, _ = torch.gradient(field, dim=(-2, -1))
-        vorticity = 1 / (2 * torch.pi) * (gradient_x * gradient_y).imag / intensity
+        vorticity = (
+            1 / (2 * torch.pi) * (gradient_x * gradient_y).imag / intensity
+        )
         vorticity = vorticity * self.target_intensity
         return (vorticity**2).sum()
 
 
-
-
-def _measured_field(field: ImagePlaneField | None, name: str) -> ImagePlaneField:
+def _measured_field(
+    field: ImagePlaneField | None, name: str
+) -> ImagePlaneField:
     """The image-plane field a cost measures.
 
     Args:
@@ -535,7 +571,9 @@ def _measured_field(field: ImagePlaneField | None, name: str) -> ImagePlaneField
         ValueError: No field was given.
     """
     if field is None:
-        raise ValueError(f"{name} measures an image-plane field, and none was given.")
+        raise ValueError(
+            f"{name} measures an image-plane field, and none was given."
+        )
     return field
 
 
@@ -551,18 +589,18 @@ def _reject_field_vector(field: Any, name: str) -> None:
     """
     if getattr(field, "is_vector", False):
         raise ValueError(
-            f"{name} measures a field against a target amplitude and phase, and a "
-            "field vector carries three of each. Take one component with "
-            "component(), or use an intensity cost, which sums them."
+            f"{name} measures a field against a target amplitude and phase, "
+            "and a field vector carries three of each. Take one component "
+            "with component(), or use an intensity cost, which sums them."
         )
 
 
 def field_intensity(field: ImagePlaneField) -> Float[torch.Tensor, "... H W"]:
     """``|E|**2``, taken from the field's own intensity when it has one.
 
-    A :class:`~hologradpy.optics.complex_amplitude.ComplexAmplitude` computes it as
-    ``real**2 + imag**2``, which stays differentiable at a zero pixel where ``abs()``
-    does not.
+    A :class:`~hologradpy.optics.complex_amplitude.ComplexAmplitude` computes
+    it as ``real**2 + imag**2``, which stays differentiable at a zero pixel
+    where ``abs()`` does not.
 
     Args:
         field: The image-plane field.
@@ -577,11 +615,12 @@ def field_intensity(field: ImagePlaneField) -> Float[torch.Tensor, "... H W"]:
 class LossAbsoluteIntensityMSE(LossFunction):
     """Squared error against a target read in absolute units.
 
-    Neither the target nor the produced intensity is renormalized, so the cost keeps an
-    absolute reference and light that leaves the simulated window is penalized.
+    Neither the target nor the produced intensity is renormalized, so the cost
+    keeps an absolute reference and light that leaves the simulated window is
+    penalized.
 
-    The target is used as given. Its absolute level is the statement of how much power
-    should land in the shape, so scale it before passing it in.
+    The target is used as given. Its absolute level is the statement of how
+    much power should land in the shape, so scale it before passing it in.
     """
 
     def __init__(
@@ -592,18 +631,23 @@ class LossAbsoluteIntensityMSE(LossFunction):
     ) -> None:
         """
         Args:
-            target_intensity: Target intensity in the same units the model produces.
+            target_intensity: Target intensity in the same units the model
+                produces.
             signal_mask: Binary mask containing the signal region.
-            scale: Weight of this term. Derived from the target when None, so the cost
-                carries the same magnitude as :class:`LossIntensityMSE` at the point
-                where the produced power matches the target's.
+            scale: Weight of this term. Derived from the target when None, so
+                the cost carries the same magnitude as
+                :class:`LossIntensityMSE` at the point where the produced power
+                matches the target's.
         """
         self.signal_mask = signal_mask
         self.target_intensity = target_intensity * signal_mask
 
         total = self.target_intensity.sum()
         self.scale: float = (
-            float(INTENSITY_MSE_SCALE / total.clamp_min(smallest_divisor(total)) ** 2)
+            float(
+                INTENSITY_MSE_SCALE
+                / total.clamp_min(smallest_divisor(total)) ** 2
+            )
             if scale is None
             else scale
         )

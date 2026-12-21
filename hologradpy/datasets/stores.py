@@ -1,6 +1,6 @@
-"""The file a set is written to holds one ASDF tree and one streamed block. ASDF
-allows a single streamed block and it must be last, so everything else, the record
-included, is known before the first frame.
+"""The file a set is written to holds one ASDF tree and one streamed block.
+ASDF allows a single streamed block and it must be last, so everything else,
+the record included, is known before the first frame.
 """
 
 from __future__ import annotations
@@ -63,12 +63,14 @@ class _Series(Protocol):
 
 class CapturedSample(TypedDict):
     """A camera frame, and the SLM levels that produced it when an SLM did."""
+
     camera_image: NDArray[np.float32]
     slm_levels: NotRequired[NDArray]
 
 
 class RetrievalSample(TypedDict):
     """One pattern from partway through a phase retrieval."""
+
     slm_fraction: NDArray[np.float32]
 
 
@@ -100,8 +102,12 @@ class _SampleStore:
         frame_dtype: DTypeLike,
         **state: Any,
     ) -> StoreType:
-        """Write everything but the streamed series, and hold the file open for it."""
-        tree[_BLOCK_NAMES[streaming]] = asdf.Stream(list(frame_shape), frame_dtype)
+        """Write everything but the streamed series, and hold the file open for
+        it.
+        """
+        tree[_BLOCK_NAMES[streaming]] = asdf.Stream(
+            list(frame_shape), frame_dtype
+        )
 
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -113,8 +119,8 @@ class _SampleStore:
         """Append one frame of the streamed series, and return its index."""
         if self._handle is None:
             raise RuntimeError(
-                f"{self.path} is not open for appending. Build one with capture() to "
-                "stream into."
+                f"{self.path} is not open for appending. Build one with "
+                "capture() to stream into."
             )
         frame = np.ascontiguousarray(frame, dtype=self._frame_dtype)
         self._handle.write(frame.tobytes())
@@ -127,12 +133,12 @@ class _SampleStore:
     def open(cls: type[StoreType], path: str | os.PathLike) -> StoreType:
         """Open a store for reading.
 
-        Memory-mapped and lazily loaded, so opening a large set costs no more than
-        reading its header and one sample costs one frame.
+        Memory-mapped and lazily loaded, so opening a large set costs no more
+        than reading its header and one sample costs one frame.
 
         Raises:
-            TypeError: when the file holds an older record that misses a required
-                field, with no ``_migrate`` to add it.
+            TypeError: when the file holds an older record that misses a
+                required field, with no ``_migrate`` to add it.
         """
         with converter_errors_raised():
             file = asdf.open(str(Path(path)), lazy_load=True, memmap=True)
@@ -154,8 +160,8 @@ class _SampleStore:
     def _require_file(self) -> asdf.AsdfFile:
         if self._file is None:
             raise RuntimeError(
-                f"{self.path} is open for writing, not reading. Close it and reopen "
-                "with open()."
+                f"{self.path} is open for writing, not reading. Close it and "
+                "reopen with open()."
             )
         return self._file
 
@@ -167,8 +173,10 @@ class _SampleStore:
         if self._file is not None:
             self._file.close()
             self._file = None
-            # Closing is not enough as the mapping survives in a reference cycle.
-            # Until the collector breaks it, Windows refuses to move or delete the file.
+            # Closing is not enough as the mapping survives in a reference
+            # cycle.
+            # Until the collector breaks it, Windows refuses to move or delete
+            # the file.
             gc.collect()
 
     def __enter__(self: StoreType) -> StoreType:
@@ -184,8 +192,8 @@ StoreType = TypeVar("StoreType", bound=_SampleStore)
 class CaptureStore(_SampleStore):
     """Camera frames, and the SLM levels that produced them when an SLM did.
 
-    The record describing the capture travels in the same file, so one path is the whole
-    dataset.
+    The record describing the capture travels in the same file, so one path is
+    the whole dataset.
     """
 
     def __init__(
@@ -209,24 +217,26 @@ class CaptureStore(_SampleStore):
 
         Args:
             path: The file to write.
-            record: What describes the capture. Written now, so it has to be complete
-                before the first frame: anything the capture would learn late, an
-                exposure or a region, is measured ahead of this call.
+            record: What describes the capture. Written now, so it has to be
+                complete before the first frame: anything the capture would
+                learn late, an exposure or a region, is measured ahead of this
+                call.
             frame_shape: ``(height, width)`` of one camera frame.
-            slm_levels: The patterns to display, known up front because the tree is
-                written before the first frame streams. None for a capture without an
-                SLM.
-            phase_bitdepth: The depth those levels were quantized at. With None, the
-                store records no depth and keeps any levels as 8-bit.
-            frame_dtype: What one frame is stored as. The default is wide enough for any
-                camera this drives.
+            slm_levels: The patterns to display, known up front because the
+                tree is written before the first frame streams. None for a
+                capture without an SLM.
+            phase_bitdepth: The depth those levels were quantized at. With
+                None, the store records no depth and keeps any levels as 8-bit.
+            frame_dtype: What one frame is stored as. The default is wide
+                enough for any camera this drives.
 
         Returns:
-            CaptureStore: Open for appending. Close it, or use it as a context manager.
+            CaptureStore: Open for appending. Close it, or use it as a context
+            manager.
 
         Raises:
-            ValueError: The levels change when stored at their depth, for example
-                levels above 255 without ``phase_bitdepth``.
+            ValueError: The levels change when stored at their depth, for
+                example levels above 255 without ``phase_bitdepth``.
         """
         tree = _tree(record, phase_bitdepth)
         if slm_levels is not None:
@@ -253,12 +263,12 @@ class CaptureStore(_SampleStore):
         phase_bitdepth: int | None = None,
         frame_dtype: DTypeLike = SAMPLE_DTYPE,
     ) -> Path:
-        """Write a complete capture in one call, for one that fits in memory. Without
-        ``slm_levels``, the file holds the frames and the record only.
+        """Write a complete capture in one call, for one that fits in memory.
+        Without ``slm_levels``, the file holds the frames and the record only.
 
         Raises:
-            ValueError: The levels change when stored at their depth, for example
-                levels above 255 without ``phase_bitdepth``.
+            ValueError: The levels change when stored at their depth, for
+                example levels above 255 without ``phase_bitdepth``.
         """
         tree = _tree(record, phase_bitdepth)
         tree[_BLOCK_NAMES["camera_image"]] = _stack(
@@ -275,11 +285,15 @@ class CaptureStore(_SampleStore):
         return path
 
     def read(self, index: int) -> CapturedSample:
-        """One frame, and the levels that produced it when the capture holds levels."""
+        """One frame, and the levels that produced it when the capture holds
+        levels.
+        """
         camera_images = self._series("camera_image")
         if camera_images is None:
             raise ValueError(f"{self.path} holds no camera images.")
-        sample: CapturedSample = {"camera_image": np.array(camera_images[index])}
+        sample: CapturedSample = {
+            "camera_image": np.array(camera_images[index])
+        }
         slm_levels = self._series("slm_levels")
         if slm_levels is not None:
             sample["slm_levels"] = np.array(slm_levels[index])
@@ -287,7 +301,9 @@ class CaptureStore(_SampleStore):
 
     @property
     def phase_bitdepth(self) -> int | None:
-        """The depth the stored levels were quantized at, None when none was given."""
+        """The depth the stored levels were quantized at, None when none was
+        given.
+        """
         if self._file is None:
             return self._phase_bitdepth
         return self._file.tree.get(PHASE_BITDEPTH_KEY)
@@ -333,16 +349,19 @@ class RetrievalStepStore(_SampleStore):
 
 
 def _realised(value: Any) -> Any:
-    """Read a lazily loaded value in, so it outlives the file it came from. Only ASDF's
-    own lazy array type is converted. Tensors and complex amplitudes are already read in
-    by their converters, and everything else is left as it is.
+    """Read a lazily loaded value in, so it outlives the file it came from.
+    Only ASDF's own lazy array type is converted. Tensors and complex
+    amplitudes are already read in by their converters, and everything else is
+    left as it is.
     """
     if isinstance(value, NDArrayType):
         return np.array(value)
     if is_dataclass(value) and not isinstance(value, type):
         for entry in fields(value):
             # Set through object, since most records are frozen.
-            object.__setattr__(value, entry.name, _realised(getattr(value, entry.name)))
+            object.__setattr__(
+                value, entry.name, _realised(getattr(value, entry.name))
+            )
         return value
     if isinstance(value, list):
         return [_realised(item) for item in value]
@@ -354,7 +373,9 @@ def _realised(value: Any) -> Any:
 
 
 def _dtype_for(
-    series: str, phase_bitdepth: int | None, frame_dtype: DTypeLike = SAMPLE_DTYPE
+    series: str,
+    phase_bitdepth: int | None,
+    frame_dtype: DTypeLike = SAMPLE_DTYPE,
 ) -> DTypeLike:
     if series == "slm_levels":
         return level_dtype(phase_bitdepth or 8)
@@ -378,15 +399,17 @@ def _stack(
     """The series as one array, in the width the samples justify.
 
     Raises:
-        ValueError: SLM levels change when stored in the width of ``phase_bitdepth``,
-            for example levels above 255 without a depth.
+        ValueError: SLM levels change when stored in the width of
+            ``phase_bitdepth``, for example levels above 255 without a depth.
     """
     stacked = np.stack([np.asarray(a) for a in arrays])
-    stored = np.asarray(stacked, dtype=_dtype_for(series, phase_bitdepth, frame_dtype))
+    stored = np.asarray(
+        stacked, dtype=_dtype_for(series, phase_bitdepth, frame_dtype)
+    )
     if series == "slm_levels" and not np.array_equal(stored, stacked):
         raise ValueError(
-            f"The SLM levels span {stacked.min()} to {stacked.max()}, and storing them "
-            f"as {stored.dtype} changes them. Give the depth they were quantized at as "
-            "phase_bitdepth."
+            f"The SLM levels span {stacked.min()} to {stacked.max()}, and "
+            f"storing them as {stored.dtype} changes them. Give the depth "
+            "they were quantized at as phase_bitdepth."
         )
     return stored

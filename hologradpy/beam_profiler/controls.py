@@ -22,8 +22,8 @@ _SET_FRACTION = 0.9
 _EXPOSURE_DECIMALS = 3
 # The width of the controls beside the image, in screen pixels.
 _CONTROLS_WIDTH = 330
-# Parameters that only the Parameters table lists, by key: label, unit, and the unit's
-# size in SI units.
+# Parameters that only the Parameters table lists, by key: label, unit, and the
+# unit's size in SI units.
 _TABLE_ONLY = {
     "beam_radius_along": ("Radius along", "\N{MICRO SIGN}m", 1e-6),
     "beam_radius_across": ("Radius across", "\N{MICRO SIGN}m", 1e-6),
@@ -37,15 +37,16 @@ _TABLE_DIAMETERS = {
 
 
 class _Controls:
-    """The controls beside the image of the profiler's window: the click buttons, the
-    Camera, Fitting, Markers and Settings tabs, the fit's numbers and the status.
+    """The controls beside the image of the profiler's window: the click
+    buttons, the Camera, Fitting, Markers and Settings tabs, the fit's numbers
+    and the status.
 
     Attributes:
         widget: The panel that holds the controls.
         track_button: Track spot, which starts the fit at a clicked spot.
         marker_button: Add marker..., which adds a marker at a clicked point.
-        lines_button: Profile lines, which shows the profiles along two lines that a
-            click crosses.
+        lines_button: Profile lines, which shows the profiles along two lines
+            that a click crosses.
         colormaps: The Colormap box.
         auto_levels: The Auto box of the colour range.
         log_levels: The Log box of the colour range.
@@ -61,7 +62,8 @@ class _Controls:
         fit_beam: The Fit beam box.
         fits: The Fit box.
         parameter_table: The Parameters table.
-        rms_width: The RMS plateau box, in micrometres, at 0 for the fitted plateau.
+        rms_width: The RMS plateau box, in micrometres, at 0 for the fitted
+            plateau.
         diameters: The Diameters box.
         residual_shown: The Residual box.
         ellipse_shown: The Show ellipse box.
@@ -77,8 +79,8 @@ class _Controls:
         load_settings_button: Load settings...
         numbers: The fit's numbers.
         status: The status line.
-        table_rows: The Parameters table's rows: each parameter's key, its label, and
-            the factor from its shown value to its stored value.
+        table_rows: The Parameters table's rows: each parameter's key, its
+            label, and the factor from its shown value to its stored value.
         parameter_items: The value item and the Fit box item of each row of the
             Parameters table.
     """
@@ -90,12 +92,13 @@ class _Controls:
         camera_names: Sequence[str],
         fit_names: Sequence[str],
     ) -> None:
-        """Build the panel beside the image: the click buttons, the Camera, Fitting,
-        Markers and Settings tabs, the fit's numbers and the status.
+        """Build the panel beside the image: the click buttons, the Camera,
+        Fitting, Markers and Settings tabs, the fit's numbers and the status.
 
         Args:
-            guarded: The window's wrapper of a slot, which closes the window on an
-                exception. It wraps the slots that connect the controls to each other.
+            guarded: The window's wrapper of a slot, which closes the window on
+                an exception. It wraps the slots that connect the controls to
+                each other.
             markers_tab: The Markers tab.
             camera_names: The names of the cameras, for the Camera box.
             fit_names: The names of the fits, for the Fit box.
@@ -105,20 +108,28 @@ class _Controls:
             tuple[QtWidgets.QTableWidgetItem, QtWidgets.QTableWidgetItem]
         ] = []
         self.track_button = QtWidgets.QPushButton("Track spot")
-        self.marker_button = QtWidgets.QPushButton("Add marker\N{HORIZONTAL ELLIPSIS}")
+        self.marker_button = QtWidgets.QPushButton(
+            "Add marker\N{HORIZONTAL ELLIPSIS}"
+        )
         self.lines_button = QtWidgets.QPushButton("Profile lines")
         clicks = QtWidgets.QHBoxLayout()
-        for button in (self.track_button, self.marker_button, self.lines_button):
+        for button in (
+            self.track_button,
+            self.marker_button,
+            self.lines_button,
+        ):
             button.setCheckable(True)
             clicks.addWidget(button)
         for button, other in (
             (self.track_button, self.marker_button),
             (self.marker_button, self.track_button),
         ):
-            button.toggled.connect(guarded(partial(self._release_other, other=other)))
+            button.toggled.connect(
+                guarded(partial(self._release_other, other=other))
+            )
         tabs = QtWidgets.QTabWidget()
-        # The style sheet finds these tabs by their name, and draws their pages on a
-        # rounded card.
+        # The style sheet finds these tabs by their name, and draws their pages
+        # on a rounded card.
         tabs.setObjectName("panel_tabs")
         for page, label in (
             (self._build_camera_tab(), "Camera"),
@@ -126,8 +137,8 @@ class _Controls:
             (markers_tab, "Markers"),
             (self._build_settings_tab(camera_names), "Settings"),
         ):
-            # The style sheet sets the tabs on the card's top edge, so each page starts
-            # 18 px down, 9 px more than Qt's default.
+            # The style sheet sets the tabs on the card's top edge, so each
+            # page starts 18 px down, 9 px more than Qt's default.
             page.setContentsMargins(0, 9, 0, 0)
             tabs.addTab(page, label)
         self.numbers = QtWidgets.QLabel()
@@ -146,15 +157,17 @@ class _Controls:
         layout.addStretch(1)
 
     def _build_camera_tab(self) -> QtWidgets.QWidget:
-        """Return the Camera tab: the colormap, the colour range, the frames averaged,
-        the exposure, the gain, and the buttons that act on the camera.
+        """Return the Camera tab: the colormap, the colour range, the frames
+        averaged, the exposure, the gain, and the buttons that act on the
+        camera.
         """
         self.colormaps = QtWidgets.QComboBox()
         self.colormaps.addItems(_COLORMAPS)
         self.colormaps.setCurrentText(INTENSITY_CMAP)
         self.auto_levels = QtWidgets.QCheckBox("Auto")
         self.auto_levels.setToolTip(
-            "Span the colours to the frame's brightest pixel, not to full scale"
+            "Span the colours to the frame's brightest pixel, not to full "
+            "scale"
         )
         self.log_levels = QtWidgets.QCheckBox("Log")
         self.log_levels.setToolTip(
@@ -176,7 +189,8 @@ class _Controls:
         self.gain.setDecimals(1)
         self.gain.setSuffix(" dB")
         for box in (self.exposure, self.gain):
-            # A typed value counts once Enter is pressed or the box loses focus.
+            # A typed value counts once Enter is pressed or the box loses
+            # focus.
             box.setKeyboardTracking(False)
         self.continuous = QtWidgets.QCheckBox("Continuous autoexposure")
         self.follow = QtWidgets.QCheckBox("Follow beam")
@@ -201,9 +215,12 @@ class _Controls:
         form.addRow(buttons)
         return tab
 
-    def _build_fitting_tab(self, fit_names: Sequence[str]) -> QtWidgets.QWidget:
-        """Return the Fitting tab: the Fit beam box, the fit, the Parameters table, the
-        RMS plateau, the Diameters box, the Residual box and the Show ellipse box.
+    def _build_fitting_tab(
+        self, fit_names: Sequence[str]
+    ) -> QtWidgets.QWidget:
+        """Return the Fitting tab: the Fit beam box, the fit, the Parameters
+        table, the RMS plateau, the Diameters box, the Residual box and the
+        Show ellipse box.
         """
         self.fit_beam = QtWidgets.QCheckBox("Fit beam")
         self.fit_beam.setChecked(True)
@@ -212,21 +229,27 @@ class _Controls:
         table = QtWidgets.QTableWidget(0, 3)
         table.setHorizontalHeaderLabels(("Parameter", "Value", "Fit"))
         vertical, header = table.verticalHeader(), table.horizontalHeader()
-        # A table view makes its vertical and horizontal headers when it is made.
+        # A table view makes its vertical and horizontal headers when it is
+        # made.
         assert vertical is not None and header is not None
         vertical.setVisible(False)
         table.setAlternatingRowColors(True)
         table.setShowGrid(False)
-        header.setSectionResizeMode(QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(1, QtWidgets.QHeaderView.ResizeMode.Stretch)
-        # The table is as tall as its rows, so the tab shows them all, and no taller.
-        # The Value column takes the table's width, so no scroll bar is needed, and Qt
-        # leaves room for one unless it is off.
+        header.setSectionResizeMode(
+            QtWidgets.QHeaderView.ResizeMode.ResizeToContents
+        )
+        header.setSectionResizeMode(
+            1, QtWidgets.QHeaderView.ResizeMode.Stretch
+        )
+        # The table is as tall as its rows, so the tab shows them all, and no
+        # taller. The Value column takes the table's width, so no scroll bar is
+        # needed, and Qt leaves room for one unless it is off.
         table.setSizeAdjustPolicy(
             QtWidgets.QAbstractScrollArea.SizeAdjustPolicy.AdjustToContents
         )
         table.setSizePolicy(
-            QtWidgets.QSizePolicy.Policy.Preferred, QtWidgets.QSizePolicy.Policy.Fixed
+            QtWidgets.QSizePolicy.Policy.Preferred,
+            QtWidgets.QSizePolicy.Policy.Fixed,
         )
         table.setHorizontalScrollBarPolicy(
             QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff
@@ -235,7 +258,8 @@ class _Controls:
         self.rms_width = QtWidgets.QDoubleSpinBox()
         self.rms_width.setDecimals(1)
         self.rms_width.setSuffix(" \N{MICRO SIGN}m")
-        # At 0, the box shows "Fitted", and the RMS error covers the fitted plateau.
+        # At 0, the box shows "Fitted", and the RMS error covers the fitted
+        # plateau.
         self.rms_width.setSpecialValueText("Fitted")
         # A typed width counts once Enter is pressed or the box loses focus.
         self.rms_width.setKeyboardTracking(False)
@@ -244,7 +268,9 @@ class _Controls:
             "Give the beam's 1/e\N{SUPERSCRIPT TWO} diameters, twice its radii"
         )
         self.residual_shown = QtWidgets.QCheckBox("Residual")
-        self.residual_shown.setToolTip("Show the frame less the fit on the image")
+        self.residual_shown.setToolTip(
+            "Show the frame less the fit on the image"
+        )
         self.ellipse_shown = QtWidgets.QCheckBox("Show ellipse")
         self.ellipse_shown.setChecked(True)
         self.ellipse_shown.setToolTip(
@@ -261,10 +287,12 @@ class _Controls:
         form.addRow(self.ellipse_shown)
         return tab
 
-    def _build_settings_tab(self, camera_names: Sequence[str]) -> QtWidgets.QWidget:
-        """Return the Settings tab: the Camera box, the open camera's device line, the
-        Turn box, the flips, the fit's limits, and the buttons that save and load the
-        settings.
+    def _build_settings_tab(
+        self, camera_names: Sequence[str]
+    ) -> QtWidgets.QWidget:
+        """Return the Settings tab: the Camera box, the open camera's device
+        line, the Turn box, the flips, the fit's limits, and the buttons that
+        save and load the settings.
         """
         self.camera_box = QtWidgets.QComboBox()
         self.camera_box.addItems(list(camera_names))
@@ -296,12 +324,22 @@ class _Controls:
         self.box_radii.setValue(_BOX_RADII)
         self.box_radii.setSuffix(" radii")
         for box, tip in (
-            (self.peak_fraction, "The least a beam's peak rises above the background"),
-            (self.box_radii, "How far a Gaussian beam's box reaches from its centre"),
-            (self.set_fraction, "Where both kinds of autoexposure put the peak"),
+            (
+                self.peak_fraction,
+                "The least a beam's peak rises above the background",
+            ),
+            (
+                self.box_radii,
+                "How far a Gaussian beam's box reaches from its centre",
+            ),
+            (
+                self.set_fraction,
+                "Where both kinds of autoexposure put the peak",
+            ),
         ):
             box.setToolTip(tip)
-            # A typed value counts once Enter is pressed or the box loses focus.
+            # A typed value counts once Enter is pressed or the box loses
+            # focus.
             box.setKeyboardTracking(False)
         self.save_settings_button = QtWidgets.QPushButton(
             "Save settings\N{HORIZONTAL ELLIPSIS}"
@@ -324,7 +362,9 @@ class _Controls:
         form.addRow(settings_buttons)
         return tab
 
-    def _release_other(self, pressed: bool, other: QtWidgets.QPushButton) -> None:
+    def _release_other(
+        self, pressed: bool, other: QtWidgets.QPushButton
+    ) -> None:
         """Release ``other`` if its partner was ``pressed``. Track spot and Add
         marker... each arm one click, and a click does one thing.
         """
@@ -333,7 +373,9 @@ class _Controls:
 
     @property
     def fit_limits(self) -> _FitLimits:
-        """The fit's limits in No beam below, the Gaussian box and the RMS plateau."""
+        """The fit's limits in No beam below, the Gaussian box and the RMS
+        plateau.
+        """
         width = self.rms_width.value() * 1e-6
         return _FitLimits(
             peak_fraction=self.peak_fraction.value() / 100,
@@ -343,7 +385,9 @@ class _Controls:
 
     @property
     def image_options(self) -> _ImageOptions:
-        """How Fit beam, Auto, Log and Residual set the image to show a frame."""
+        """How Fit beam, Auto, Log and Residual set the image to show a
+        frame.
+        """
         return _ImageOptions(
             fitting=self.fit_beam.isChecked(),
             auto_levels=self.auto_levels.isChecked(),
@@ -361,8 +405,8 @@ class _Controls:
         )
 
     def set_turn_boxes(self, orientation: CameraOrientation) -> None:
-        """Set the Turn box and the flips to ``orientation``, and leave the camera's
-        orientation as it is.
+        """Set the Turn box and the flips to ``orientation``, and leave the
+        camera's orientation as it is.
         """
         controls = (self.turn, self.flip_lr, self.flip_ud)
         for control in controls:
@@ -381,17 +425,17 @@ class _Controls:
         gain_bounds: tuple[float, float] | None,
         longer_side: float,
     ) -> None:
-        """Show the open camera in the Camera box and the device line, and fit the
-        boxes' ranges to it.
+        """Show the open camera in the Camera box and the device line, and fit
+        the boxes' ranges to it.
 
         Args:
             name: The camera's name in the Camera box.
             device_line: The camera's device line.
             exposure_bounds: The ``(min, max)`` exposure in seconds.
-            gain_bounds: The ``(min, max)`` gain in dB, or None for a camera without
-                gain, which hides the gain box.
-            longer_side: The sensor's longer side in metres, the RMS plateau's largest
-                width.
+            gain_bounds: The ``(min, max)`` gain in dB, or None for a camera
+                without gain, which hides the gain box.
+            longer_side: The sensor's longer side in metres, the RMS plateau's
+                largest width.
         """
         low, high = exposure_bounds
         exposure_range = (
@@ -428,19 +472,22 @@ class _Controls:
         values: Mapping[str, float],
         held: Collection[str],
     ) -> None:
-        """List the parameters ``keys`` of the chosen fit in the Parameters table, with
-        their ``values`` and Fit boxes. A ``held`` parameter's value can be edited, and
-        a parameter's box can be unticked once it has a value.
+        """List the parameters ``keys`` of the chosen fit in the Parameters
+        table, with their ``values`` and Fit boxes. A ``held`` parameter's
+        value can be edited, and a parameter's box can be unticked once it has
+        a value.
 
-        - If ``user_function`` is True, label each parameter with its key, and show
-          its value as it is. Otherwise, label it with its unit, and show a radius as
-          a diameter while Diameters is ticked.
+        - If ``user_function`` is True, label each parameter with its key, and
+          show its value as it is. Otherwise, label it with its unit, and show
+          a radius as a diameter while Diameters is ticked.
         """
         if user_function:
             self.table_rows = [(key, key, 1.0) for key in keys]
         else:
             diameters = self.diameters.isChecked()
-            self.table_rows = [(key, *_table_label(key, diameters)) for key in keys]
+            self.table_rows = [
+                (key, *_table_label(key, diameters)) for key in keys
+            ]
         table = self.parameter_table
         flags = QtCore.Qt.ItemFlag
         states = QtCore.Qt.CheckState
@@ -450,11 +497,15 @@ class _Controls:
         for row, (key, text, scale) in enumerate(self.table_rows):
             label = QtWidgets.QTableWidgetItem(text)
             label.setFlags(flags.ItemIsEnabled)
-            shown = _parameter_text(values[key] / scale) if key in values else ""
+            shown = (
+                _parameter_text(values[key] / scale) if key in values else ""
+            )
             value = QtWidgets.QTableWidgetItem(shown)
             if key in held:
                 value.setFlags(
-                    flags.ItemIsEnabled | flags.ItemIsSelectable | flags.ItemIsEditable
+                    flags.ItemIsEnabled
+                    | flags.ItemIsSelectable
+                    | flags.ItemIsEditable
                 )
             else:
                 value.setFlags(flags.ItemIsEnabled)
@@ -463,7 +514,9 @@ class _Controls:
                 box.setFlags(flags.ItemIsEnabled | flags.ItemIsUserCheckable)
             else:
                 box.setFlags(flags.ItemIsEnabled)
-            box.setCheckState(states.Unchecked if key in held else states.Checked)
+            box.setCheckState(
+                states.Unchecked if key in held else states.Checked
+            )
             for column, item in enumerate((label, value, box)):
                 table.setItem(row, column, item)
             self.parameter_items.append((value, box))
@@ -472,30 +525,36 @@ class _Controls:
     def show_parameter_values(
         self, values: Mapping[str, float], held: Collection[str]
     ) -> None:
-        """Show the last fit's ``values`` of the parameters that aren't ``held`` in the
-        Parameters table, and let their boxes be unticked.
+        """Show the last fit's ``values`` of the parameters that aren't
+        ``held`` in the Parameters table, and let their boxes be unticked.
         """
         flags = QtCore.Qt.ItemFlag
         table = self.parameter_table
         table.blockSignals(True)
-        for (key, _, scale), (value, box) in zip(self.table_rows, self.parameter_items):
+        for (key, _, scale), (value, box) in zip(
+            self.table_rows, self.parameter_items
+        ):
             if key in values and key not in held:
                 value.setText(_parameter_text(values[key] / scale))
                 box.setFlags(flags.ItemIsEnabled | flags.ItemIsUserCheckable)
         table.blockSignals(False)
 
     def set_enabled(
-        self, recording: bool, camera_open: bool, reorientable: bool, shape_fit: bool
+        self,
+        recording: bool,
+        camera_open: bool,
+        reorientable: bool,
+        shape_fit: bool,
     ) -> None:
-        """Grey out the controls that a recording holds fixed while it runs, and the
-        exposure and the gain while continuous autoexposure runs.
+        """Grey out the controls that a recording holds fixed while it runs,
+        and the exposure and the gain while continuous autoexposure runs.
 
         Args:
             recording: Whether a recording runs.
             camera_open: Whether the camera is open.
             reorientable: Whether the camera can be reoriented.
-            shape_fit: Whether the chosen fit is a top hat or a line, which have an RMS
-                plateau.
+            shape_fit: Whether the chosen fit is a top hat or a line, which
+                have an RMS plateau.
         """
         free = not recording
         fitting = self.fit_beam.isChecked()
@@ -527,18 +586,19 @@ class _Controls:
 
 
 def _parameter_text(value: float) -> str:
-    """Return a parameter's value as the Parameters table shows it, to 6 significant
-    figures.
+    """Return a parameter's value as the Parameters table shows it, to 6
+    significant figures.
     """
     return f"{value:.6g}"
 
 
 def _table_label(key: str, diameters: bool) -> tuple[str, float]:
-    """Return the label of the parameter ``key`` of one of the window's own fits, with
-    its unit, and the factor from its shown value to its value in SI units.
+    """Return the label of the parameter ``key`` of one of the window's own
+    fits, with its unit, and the factor from its shown value to its value in SI
+    units.
 
-    - If ``diameters`` is True, label a 1/e^2 radius as a diameter, shown at twice its
-      value.
+    - If ``diameters`` is True, label a 1/e^2 radius as a diameter, shown at
+      twice its value.
     """
     if key in _TABLE_ONLY:
         label, unit, scale = _TABLE_ONLY[key]

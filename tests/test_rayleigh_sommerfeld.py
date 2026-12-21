@@ -1,10 +1,10 @@
 """Tests for the Rayleigh-Sommerfeld propagator.
 
-This one exists to be the reference the fast propagators are judged against, so it
-is itself judged against a closed-form solution. A uniformly lit circular aperture
-has an exact on-axis field,
-``exp(ikz) - (z / sqrt(a^2 + z^2)) exp(ik sqrt(a^2 + z^2))``, and that is what these
-compare with.
+This one exists to be the reference the fast propagators are judged against, so
+it is itself judged against a closed-form solution. A uniformly lit circular
+aperture has an exact on-axis field,
+``exp(ikz) - (z / sqrt(a^2 + z^2)) exp(ik sqrt(a^2 + z^2))``, and that is what
+these compare with.
 """
 
 from __future__ import annotations
@@ -36,9 +36,11 @@ def _aperture(pitch: float, samples: int) -> ComplexAmplitude:
     )
     x, y = geometry.get_spatial_grid()
     lit = (torch.sqrt(x**2 + y**2) <= APERTURE).to(torch.complex128)
-    # Double precision throughout: k d runs to 2e5 radians, and this is the reference
-    # the others are judged against.
-    return ComplexAmplitude.from_geometry(geometry, data=lit, dtype=torch.complex128)
+    # Double precision throughout: k d runs to 2e5 radians, and this is the
+    # reference the others are judged against.
+    return ComplexAmplitude.from_geometry(
+        geometry, data=lit, dtype=torch.complex128
+    )
 
 
 def _on_axis(distance: float = DISTANCE) -> torch.Tensor:
@@ -67,22 +69,27 @@ def test_it_matches_the_exact_on_axis_field(distance) -> None:
 def test_it_holds_up_across_the_aperture_sampling() -> None:
     """The one approximation is the pixelated aperture, and it stays small.
 
-    The residual is dominated by which pixels the staircase edge of the circle takes
-    in. That does not even fall monotonically with the pitch, so what is pinned is
-    that every sampling agrees with the closed form, not that finer is better.
+    The residual is dominated by which pixels the staircase edge of the circle
+    takes in. That does not even fall monotonically with the pitch, so what is
+    pinned is that every sampling agrees with the closed form, not that finer
+    is better.
     """
     analytic = _on_axis()
     errors = []
     for pitch, samples in ((8e-6, 30), (4e-6, 60), (1e-6, 240)):
         propagator = RayleighSommerfeld(DISTANCE, resolution_out=(1, 1))
-        got = torch.as_tensor(propagator(_aperture(pitch, samples))).reshape(())
+        got = torch.as_tensor(propagator(_aperture(pitch, samples))).reshape(
+            ()
+        )
         errors.append(float(abs(got - analytic) / abs(analytic)))
 
     assert max(errors) < 1e-2
 
 
 def test_it_agrees_with_the_angular_spectrum_where_both_are_valid() -> None:
-    """Two independent routes to the same field, which is the point of a benchmark."""
+    """Two independent routes to the same field, which is the point of a
+    benchmark.
+    """
     field = _aperture(2e-6, 128)
 
     direct = as_image(RayleighSommerfeld(DISTANCE)(field))
@@ -111,8 +118,8 @@ def test_the_output_grid_can_differ_from_the_input() -> None:
 def test_the_block_size_does_not_change_the_answer() -> None:
     """Blocking is a memory device, so it must not be visible in the result.
 
-    Both sides sum explicitly: the convolution route does not block at all, so it
-    would pass this without testing anything.
+    Both sides sum explicitly: the convolution route does not block at all, so
+    it would pass this without testing anything.
     """
     field = _aperture(4e-6, 48)
 
@@ -129,13 +136,15 @@ def test_the_block_size_does_not_change_the_answer() -> None:
 def test_the_convolution_route_is_the_summed_one() -> None:
     """The fast route has to be the same integral, not an approximation of it.
 
-    The kernel depends on the two points only through their separation, so when both
-    planes sample one grid the sum is a convolution exactly. What is left between
-    them is the order the terms are added in.
+    The kernel depends on the two points only through their separation, so when
+    both planes sample one grid the sum is a convolution exactly. What is left
+    between them is the order the terms are added in.
     """
     field = _aperture(2e-6, 64)
 
-    summed = torch.as_tensor(RayleighSommerfeld(DISTANCE, convolution=False)(field))
+    summed = torch.as_tensor(
+        RayleighSommerfeld(DISTANCE, convolution=False)(field)
+    )
     convolved = torch.as_tensor(RayleighSommerfeld(DISTANCE)(field))
 
     assert float((summed - convolved).abs().max() / summed.abs().max()) < 1e-9
@@ -155,10 +164,12 @@ def test_the_routes_agree_on_a_smaller_output_window() -> None:
     assert float((summed - convolved).abs().max() / summed.abs().max()) < 1e-9
 
 
-def test_the_cuda_fft_lengths_keep_the_convolution_route_exact(monkeypatch) -> None:
-    """On a CUDA device, the convolution is padded to the next product of 2, 3, 5 and
-    7. A 64-sample field and a 46-sample output take 112 samples there and 110 on the
-    CPU, and the route still matches the sum.
+def test_the_cuda_fft_lengths_keep_the_convolution_route_exact(
+    monkeypatch,
+) -> None:
+    """On a CUDA device, the convolution is padded to the next product of 2, 3,
+    5 and 7. A 64-sample field and a 46-sample output take 112 samples there
+    and 110 on the CPU, and the route still matches the sum.
     """
     cuda = torch.device("cuda")
     minimums = []
@@ -167,7 +178,9 @@ def test_the_cuda_fft_lengths_keep_the_convolution_route_exact(monkeypatch) -> N
         minimums.append(minimum)
         return next_fast_fft_length(minimum, cuda)
 
-    monkeypatch.setattr(rayleigh_sommerfeld_module, "next_fast_fft_length", cuda_length)
+    monkeypatch.setattr(
+        rayleigh_sommerfeld_module, "next_fast_fft_length", cuda_length
+    )
     field = _aperture(2e-6, 64)
     options = dict(resolution_out=(46, 46))
 
@@ -178,7 +191,8 @@ def test_the_cuda_fft_lengths_keep_the_convolution_route_exact(monkeypatch) -> N
 
     cpu = torch.device("cpu")
     assert any(
-        next_fast_fft_length(minimum, cuda) != next_fast_fft_length(minimum, cpu)
+        next_fast_fft_length(minimum, cuda)
+        != next_fast_fft_length(minimum, cpu)
         for minimum in minimums
     )
     assert float((summed - convolved).abs().max() / summed.abs().max()) < 1e-9
@@ -189,8 +203,8 @@ def test_a_different_pitch_falls_back_to_summing() -> None:
     field = _aperture(2e-6, 32)
     same = RayleighSommerfeld(DISTANCE)
     different = RayleighSommerfeld(DISTANCE, pixel_size_out=(1e-6, 1e-6))
-    # The output geometry is lazy, so both have to have run before it can be asked
-    # what grid they land on.
+    # The output geometry is lazy, so both have to have run before it can be
+    # asked what grid they land on.
     same(field)
     different(field)
 
@@ -219,7 +233,9 @@ def test_the_adjoint_of_the_convolution_route_is_its_transpose() -> None:
     propagator = RayleighSommerfeld(1e-3)
 
     left = (torch.as_tensor(propagator(a)).conj() * torch.as_tensor(b)).sum()
-    right = (torch.as_tensor(a).conj() * torch.as_tensor(propagator.adjoint(b))).sum()
+    right = (
+        torch.as_tensor(a).conj() * torch.as_tensor(propagator.adjoint(b))
+    ).sum()
 
     assert abs(left - right) / abs(left) < 1e-9
 
@@ -243,6 +259,8 @@ def test_the_adjoint_is_the_conjugate_transpose() -> None:
     propagator = RayleighSommerfeld(1e-3)
 
     left = (torch.as_tensor(propagator(a)).conj() * torch.as_tensor(b)).sum()
-    right = (torch.as_tensor(a).conj() * torch.as_tensor(propagator.adjoint(b))).sum()
+    right = (
+        torch.as_tensor(a).conj() * torch.as_tensor(propagator.adjoint(b))
+    ).sum()
 
     assert abs(left - right) / abs(left) < 1e-12

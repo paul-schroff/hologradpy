@@ -14,7 +14,8 @@ from hologradpy.grids import get_spatial_grid, plane_center
 
 PLANE_RESOLUTION = (4, 6)  # (height, width)
 HIGHLIGHTED_PIXEL = (1, 3)  # (column, row)
-# The physical frame is drawn this many pitches to the right of the pixel frame.
+# The physical frame is drawn this many pitches to the right of the pixel
+# frame.
 PHYSICAL_PANEL_OFFSET = 8.8
 # How far an axis arrow reaches past the edge of the plane, in pitches.
 AXIS_OVERHANG = 0.7
@@ -27,8 +28,12 @@ plt.rcParams["savefig.bbox"] = "tight"
 plt.rcParams["savefig.pad_inches"] = 0.02
 
 height, width = PLANE_RESOLUTION
-# Positions in pitches. Adding zero makes a negative zero print as 0 in the labels.
-x, y = (axis.numpy() + 0.0 for axis in get_spatial_grid(PLANE_RESOLUTION, (1.0, 1.0)))
+# Positions in pitches. Adding zero makes a negative zero print as 0 in the
+# labels.
+x, y = (
+    axis.numpy() + 0.0
+    for axis in get_spatial_grid(PLANE_RESOLUTION, (1.0, 1.0))
+)
 origin = plane_center(PLANE_RESOLUTION)
 left, right = x.min() - 0.5, x.max() + 0.5
 bottom, top = y.min() - 0.5, y.max() + 0.5
@@ -36,7 +41,9 @@ bottom, top = y.min() - 0.5, y.max() + 0.5
 title_height = top + AXIS_OVERHANG + 0.3
 
 
-def draw_pixels(axes: Axes, offset: float, labels: dict[tuple[int, int], str]) -> None:
+def draw_pixels(
+    axes: Axes, offset: float, labels: dict[tuple[int, int], str]
+) -> None:
     """Draw every pixel at its physical position, in pitches, and label some.
 
     Args:
@@ -46,9 +53,10 @@ def draw_pixels(axes: Axes, offset: float, labels: dict[tuple[int, int], str]) -
     """
     for row in range(height):
         for column in range(width):
-            face = {HIGHLIGHTED_PIXEL: HIGHLIGHT_COLOUR, origin: ORIGIN_COLOUR}.get(
-                (column, row), "white"
-            )
+            face = {
+                HIGHLIGHTED_PIXEL: HIGHLIGHT_COLOUR,
+                origin: ORIGIN_COLOUR,
+            }.get((column, row), "white")
             axes.add_patch(
                 Rectangle(
                     (offset + x[row, column] - 0.5, y[row, column] - 0.5),
@@ -83,8 +91,8 @@ def arrow(
         start: Where the arrow starts.
         end: Where its head points.
         colour: The colour of the arrow.
-        curvature: The bend of the arrow, as the ``rad`` of an ``arc3`` connection.
-            Positive values bend it to the right of its direction.
+        curvature: The bend of the arrow, as the ``rad`` of an ``arc3``
+            connection. Positive values bend it to the right of its direction.
     """
     axes.add_patch(
         FancyArrowPatch(
@@ -105,7 +113,8 @@ figure, axes = plt.subplots(figsize=(9.2, 3.6))
 axes.set_aspect("equal")
 axes.axis("off")
 
-# The pixel frame counts columns to the right and rows down from the pixel (0, 0).
+# The pixel frame counts columns to the right and rows down from the pixel (0,
+# 0).
 draw_pixels(
     axes,
     0.0,
@@ -115,7 +124,14 @@ draw_pixels(
     },
 )
 first_x, first_y = x[0, 0], y[0, 0]
-axes.text(first_x - 0.25, first_y + 0.25, "0, 0", ha="center", va="center", fontsize=9)
+axes.text(
+    first_x - 0.25,
+    first_y + 0.25,
+    "0, 0",
+    ha="center",
+    va="center",
+    fontsize=9,
+)
 for column in range(width):
     axes.text(
         x[0, column],
@@ -134,8 +150,18 @@ for row in range(height):
         va="center",
         color=PIXEL_FRAME_COLOUR,
     )
-arrow(axes, (first_x, first_y), (right + AXIS_OVERHANG, first_y), PIXEL_FRAME_COLOUR)
-arrow(axes, (first_x, first_y), (first_x, bottom - AXIS_OVERHANG), PIXEL_FRAME_COLOUR)
+arrow(
+    axes,
+    (first_x, first_y),
+    (right + AXIS_OVERHANG, first_y),
+    PIXEL_FRAME_COLOUR,
+)
+arrow(
+    axes,
+    (first_x, first_y),
+    (first_x, bottom - AXIS_OVERHANG),
+    PIXEL_FRAME_COLOUR,
+)
 axes.text(
     right + AXIS_OVERHANG + 0.1,
     first_y,
@@ -186,8 +212,8 @@ axes.text(
     color=PIXEL_FRAME_COLOUR,
 )
 
-# The physical frame has its origin at the pixel (width // 2, height // 2), with x to
-# the right and y up.
+# The physical frame has its origin at the pixel (width // 2, height // 2),
+# with x to the right and y up.
 offset = PHYSICAL_PANEL_OFFSET
 highlighted_column, highlighted_row = HIGHLIGHTED_PIXEL
 draw_pixels(
@@ -217,8 +243,15 @@ for row in range(height):
         va="center",
         color=PHYSICAL_FRAME_COLOUR,
     )
-arrow(axes, (offset, 0.0), (offset + right + AXIS_OVERHANG, 0.0), PHYSICAL_FRAME_COLOUR)
-arrow(axes, (offset, 0.0), (offset, top + AXIS_OVERHANG), PHYSICAL_FRAME_COLOUR)
+arrow(
+    axes,
+    (offset, 0.0),
+    (offset + right + AXIS_OVERHANG, 0.0),
+    PHYSICAL_FRAME_COLOUR,
+)
+arrow(
+    axes, (offset, 0.0), (offset, top + AXIS_OVERHANG), PHYSICAL_FRAME_COLOUR
+)
 axes.text(
     offset + right + AXIS_OVERHANG + 0.1,
     0.0,
@@ -261,8 +294,8 @@ axes.text(
     color=PHYSICAL_FRAME_COLOUR,
 )
 
-# The limits hold the arrows and a margin above the titles, and the tight bounding box
-# crops the rest.
+# The limits hold the arrows and a margin above the titles, and the tight
+# bounding box crops the rest.
 axes.set_xlim(left - 0.5, offset + right + AXIS_OVERHANG + 0.05)
 axes.set_ylim(bottom - AXIS_OVERHANG - 0.05, title_height + 0.65)
 figure.subplots_adjust(left=0.0, right=1.0, bottom=0.0, top=1.0)

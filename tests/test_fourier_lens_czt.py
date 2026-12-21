@@ -1,10 +1,11 @@
-"""Tests for ``FourierLensCZT`` -- the exact chirp-z Fourier lens with learnable
-scale / shift / angle.
+"""Tests for ``FourierLensCZT`` -- the exact chirp-z Fourier lens with
+learnable scale / shift / angle.
 
-The key claims are: it is the *exact* DFT at identity parameters (so it matches a
-plain FFT, unlike the interpolating NUFFT lens), its ``adjoint`` is the conjugate
-transpose of ``forward``, and gradients flow to all three affine parameters
-(including ``angle`` starting from 0, via the differentiable shear rotation).
+The key claims are: it is the *exact* DFT at identity parameters (so it matches
+a plain FFT, unlike the interpolating NUFFT lens), its ``adjoint`` is the
+conjugate transpose of ``forward``, and gradients flow to all three affine
+parameters (including ``angle`` starting from 0, via the differentiable shear
+rotation).
 """
 
 from __future__ import annotations
@@ -49,8 +50,8 @@ def make_field(shape, n_wl, seed=0, pixel_size=PIXEL_IN):
 
 
 def _identity_pixel_out():
-    """The output pixel size for which the base magnification is exactly 1, i.e.
-    the chirp-z window equals the full FFT grid.
+    """The output pixel size for which the base magnification is exactly 1,
+    i.e. the chirp-z window equals the full FFT grid.
     """
     return (
         800e-9 * FOCAL_LENGTH / (PIXEL_IN[0] * RESOLUTION[0]),
@@ -70,13 +71,16 @@ def test_czt_lens_is_exact_at_identity_parameters() -> None:
 
 def test_czt_lens_power_normalized_conserves_power() -> None:
     """With power_normalized the (du*dv)/(lambda*f) prefactor makes the exact
-    chirp-z conserve optical power: at magnification 1 over the full focal plane,
-    focal power == input power (Parseval).
+    chirp-z conserve optical power: at magnification 1 over the full focal
+    plane, focal power == input power (Parseval).
     """
     field = make_field(RESOLUTION, 1, seed=0)
     lens = FourierLensCZT(
-        FOCAL_LENGTH, RESOLUTION, _identity_pixel_out(),
-        learnable=False, power_normalized=True,
+        FOCAL_LENGTH,
+        RESOLUTION,
+        _identity_pixel_out(),
+        learnable=False,
+        power_normalized=True,
     )
     out = lens(field)
     torch.testing.assert_close(out.power(), field.power(), rtol=1e-3, atol=0.0)
@@ -84,8 +88,12 @@ def test_czt_lens_power_normalized_conserves_power() -> None:
 
 def test_czt_lens_adjoint_is_conjugate_transpose() -> None:
     lens = FourierLensCZT(
-        FOCAL_LENGTH, RESOLUTION, (5e-6, 8e-6),
-        shift=(1.0, 2.0), angle=8.0, learnable=False,
+        FOCAL_LENGTH,
+        RESOLUTION,
+        (5e-6, 8e-6),
+        shift=(1.0, 2.0),
+        angle=8.0,
+        learnable=False,
     )
     x = make_field((2, *RESOLUTION), 2, seed=0)
     lens(x)  # lazily initialize
@@ -125,7 +133,9 @@ def test_czt_lens_static_has_no_grad_parameters() -> None:
     assert lens.focal_plane_partial_affine.angle.requires_grad is False
 
 
-def test_a_frozen_partial_affine_runs_the_lens_of_a_fixed_one(monkeypatch) -> None:
+def test_a_frozen_partial_affine_runs_the_lens_of_a_fixed_one(
+    monkeypatch,
+) -> None:
     """A fitter of other parameters freezes the partial affine
     (``set_gradient_requirements``). The lens then runs as one built with
     ``learnable=False``, with no shear at an angle of zero.
@@ -141,11 +151,15 @@ def test_a_frozen_partial_affine_runs_the_lens_of_a_fixed_one(monkeypatch) -> No
         return windowed_fft_shear(*args)
 
     monkeypatch.setattr(chirp_z_module, "fft_shear", counted_shear)
-    monkeypatch.setattr(chirp_z_module, "windowed_fft_shear", counted_windowed_shear)
+    monkeypatch.setattr(
+        chirp_z_module, "windowed_fft_shear", counted_windowed_shear
+    )
     field = make_field(RESOLUTION, 1, seed=3)
     frozen = FourierLensCZT(FOCAL_LENGTH, RESOLUTION, (5e-6, 8e-6))
     frozen.focal_plane_partial_affine.requires_grad_(False)
-    fixed = FourierLensCZT(FOCAL_LENGTH, RESOLUTION, (5e-6, 8e-6), learnable=False)
+    fixed = FourierLensCZT(
+        FOCAL_LENGTH, RESOLUTION, (5e-6, 8e-6), learnable=False
+    )
 
     assert torch.equal(frozen(field).as_tensor(), fixed(field).as_tensor())
     assert shears == []
@@ -164,13 +178,15 @@ def _count_chirp_z_builds(monkeypatch) -> list[tuple]:
     return built_transforms
 
 
-@pytest.mark.parametrize(("learnable", "passes_that_build"), [(False, 1), (True, 3)])
+@pytest.mark.parametrize(
+    ("learnable", "passes_that_build"), [(False, 1), (True, 3)]
+)
 def test_a_partial_affine_without_a_gradient_builds_the_transforms_once(
     monkeypatch, learnable: bool, passes_that_build: int
 ) -> None:
-    """While the partial affine takes no gradient, the lens holds the chirp-z of each
-    wavelength over two forward passes and an adjoint. A learnable partial affine
-    builds them on every pass.
+    """While the partial affine takes no gradient, the lens holds the chirp-z
+    of each wavelength over two forward passes and an adjoint. A learnable
+    partial affine builds them on every pass.
     """
     built_transforms = _count_chirp_z_builds(monkeypatch)
     field = make_field((2, *RESOLUTION), 2, seed=7)
@@ -182,12 +198,17 @@ def test_a_partial_affine_without_a_gradient_builds_the_transforms_once(
     lens(field)
     lens.adjoint(focal_field)
 
-    assert len(built_transforms) == passes_that_build * field.number_of_wavelengths
+    assert (
+        len(built_transforms)
+        == passes_that_build * field.number_of_wavelengths
+    )
 
 
-def _output_read_afresh(lens: FourierLensCZT, field: ComplexAmplitude) -> torch.Tensor:
-    """The output of ``lens`` with the partial affine read on this pass, as for a
-    partial affine that takes a gradient.
+def _output_read_afresh(
+    lens: FourierLensCZT, field: ComplexAmplitude
+) -> torch.Tensor:
+    """The output of ``lens`` with the partial affine read on this pass, as for
+    a partial affine that takes a gradient.
     """
     partial_affine = lens.focal_plane_partial_affine
     partial_affine.requires_grad_(True)
@@ -235,10 +256,12 @@ LENS_WRITES = {
 
 
 @pytest.mark.parametrize("write", LENS_WRITES.values(), ids=LENS_WRITES.keys())
-def test_a_write_to_the_lens_builds_the_transforms_again(monkeypatch, write) -> None:
-    """A write to the partial affine, the output rectangle, the focal length or the
-    power normalization builds the transforms on the next pass. Its output equals the
-    output of a lens that reads the partial affine on every pass.
+def test_a_write_to_the_lens_builds_the_transforms_again(
+    monkeypatch, write
+) -> None:
+    """A write to the partial affine, the output rectangle, the focal length or
+    the power normalization builds the transforms on the next pass. Its output
+    equals the output of a lens that reads the partial affine on every pass.
     """
     built_transforms = _count_chirp_z_builds(monkeypatch)
     field = make_field((2, *RESOLUTION), 2, seed=7)
@@ -262,12 +285,14 @@ def test_a_write_to_the_lens_builds_the_transforms_again(monkeypatch, write) -> 
 
 def test_an_angle_replaced_for_one_call_leaves_the_lens_as_it_was() -> None:
     """The model fits replace parameters for one call
-    (``torch.func.functional_call``). The call runs the lens at the replaced angle,
-    and the next pass runs it at its own angle again.
+    (``torch.func.functional_call``). The call runs the lens at the replaced
+    angle, and the next pass runs it at its own angle again.
     """
     field = make_field((2, *RESOLUTION), 2, seed=7)
     settings = dict(shift=(1.0, 2.0), learnable=False)
-    lens = FourierLensCZT(FOCAL_LENGTH, RESOLUTION, (5e-6, 8e-6), angle=8.0, **settings)
+    lens = FourierLensCZT(
+        FOCAL_LENGTH, RESOLUTION, (5e-6, 8e-6), angle=8.0, **settings
+    )
     built_at_replaced_angle = FourierLensCZT(
         FOCAL_LENGTH, RESOLUTION, (5e-6, 8e-6), angle=9.0, **settings
     )
@@ -286,7 +311,10 @@ def test_an_angle_replaced_for_one_call_leaves_the_lens_as_it_was() -> None:
 def test_czt_lens_preserves_batch_rank_and_geometry() -> None:
     field = make_field((3, 2, *RESOLUTION), 2, seed=4)
     lens = FourierLensCZT(
-        FOCAL_LENGTH, (10, 14), (5e-6, 8e-6), shift=(1.5, -2.0),
+        FOCAL_LENGTH,
+        (10, 14),
+        (5e-6, 8e-6),
+        shift=(1.5, -2.0),
         angle=12.0,
     )
     out = lens(field)
@@ -297,11 +325,12 @@ def test_czt_lens_preserves_batch_rank_and_geometry() -> None:
 
 
 def test_padding_leaves_the_focal_plane_alone() -> None:
-    """Padding exists to give the rotation room, not to change the optics. The focal
-    sampling only stays put because the base magnification and the chirp-z step both
-    carry the input resolution, so this is the assertion that catches taking one of
-    them from the unpadded frame and the other from the padded one. It would also catch
-    an off-center pad, which shows up as a tilt across the focal plane.
+    """Padding exists to give the rotation room, not to change the optics. The
+    focal sampling only stays put because the base magnification and the
+    chirp-z step both carry the input resolution, so this is the assertion that
+    catches taking one of them from the unpadded frame and the other from the
+    padded one. It would also catch an off-center pad, which shows up as a tilt
+    across the focal plane.
     """
     field = make_field(RESOLUTION, 1, seed=3)
     settings = dict(
@@ -311,19 +340,25 @@ def test_padding_leaves_the_focal_plane_alone() -> None:
     )
 
     plain = FourierLensCZT(**settings)(field).as_tensor()
-    padded = FourierLensCZT(**settings, padded_resolution=(28, 32))(field).as_tensor()
+    padded = FourierLensCZT(**settings, padded_resolution=(28, 32))(
+        field
+    ).as_tensor()
 
     assert padded.shape == plain.shape
-    # Loose only because the field is complex64 and the padded transform is larger, so
-    # it accumulates more round-off. The same tolerance the exactness test above uses.
+    # Loose only because the field is complex64 and the padded transform is
+    # larger, so it accumulates more round-off. The same tolerance the
+    # exactness test above uses.
     assert float((padded - plain).abs().max() / plain.abs().max()) < 1e-4
 
 
-def _power_reaching_the_focal_plane(field, resolution, padded_resolution, angle):
+def _power_reaching_the_focal_plane(
+    field, resolution, padded_resolution, angle
+):
     """Input power that survives the lens, by Parseval.
 
-    The output window is the full FFT grid of whatever the chirp-z transforms, so the
-    focal sum is exactly the input power that made it through the rotation.
+    The output window is the full FFT grid of whatever the chirp-z transforms,
+    so the focal sum is exactly the input power that made it through the
+    rotation.
     """
     lens = FourierLensCZT(
         FOCAL_LENGTH,
@@ -341,10 +376,11 @@ def _power_reaching_the_focal_plane(field, resolution, padded_resolution, angle)
 
 
 def _smooth_field_filling_the_frame():
-    """A beam that is still bright at the corners, but without the hard pixel-to-pixel
-    edges of a random field. The band-limited shear leaks a little of a sharp edge past
-    the frame however much room it is given, and that leakage would otherwise be
-    confused with the geometric clipping this is about.
+    """A beam that is still bright at the corners, but without the hard
+    pixel-to-pixel edges of a random field. The band-limited shear leaks a
+    little of a sharp edge past the frame however much room it is given, and
+    that leakage would otherwise be confused with the geometric clipping this
+    is about.
     """
     rows, columns = torch.meshgrid(
         torch.arange(RESOLUTION[0], dtype=torch.float32),
@@ -363,22 +399,28 @@ def _smooth_field_filling_the_frame():
 def test_padding_keeps_the_corners_a_rotation_would_otherwise_clip() -> None:
     """The reason the padding exists, and the reason it is the default.
 
-    The shear crops back to the frame it is given, so a field that fills its frame loses
-    its corners, which is unphysical: rotating the camera does not vignette the SLM. The
-    only way to get that back now is to ask for it, by pinning the frame to the input.
+    The shear crops back to the frame it is given, so a field that fills its
+    frame loses its corners, which is unphysical: rotating the camera does not
+    vignette the SLM. The only way to get that back now is to ask for it, by
+    pinning the frame to the input.
     """
     angle = 8.0
     field = _smooth_field_filling_the_frame()
     power = float(field.as_tensor().abs().pow(2).sum())
     padded = padded_resolution_for_rotation(RESOLUTION, angle)
 
-    # padded_resolution=RESOLUTION pins the frame to the input, which is what the lens
-    # used to do by default and what loses the corners.
+    # padded_resolution=RESOLUTION pins the frame to the input, which is what
+    # the lens used to do by default and what loses the corners.
     clipped = (
-        _power_reaching_the_focal_plane(field, RESOLUTION, RESOLUTION, angle) / power
+        _power_reaching_the_focal_plane(field, RESOLUTION, RESOLUTION, angle)
+        / power
     )
-    kept = _power_reaching_the_focal_plane(field, padded, padded, angle) / power
-    by_default = _power_reaching_the_focal_plane(field, padded, None, angle) / power
+    kept = (
+        _power_reaching_the_focal_plane(field, padded, padded, angle) / power
+    )
+    by_default = (
+        _power_reaching_the_focal_plane(field, padded, None, angle) / power
+    )
 
     assert clipped < 0.99
     assert kept > 0.999
@@ -387,12 +429,15 @@ def test_padding_keeps_the_corners_a_rotation_would_otherwise_clip() -> None:
 
 
 def test_padding_smaller_than_the_field_is_refused() -> None:
-    """Silently cropping the field would look like a badly converged calibration rather
-    than a configuration error.
+    """Silently cropping the field would look like a badly converged
+    calibration rather than a configuration error.
     """
     field = make_field(RESOLUTION, 1, seed=5)
     lens = FourierLensCZT(
-        FOCAL_LENGTH, RESOLUTION, _identity_pixel_out(), padded_resolution=(8, 8)
+        FOCAL_LENGTH,
+        RESOLUTION,
+        _identity_pixel_out(),
+        padded_resolution=(8, 8),
     )
 
     with pytest.raises(ValueError, match="smaller than the input"):
@@ -406,9 +451,9 @@ def _set_angle(lens: FourierLensCZT, angle: float) -> None:
 
 
 def test_an_angle_raised_after_the_first_pass_keeps_the_corners() -> None:
-    """A calibration sets the angle after the lens has run. The padding grows to hold
-    it, so the lens matches a lens built at that angle, which keeps the corners
-    (test_padding_keeps_the_corners_a_rotation_would_otherwise_clip).
+    """A calibration sets the angle after the lens has run. The padding grows
+    to hold it, so the lens matches a lens built at that angle, which keeps the
+    corners (test_padding_keeps_the_corners_a_rotation_would_otherwise_clip).
     """
     angle = 8.0
     field = _smooth_field_filling_the_frame()
@@ -432,14 +477,16 @@ def test_an_angle_that_falls_back_keeps_the_grown_padding() -> None:
         _set_angle(lens, angle)
         lens(field)
 
-    assert lens._padded_resolution == padded_resolution_for_rotation(RESOLUTION, 20.0)
+    assert lens._padded_resolution == padded_resolution_for_rotation(
+        RESOLUTION, 20.0
+    )
 
 
 @pytest.mark.parametrize("angle", [65.0, -100.0, 250.0])
 def test_an_angle_the_rotation_cannot_hold_is_refused(angle: float) -> None:
     """The error of the rotation rises steeply beyond 60 degrees from 0 or 180
-    degrees. Both directions refuse such an angle, and so does a lens with an explicit
-    padding.
+    degrees. Both directions refuse such an angle, and so does a lens with an
+    explicit padding.
     """
     field = make_field(RESOLUTION, 1, seed=6)
     lens = FourierLensCZT(FOCAL_LENGTH, RESOLUTION, _identity_pixel_out())
@@ -461,13 +508,18 @@ def test_an_angle_the_rotation_cannot_hold_is_refused(angle: float) -> None:
         pinned(field)
 
 
-def _centred_crop(image: torch.Tensor, window: tuple[int, int]) -> torch.Tensor:
+def _centred_crop(
+    image: torch.Tensor, window: tuple[int, int]
+) -> torch.Tensor:
     """The part of a full focal plane a centred chirp-z window covers.
 
     The lens centres its window with the ``resolution // 2`` convention it uses
-    throughout, so the crop starts half a window short of the full plane's centre.
+    throughout, so the crop starts half a window short of the full plane's
+    centre.
     """
-    starts = [full // 2 - side // 2 for full, side in zip(image.shape[-2:], window)]
+    starts = [
+        full // 2 - side // 2 for full, side in zip(image.shape[-2:], window)
+    ]
     return image[
         starts[0] : starts[0] + window[0], starts[1] : starts[1] + window[1]
     ]
@@ -476,25 +528,26 @@ def _centred_crop(image: torch.Tensor, window: tuple[int, int]) -> torch.Tensor:
 def test_a_partial_window_reports_the_power_that_falls_in_it() -> None:
     """The claim the absolute-reference costs rest on.
 
-    The ``(du*dv)/(lambda*f)`` prefactor is built from the input grid alone, so a
-    window covering part of the focal plane returns the power in *that part* rather
-    than a renormalised copy of the whole plane. Without this, a retrieval measured on a
-    chirp-z window could not tell that it had thrown light outside the window.
+    The ``(du*dv)/(lambda*f)`` prefactor is built from the input grid alone, so
+    a window covering part of the focal plane returns the power in *that part*
+    rather than a renormalised copy of the whole plane. Without this, a
+    retrieval measured on a chirp-z window could not tell that it had thrown
+    light outside the window.
     """
     field = make_field(RESOLUTION, 1, seed=0)
     window = (6, 8)
     settings = dict(learnable=False, power_normalized=True)
 
-    full = FourierLensCZT(FOCAL_LENGTH, RESOLUTION, _identity_pixel_out(), **settings)(
-        field
-    )
-    partial = FourierLensCZT(FOCAL_LENGTH, window, _identity_pixel_out(), **settings)(
-        field
-    )
+    full = FourierLensCZT(
+        FOCAL_LENGTH, RESOLUTION, _identity_pixel_out(), **settings
+    )(field)
+    partial = FourierLensCZT(
+        FOCAL_LENGTH, window, _identity_pixel_out(), **settings
+    )(field)
 
-    # The fields first: this pins where the window landed, which is what turns the
-    # power assertion below into a statement about the prefactor rather than about
-    # window placement.
+    # The fields first: this pins where the window landed, which is what turns
+    # the power assertion below into a statement about the prefactor rather
+    # than about window placement.
     cropped = _centred_crop(full._data.squeeze(), window)
     assert float((cropped - partial._data.squeeze()).abs().max()) < 1e-5
 
@@ -503,22 +556,26 @@ def test_a_partial_window_reports_the_power_that_falls_in_it() -> None:
         float((cropped.abs() ** 2).sum()) * pixel_area, rel=1e-5
     )
 
-    # The window really is partial, and the full plane still satisfies Parseval, so
-    # the chain input -> full -> window is closed here in one place.
+    # The window really is partial, and the full plane still satisfies
+    # Parseval, so the chain input -> full -> window is closed here in one
+    # place.
     assert float(partial.power()) < float(full.power())
     assert float(full.power()) == pytest.approx(float(field.power()), rel=1e-3)
 
 
 def test_the_reported_power_does_not_scale_with_the_sample_count() -> None:
-    """Refining the grid over one extent must not change the power reported for it.
+    """Refining the grid over one extent must not change the power reported for
+    it.
 
-    If the prefactor secretly carried ``resolution_out`` or ``pixel_size_out``, halving
-    the pitch and doubling the count would move the answer by a factor rather than by a
-    rounding error. It converges instead, since the sum is approaching a fixed integral.
+    If the prefactor secretly carried ``resolution_out`` or ``pixel_size_out``,
+    halving the pitch and doubling the count would move the answer by a factor
+    rather than by a rounding error. It converges instead, since the sum is
+    approaching a fixed integral.
 
-    Note the identity pitch is *not* fine enough to compare against directly: it samples
-    the focal field at its Nyquist rate, and ``|E|**2`` has twice that bandwidth. The
-    comparison is therefore between two already-resolved grids.
+    Note the identity pitch is *not* fine enough to compare against directly:
+    it samples the focal field at its Nyquist rate, and ``|E|**2`` has twice
+    that bandwidth. The comparison is therefore between two already-resolved
+    grids.
     """
     field = make_field(RESOLUTION, 1, seed=0)
     pixel_out = _identity_pixel_out()

@@ -18,7 +18,9 @@ def _field(resolution=(24, 32)) -> ComplexAmplitude:
     # A field with a bright block and (mostly) dark surroundings.
     data = torch.zeros(resolution, dtype=torch.complex64, device=DEVICE)
     data[8:12, 12:16] = 2.0 * torch.exp(1j * torch.tensor(0.7))
-    return ComplexAmplitude(data, wavelength=WAVELENGTH, pixel_size=(PITCH, PITCH))
+    return ComplexAmplitude(
+        data, wavelength=WAVELENGTH, pixel_size=(PITCH, PITCH)
+    )
 
 
 def test_laser_speckle_intensity_stats():
@@ -34,10 +36,16 @@ def test_laser_speckle_intensity_stats():
 
 def test_laser_speckle_intensity_reproducible():
     a = laser_speckle_intensity(
-        (64, 64), 1e-6, 2e-6, generator=torch.Generator(device=DEVICE).manual_seed(7)
+        (64, 64),
+        1e-6,
+        2e-6,
+        generator=torch.Generator(device=DEVICE).manual_seed(7),
     )
     b = laser_speckle_intensity(
-        (64, 64), 1e-6, 2e-6, generator=torch.Generator(device=DEVICE).manual_seed(7)
+        (64, 64),
+        1e-6,
+        2e-6,
+        generator=torch.Generator(device=DEVICE).manual_seed(7),
     )
     assert torch.equal(a, b)
 
@@ -57,7 +65,9 @@ def test_background_scatter_added_power_matches():
     field = _field()
     power = 5e-7
     out = BackgroundScatter(power=power, seed=2)(field)
-    added_power = float((out.intensity - field.intensity).sum()) * PITCH * PITCH
+    added_power = (
+        float((out.intensity - field.intensity).sum()) * PITCH * PITCH
+    )
     assert added_power == pytest.approx(power, rel=1e-4)
 
 
@@ -71,8 +81,8 @@ def test_background_scatter_preserves_geometry_and_phase():
 
 
 def test_a_field_vector_is_refused() -> None:
-    """How the power of an unpolarized background divides between the components is a
-    modelling choice, so the module says it does not make one.
+    """How the power of an unpolarized background divides between the
+    components is a modelling choice, so the module says it does not make one.
     """
     vector = ComplexAmplitude(
         torch.ones(3, 1, 24, 32, dtype=torch.complex64, device=DEVICE),

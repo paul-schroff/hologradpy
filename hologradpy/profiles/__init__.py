@@ -1,10 +1,10 @@
 """Backend-agnostic analytic field profiles on a 2D grid.
 
 Pure functions and small helpers that build amplitude/intensity profiles, phase
-profiles and Zernike polynomials from coordinate grids. They are used well beyond the
-propagation backend (calibration, holography, analysis), so they live at the top level
-rather than inside :mod:`hologradpy.optics`. Coordinate grids come from the
-:mod:`hologradpy.grids` leaf.
+profiles and Zernike polynomials from coordinate grids. They are used well
+beyond the propagation backend (calibration, holography, analysis), so they
+live at the top level rather than inside :mod:`hologradpy.optics`. Coordinate
+grids come from the :mod:`hologradpy.grids` leaf.
 """
 
 from .amplitude import (

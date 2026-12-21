@@ -1,30 +1,34 @@
 """Saving and loading of measurement records.
 
-Three kinds of thing get written to disk in this library, and they are kept deliberately
-separate:
+Three kinds of thing get written to disk in this library, and they are kept
+deliberately separate:
 
-* **Records** are measurement results and metadata: camera mappings, device snapshots,
-  wavefront calibrations, retrieval results. They carry no learnable state and they are
-  handled by :class:`SaveableRecord` below. A record may hold arrays, and some hold one
-  per iteration of a run, but a full sensor frame per sample belongs in a dataset.
+* **Records** are measurement results and metadata: camera mappings, device
+  snapshots, wavefront calibrations, retrieval results. They carry no learnable
+  state and they are handled by :class:`SaveableRecord` below. A record may
+  hold arrays, and some hold one per iteration of a run, but a full sensor
+  frame per sample belongs in a dataset.
 * **Checkpoints** are anything carrying learnable state, saved through torch by
   :meth:`hologradpy.optics.systems.OpticalSystem.save` and
   :meth:`hologradpy.optics.modules.OpticsModule.save`.
 * **Datasets** are bulk per-sample arrays, written by
   :class:`hologradpy.datasets.CaptureStore` and
-  :class:`hologradpy.datasets.RetrievalStepStore` into one self-describing file.
+  :class:`hologradpy.datasets.RetrievalStepStore` into one self-describing
+  file.
 
-Only the record format is safe to open from someone else. A checkpoint is a pickle, read
-back with ``weights_only=False`` because it stores the constructor arguments needed to
-rebuild the object, so opening one runs whatever it contains.
+Only the record format is safe to open from someone else. A checkpoint is a
+pickle, read back with ``weights_only=False`` because it stores the constructor
+arguments needed to rebuild the object, so opening one runs whatever it
+contains.
 
-A record is written as ASDF: a YAML tree naming its contents, followed by the arrays as
-binary blocks. What identifies a type on disk is a versioned tag URI,
+A record is written as ASDF: a YAML tree naming its contents, followed by the
+arrays as binary blocks. What identifies a type on disk is a versioned tag URI,
 ``asdf://hologradpy.org/tags/camera_mapping-1.0.0``.
 
-A class joins the format by being a dataclass with decorator :func:`record_type`. Types
-that are not dataclasses need a converter as implemented for torch tensors
-and :class:`~hologradpy.optics.complex_amplitude.ComplexAmplitude`.
+A class joins the format by being a dataclass with decorator
+:func:`record_type`. Types that are not dataclasses need a converter as
+implemented for torch tensors and
+:class:`~hologradpy.optics.complex_amplitude.ComplexAmplitude`.
 """
 
 from __future__ import annotations
@@ -60,27 +64,28 @@ def record_type(name: str, version: int = 1) -> Callable[[type[T]], type[T]]:
     """Register a class under a name that does not change when the class moves.
 
     Args:
-        name: What the class is called on disk. Snake case by convention, and never
-            changed once files carrying it exist.
-        version: Bumped when the fields change in a way older files need help with, at
-            which point the class also gains a :meth:`SaveableRecord._migrate`.
+        name: What the class is called on disk. Snake case by convention, and
+            never changed once files carrying it exist.
+        version: Bumped when the fields change in a way older files need help
+            with, at which point the class also gains a
+            :meth:`SaveableRecord._migrate`.
 
     Returns:
-        Callable[[type[T]], type[T]]: A decorator that registers the class and hands
-            it back.
+        Callable[[type[T]], type[T]]: A decorator that registers the class and
+        hands it back.
 
     Raises:
-        TypeError: when the class is not a dataclass. The converter writes a record
-            by walking :func:`dataclasses.fields`, so a plain class registers without
-            complaint and then fails at the first save.
+        TypeError: when the class is not a dataclass. The converter writes a
+            record by walking :func:`dataclasses.fields`, so a plain class
+            registers without complaint and then fails at the first save.
     """
 
     def decorate(cls: type[T]) -> type[T]:
         if not is_dataclass(cls):
             raise TypeError(
-                f"{cls.__name__} is not a dataclass, so it cannot be written as the "
-                f"{name!r} record. Make it one, or give it a Converter as the torch "
-                "tensor and ComplexAmplitude types have."
+                f"{cls.__name__} is not a dataclass, so it cannot be written "
+                f"as the {name!r} record. Make it one, or give it a Converter "
+                "as the torch tensor and ComplexAmplitude types have."
             )
         cls.RECORD_TYPE = name
         cls.RECORD_VERSION = version
@@ -106,7 +111,8 @@ _YamlNode: TypeAlias = Mapping[Any, Any] | Sequence[Any] | str
 
 
 def _as_mapping(node: _YamlNode, tag: str) -> Mapping[Any, Any]:
-    """Narrow ``node`` to the mapping that every converter of this module writes.
+    """Narrow ``node`` to the mapping that every converter of this module
+    writes.
 
     Args:
         node: The node of ``tag``, as asdf passes it to ``from_yaml_tree``.
@@ -119,7 +125,9 @@ def _as_mapping(node: _YamlNode, tag: str) -> Mapping[Any, Any]:
         TypeError: when the node is a sequence or a string.
     """
     if not isinstance(node, Mapping):
-        raise TypeError(f"Expected a mapping under {tag}, got a {type(node).__name__}.")
+        raise TypeError(
+            f"Expected a mapping under {tag}, got a {type(node).__name__}."
+        )
     return node
 
 
@@ -135,9 +143,10 @@ class RecordConverter(Converter):
 
     @property
     def tags(self) -> list[str]:
-        # Every version of each name, not only the current one: a converter is consulted
-        # only for the tags it claims, so claiming the current version alone would leave
-        # an older file unrecognized and its migration unreachable.
+        # Every version of each name, not only the current one: a converter is
+        # consulted only for the tags it claims, so claiming the current
+        # version alone would leave an older file unrecognized and its
+        # migration unreachable.
         return [
             _tag_for(name, version)
             for name, cls in self._record_types.items()
@@ -148,14 +157,19 @@ class RecordConverter(Converter):
     def types(self) -> list[type]:
         return list(self._record_types.values())
 
-    def select_tag(self, obj: Any, tags: list[str], ctx: SerializationContext) -> str:
+    def select_tag(
+        self, obj: Any, tags: list[str], ctx: SerializationContext
+    ) -> str:
         return _tag_for(type(obj).RECORD_TYPE, type(obj).RECORD_VERSION)
 
-    def to_yaml_tree(self, obj: Any, tag: str, ctx: SerializationContext) -> dict:
-        # Values pass straight through: ASDF walks them and tags anything it knows,
-        # including nested records and numpy arrays.
+    def to_yaml_tree(
+        self, obj: Any, tag: str, ctx: SerializationContext
+    ) -> dict:
+        # Values pass straight through: ASDF walks them and tags anything it
+        # knows, including nested records and numpy arrays.
         return {
-            field.name: _to_yaml(getattr(obj, field.name)) for field in fields(obj)
+            field.name: _to_yaml(getattr(obj, field.name))
+            for field in fields(obj)
         }
 
     def from_yaml_tree(
@@ -165,11 +179,13 @@ class RecordConverter(Converter):
         name, version = _name_and_version(tag)
         if name not in RECORD_TYPES:
             raise TypeError(
-                f"This file holds a {name!r} record, which no class is registered for. "
-                "It was written by a newer version, or the registration was removed."
+                f"This file holds a {name!r} record, which no class is "
+                "registered for. It was written by a newer version, or the "
+                "registration was removed."
             )
         cls = RECORD_TYPES[name]
-        # Tuples and datetimes are restored first, so a migration sees plain values.
+        # Tuples and datetimes are restored first, so a migration sees plain
+        # values.
         stored = {key: _from_yaml(value) for key, value in node.items()}
 
         if version < cls.RECORD_VERSION:
@@ -185,12 +201,13 @@ class RecordConverter(Converter):
         if missing:
             raise TypeError(
                 f"A stored {name!r} is missing {sorted(missing)}, which "
-                f"{cls.__name__} requires and has no default for. Add a _migrate for "
-                f"version {version}."
+                f"{cls.__name__} requires and has no default for. Add a "
+                f"_migrate for version {version}."
             )
 
-        # Unknown keys are dropped, so a field the class no longer declares is not an
-        # error. Declared tuple fields are coerced back, since YAML has no tuple.
+        # Unknown keys are dropped, so a field the class no longer declares is
+        # not an error. Declared tuple fields are coerced back, since YAML has
+        # no tuple.
         return cls(
             **{
                 key: _coerce(stored[key], declared[key].type)
@@ -220,8 +237,8 @@ class TensorConverter(Converter):
 class ComplexAmplitudeConverter(Converter):
     """Fields on disk.
 
-    A version 1 file holds ``(*batch, wavelength, H, W)`` data with no component axis
-    and no pose.
+    A version 1 file holds ``(*batch, wavelength, H, W)`` data with no
+    component axis and no pose.
     """
 
     tags: list[str] = [
@@ -238,8 +255,8 @@ class ComplexAmplitudeConverter(Converter):
     def to_yaml_tree(
         self, obj: ComplexAmplitude, tag: str, ctx: SerializationContext
     ) -> dict:
-        # Power is not stored: it is the integral of the intensity, so the data carries
-        # it already.
+        # Power is not stored: it is the integral of the intensity, so the data
+        # carries it already.
         geometry = obj.geometry
         tree = {
             "data": obj.as_tensor().detach().cpu().numpy(),
@@ -259,7 +276,8 @@ class ComplexAmplitudeConverter(Converter):
         data = torch.from_numpy(np.asarray(node["data"]))
         wavelength = torch.from_numpy(np.asarray(node["wavelength"]))
         if tag.endswith("-1.0.0") and data.ndim > 3:
-            # A version 1 file has no component axis, so every leading axis is batch.
+            # A version 1 file has no component axis, so every leading axis is
+            # batch.
             data = data.unsqueeze(COMPONENT_DIM)
         field = ComplexAmplitude(
             data,
@@ -271,9 +289,13 @@ class ComplexAmplitudeConverter(Converter):
         if origin is None and rotation is None:
             return field
         return field.with_geometry(
-            origin=None if origin is None else torch.from_numpy(np.asarray(origin)),
+            origin=None
+            if origin is None
+            else torch.from_numpy(np.asarray(origin)),
             rotation=(
-                None if rotation is None else torch.from_numpy(np.asarray(rotation))
+                None
+                if rotation is None
+                else torch.from_numpy(np.asarray(rotation))
             ),
         )
 
@@ -281,16 +303,17 @@ class ComplexAmplitudeConverter(Converter):
 def _to_yaml(value: Any) -> Any:
     """Prepare a value for the YAML tree.
 
-    Only two things need help: YAML has no tuple, so one would come back as a list and
-    fail somewhere far away, and a datetime is not a scalar ASDF round-trips through a
-    tag of its own.
+    Only two things need help: YAML has no tuple, so one would come back as a
+    list and fail somewhere far away, and a datetime is not a scalar ASDF
+    round-trips through a tag of its own.
 
     Args:
-        value: The field value to write, walked into if it is a tuple, list or dict.
+        value: The field value to write, walked into if it is a tuple, list or
+            dict.
 
     Returns:
-        Any: The value, with every tuple and datetime inside it wrapped in a dict
-            carrying a marker key.
+        Any: The value, with every tuple and datetime inside it wrapped in a
+        dict carrying a marker key.
     """
     if isinstance(value, tuple):
         return {"__tuple__": [_to_yaml(item) for item in value]}
@@ -319,9 +342,10 @@ def _coerce(value: Any, declared_type: type | str) -> Any:
     """Restore a declared tuple field, which YAML flattened to a list.
 
     Args:
-        value: The stored value, with its tuples and datetimes already restored.
-        declared_type: The annotation the dataclass field carries, either the object
-            itself or the string a postponed annotation leaves behind.
+        value: The stored value, with its tuples and datetimes already
+            restored.
+        declared_type: The annotation the dataclass field carries, either the
+            object itself or the string a postponed annotation leaves behind.
 
     Returns:
         Any: The value, as a tuple where the field declares one.
@@ -360,7 +384,10 @@ def install_extension() -> None:
     """
     config = asdf.get_config()
     for existing in list(config.extensions):
-        if getattr(existing, "extension_uri", None) == RecordExtension.extension_uri:
+        if (
+            getattr(existing, "extension_uri", None)
+            == RecordExtension.extension_uri
+        ):
             config.remove_extension(existing.extension_uri)
     config.add_extension(RecordExtension(RECORD_TYPES))
 
@@ -392,9 +419,9 @@ def registered_as(name: str, cls: type[Record]) -> Generator[None, None, None]:
 def converter_errors_raised() -> Generator[None, None, None]:
     """Let a converter that fails raise its own error while a file is read.
 
-    A record that misses a required field, with no ``_migrate`` to add it, is one
-    such error. By default, asdf 6 reports the error as a warning and returns the node
-    unconverted.
+    A record that misses a required field, with no ``_migrate`` to add it, is
+    one such error. By default, asdf 6 reports the error as a warning and
+    returns the node unconverted.
     """
     with asdf.config_context() as config:
         config.warn_on_failed_conversion = False
@@ -414,9 +441,9 @@ def check_record_recognized(record: Any, source: str | os.PathLike) -> None:
     tag = getattr(record, "_tag", None)
     if tag is not None:
         raise TypeError(
-            f"{source} holds a {tag!r} record, which no class is registered for. "
-            "It was written by a newer version of hologradpy, or by a class whose "
-            "registration has since been removed."
+            f"{source} holds a {tag!r} record, which no class is registered "
+            "for. It was written by a newer version of hologradpy, or by a "
+            "class whose registration has since been removed."
         )
 
 
@@ -441,10 +468,11 @@ def attach_source_path(value: Any, path: str | os.PathLike) -> None:
 
 
 class SaveableRecord(Record):
-    """Mixin giving a result dataclass a versioned, type-checked ``save``/``load``
-    pair.
+    """Mixin giving a result dataclass a versioned, type-checked
+    ``save``/``load`` pair.
 
-    Mix it into a dataclass, wear :func:`record_type`, and the pair comes for free::
+    Mix it into a dataclass, wear :func:`record_type`, and the pair comes for
+    free::
 
         @record_type("camera_mapping")
         @dataclass(frozen=True)
@@ -459,11 +487,18 @@ class SaveableRecord(Record):
 
     @property
     def source_directory(self) -> Path | None:
-        """The directory this record was read from, or None if it was never read."""
-        return None if self._source_path is None else Path(self._source_path).parent
+        """The directory this record was read from, or None if it was never
+        read.
+        """
+        return (
+            None
+            if self._source_path is None
+            else Path(self._source_path).parent
+        )
 
     def save(self, filename: str | os.PathLike) -> None:
-        """Write this record to ``filename``, and create its folder if it is missing.
+        """Write this record to ``filename``, and create its folder if it is
+        missing.
 
         Args:
             filename: The file to write.
@@ -483,14 +518,14 @@ class SaveableRecord(Record):
             RecordType: The record the file holds.
 
         Raises:
-            TypeError: when the file holds a record of an unrelated class, one that no
-                class is registered for, or an older version that misses a required
-                field, with no ``_migrate`` to add it.
+            TypeError: when the file holds a record of an unrelated class, one
+                that no class is registered for, or an older version that
+                misses a required field, with no ``_migrate`` to add it.
         """
         path = Path(filename)
         with converter_errors_raised():
-            # memmap=False so the arrays outlive the closed file, which a small record
-            # can afford and a caller expects.
+            # memmap=False so the arrays outlive the closed file, which a small
+            # record can afford and a caller expects.
             with asdf.open(str(path), lazy_load=False, memmap=False) as file:
                 record = file["record"]
 
@@ -498,7 +533,8 @@ class SaveableRecord(Record):
 
         if not isinstance(record, cls):
             raise TypeError(
-                f"{path} holds a {type(record).__name__}, not a {cls.__name__}."
+                f"{path} holds a {type(record).__name__}, not a "
+                f"{cls.__name__}."
             )
         attach_source_path(record, path)
         return record
@@ -510,14 +546,15 @@ RecordType = TypeVar("RecordType", bound=SaveableRecord)
 def register_dataclass(cls: type[T], name: str, version: int = 1) -> type[T]:
     """Register a nested dataclass that is not itself a record.
 
-    ``ROI``, the visualization data and anything else that only ever travels inside a
-    record. Written for classes that cannot wear the decorator because they are declared
-    elsewhere. :func:`record_type` does the checking.
+    ``ROI``, the visualization data and anything else that only ever travels
+    inside a record. Written for classes that cannot wear the decorator because
+    they are declared elsewhere. :func:`record_type` does the checking.
 
     Args:
         cls: The dataclass to register.
         name: What the class is called on disk.
-        version: Bumped when the fields change in a way older files need help with.
+        version: Bumped when the fields change in a way older files need help
+            with.
 
     Returns:
         type[T]: The same class, now carrying its name and version.

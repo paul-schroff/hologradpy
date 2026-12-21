@@ -8,9 +8,10 @@ from torch import Tensor, nn
 
 
 class PixelCrosstalk(nn.Module):
-    """Fringing fields between neighbouring liquid-crystal pixels. Modeling this needs a
-    grid finer than the SLM: every model here maps the displayed phase ``(..., N, N)``
-    onto ``(..., P * N, P * N)``, with ``P`` sub-pixels across each SLM pixel.
+    """Fringing fields between neighbouring liquid-crystal pixels. Modeling
+    this needs a grid finer than the SLM: every model here maps the displayed
+    phase ``(..., N, N)`` onto ``(..., P * N, P * N)``, with ``P`` sub-pixels
+    across each SLM pixel.
     """
 
     def __init__(
@@ -20,33 +21,38 @@ class PixelCrosstalk(nn.Module):
     ) -> None:
         """
         Args:
-            upscale_factor: Sub-pixels across one SLM pixel, ``P``. Every plane after
-                the SLM grows by this factor, so the cost of everything downstream
-                goes with its square.
-            extent: How far the crosstalk reaches, in SLM pixels. Odd, so the reach is 
-                the same in both directions.
+            upscale_factor: Sub-pixels across one SLM pixel, ``P``. Every plane
+                after the SLM grows by this factor, so the cost of everything
+                downstream goes with its square.
+            extent: How far the crosstalk reaches, in SLM pixels. Odd, so the
+                reach is the same in both directions.
         """
         super().__init__()
 
         if int(upscale_factor) < 1:
             raise ValueError(
-                f"upscale_factor must be a positive integer, got {upscale_factor}."
+                f"upscale_factor must be a positive integer, got "
+                f"{upscale_factor}."
             )
         if int(extent) < 1 or int(extent) % 2 == 0:
-            raise ValueError(f"extent must be a positive odd integer, got {extent}.")
+            raise ValueError(
+                f"extent must be a positive odd integer, got {extent}."
+            )
 
         self.upscale_factor: int = int(upscale_factor)
         self.extent: int = int(extent)
 
     @property
     def reach(self) -> int:
-        """How far the fringing field reaches either side of a pixel, in SLM pixels."""
+        """How far the fringing field reaches either side of a pixel, in SLM
+        pixels.
+        """
         return self.extent // 2
 
     def repeat_pixels(self: PixelCrosstalk, phase: Tensor) -> Tensor:
-        """Nearest neighbor interpolation of one physical SLM pixel into ``P x P``
-        sub-pixels. All ``P x P`` sub-pixels will have the same phase value as the 
-        physical pixel.
+        """Nearest neighbor interpolation of one physical SLM pixel into
+        ``P x P`` sub-pixels. All ``P x P`` sub-pixels will have the same phase
+        value as the physical pixel.
         """
         factor = self.upscale_factor
         if factor == 1:
@@ -70,8 +76,12 @@ class PixelCrosstalk(nn.Module):
         """
 
 
-def replicate_pad(phase: Tensor, before: int, after: int | None = None) -> Tensor:
-    """``phase`` with its border repeated outwards, ``before`` and ``after`` samples."""
+def replicate_pad(
+    phase: Tensor, before: int, after: int | None = None
+) -> Tensor:
+    """``phase`` with its border repeated outwards, ``before`` and ``after``
+    samples.
+    """
     after = before if after is None else after
     if before == 0 and after == 0:
         return phase

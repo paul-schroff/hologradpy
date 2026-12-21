@@ -18,21 +18,23 @@ from .zernike import Zernike
 @record_type("gaussian_zernike_beam")
 @dataclass(frozen=True)
 class GaussianZernikeBeam(SaveableRecord):
-    """A beam with a Gaussian intensity and a phase made of Zernike polynomials.
+    """A beam with a Gaussian intensity and a phase made of Zernike
+    polynomials.
 
-    ``gaussian`` is the intensity. ``cutoff_radius`` cuts the beam to 0 beyond that
-    distance from the Gaussian's centre, in metres. None leaves the beam uncut.
+    ``gaussian`` is the intensity. ``cutoff_radius`` cuts the beam to 0 beyond
+    that distance from the Gaussian's centre, in metres. None leaves the beam
+    uncut.
 
-    The phase is a sum of Zernike polynomials on a disk of radius ``zernike_radius`` in
-    metres, centred on the Gaussian's centre.
+    The phase is a sum of Zernike polynomials on a disk of radius
+    ``zernike_radius`` in metres, centred on the Gaussian's centre.
 
     - ``zernike_indices`` holds each polynomial's radial order n and azimuthal
       frequency m.
     - ``zernike_coefficients`` holds each polynomial's coefficient in radians.
-    - Each polynomial has unit RMS over the disk, as in the OSA/ANSI convention of
-      :class:`~hologradpy.profiles.zernike.Zernike`.
-    - The angle runs counterclockwise from +x, with y up. A negative m gives a sine
-      term.
+    - Each polynomial has unit RMS over the disk, as in the OSA/ANSI convention
+      of :class:`~hologradpy.profiles.zernike.Zernike`.
+    - The angle runs counterclockwise from +x, with y up. A negative m gives a
+      sine term.
     """
 
     gaussian: GaussianBeam
@@ -48,13 +50,14 @@ class GaussianZernikeBeam(SaveableRecord):
     ) -> torch.Tensor:
         """Return the complex field of the beam on a grid of pixels.
 
-        The grid is that of :class:`~hologradpy.profiles.gaussian.Gaussian`. The
-        amplitude is the square root of the Gaussian's intensity without its offset.
-        The phase is 0 outside the Zernike disk.
+        The grid is that of :class:`~hologradpy.profiles.gaussian.Gaussian`.
+        The amplitude is the square root of the Gaussian's intensity without
+        its offset. The phase is 0 outside the Zernike disk.
 
         Args:
             resolution: The ``(height, width)`` of the grid, in pixels.
-            pixel_size: The ``(height, width)`` pitch in metres, as a pair or a tensor.
+            pixel_size: The ``(height, width)`` pitch in metres, as a pair or a
+                tensor.
 
         Returns:
             torch.Tensor: The complex64 field, of shape ``resolution``.
@@ -63,7 +66,8 @@ class GaussianZernikeBeam(SaveableRecord):
         intensity = gaussian.get_intensity(replace(self.gaussian, offset=0.0))
         if self.cutoff_radius is not None:
             distance = torch.hypot(
-                gaussian.x - self.gaussian.shift_x, gaussian.y - self.gaussian.shift_y
+                gaussian.x - self.gaussian.shift_x,
+                gaussian.y - self.gaussian.shift_y,
             )
             intensity = intensity * (distance <= self.cutoff_radius)
         phase = torch.zeros_like(intensity)

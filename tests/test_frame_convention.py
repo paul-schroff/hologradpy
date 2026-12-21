@@ -4,17 +4,19 @@ Positions, displacements and angles are physical. Arrays are indexed
 ``image[row, column]``, and pixel positions are ``(column, row)``. Only
 :mod:`hologradpy.grids` converts between the two.
 
-The consistency tests hold whichever way y points. Each way of putting light at a
-position has to agree with the model's output grid. A linear phase, the linear
-superposition retriever and the weighted Gerchberg-Saxton retriever put a spot on the
-pixel of its position. The linear superposition of several spots takes the phase of the
-sum of their gratings. The conjugate-gradient retriever is left out, since it optimizes
-the image on that grid itself. The vortex detector reads a vortex with the handedness
-that :func:`~hologradpy.profiles.phase.vortex_phase` gives it, so its anti-vortex
+The consistency tests hold whichever way y points. Each way of putting light at
+a position has to agree with the model's output grid. A linear phase, the
+linear superposition retriever and the weighted Gerchberg-Saxton retriever put
+a spot on the pixel of its position. The linear superposition of several spots
+takes the phase of the sum of their gratings. The conjugate-gradient retriever
+is left out, since it optimizes the image on that grid itself. The vortex
+detector reads a vortex with the handedness that
+:func:`~hologradpy.profiles.phase.vortex_phase` gives it, so its anti-vortex
 cancels it.
 
-The orientation tests define the physical frame: x points right and y points up on a
-screen that draws row 0 at the top, and a positive angle turns counterclockwise.
+The orientation tests define the physical frame: x points right and y points up
+on a screen that draws row 0 at the top, and a positive angle turns
+counterclockwise.
 """
 
 from __future__ import annotations
@@ -49,7 +51,10 @@ from hologradpy.holography.camera_feedback import (
     CameraFeedbackData,
     TargetPlacementData,
 )
-from hologradpy.holography.vortices import VortexAnnihilationData, VortexDetector
+from hologradpy.holography.vortices import (
+    VortexAnnihilationData,
+    VortexDetector,
+)
 from hologradpy.holography.vortices.vortex_detection import find_vortex_charge
 from hologradpy.optics import SLMFourierLensModel
 from hologradpy.optics.complex_amplitude import ComplexAmplitude, FieldGeometry
@@ -72,11 +77,16 @@ WAVELENGTH = 1e-6
 FOCAL_LENGTH = 0.1
 PADDED = (256, 256)
 FOCAL_PITCH = WAVELENGTH * FOCAL_LENGTH / (PADDED[0] * PITCH)  # 31.25 um
-# Off both axes and off the diagonals, so a mirror or a transpose misses its pixel.
+# Off both axes and off the diagonals, so a mirror or a transpose misses its
+# pixel.
 POSITION = (-20 * FOCAL_PITCH, 7 * FOCAL_PITCH)
 VORTEX_RESOLUTION = (32, 32)
 
-CAMERA_SYSTEMS = [SLMCZT, SLMFFTAffine, pytest.param(SLMNUFFT, marks=requires_nufft)]
+CAMERA_SYSTEMS = [
+    SLMCZT,
+    SLMFFTAffine,
+    pytest.param(SLMNUFFT, marks=requires_nufft),
+]
 
 
 def _model(
@@ -84,10 +94,10 @@ def _model(
 ) -> SLMFourierLensModel:
     """A Gaussian beam on a small SLM, focused by the lens of ``system_class``.
 
-    SLMFFT and SLMFFTAffine pad the SLM to ``padded_resolution``. The systems with a
-    camera image one pixel of the FFT plane padded to ``PADDED`` on each camera pixel.
-    ``camera`` holds their ``camera_angle`` and ``camera_shift``, and can give them
-    another ``camera_resolution`` and ``camera_pixel_size``.
+    SLMFFT and SLMFFTAffine pad the SLM to ``padded_resolution``. The systems
+    with a camera image one pixel of the FFT plane padded to ``PADDED`` on each
+    camera pixel. ``camera`` holds their ``camera_angle`` and ``camera_shift``,
+    and can give them another ``camera_resolution`` and ``camera_pixel_size``.
     """
     geometry = FieldGeometry(
         resolution=SLM_RESOLUTION,
@@ -123,13 +133,17 @@ def _peak(model: SLMFourierLensModel) -> tuple[int, int]:
     """The ``(row, column)`` of the brightest output pixel."""
     with torch.no_grad():
         intensity = as_image(model().intensity)
-    row, column = np.unravel_index(int(intensity.argmax()), tuple(intensity.shape))
+    row, column = np.unravel_index(
+        int(intensity.argmax()), tuple(intensity.shape)
+    )
     return int(row), int(column)
 
 
-def _spot(model: SLMFourierLensModel, half_width: int = 5) -> tuple[float, float]:
-    """The ``(row, column)`` centroid of the pixels within ``half_width`` of the
-    brightest one.
+def _spot(
+    model: SLMFourierLensModel, half_width: int = 5
+) -> tuple[float, float]:
+    """The ``(row, column)`` centroid of the pixels within ``half_width`` of
+    the brightest one.
     """
     with torch.no_grad():
         intensity = as_image(model().intensity).to(torch.float64)
@@ -149,7 +163,9 @@ def _spot(model: SLMFourierLensModel, half_width: int = 5) -> tuple[float, float
 def _pixel_of(
     model: SLMFourierLensModel, position: tuple[float, float]
 ) -> tuple[int, int]:
-    """The ``(row, column)`` of ``position`` on the output grid of the model."""
+    """The ``(row, column)`` of ``position`` on the output grid of the
+    model.
+    """
     x, y = model.fourier_lens.get_spatial_grid_output()
     ((row, column),) = coordinates_to_indices(
         x, y, torch.tensor([position], dtype=x.dtype)
@@ -176,13 +192,15 @@ def _linear_phase(model: SLMFFT) -> None:
 
 
 def _linear_superposition(model: SLMFFT) -> None:
-    LinearSuperpositionPhaseRetriever(model, SpotArray([POSITION])).retrieve_phase()
+    LinearSuperpositionPhaseRetriever(
+        model, SpotArray([POSITION])
+    ).retrieve_phase()
 
 
 def _weighted_gerchberg_saxton(model: SLMFFT) -> None:
-    WeightedGerchbergSaxtonPhaseRetriever(model, SpotArray([POSITION])).retrieve_phase(
-        10, verbose=False
-    )
+    WeightedGerchbergSaxtonPhaseRetriever(
+        model, SpotArray([POSITION])
+    ).retrieve_phase(10, verbose=False)
 
 
 @pytest.mark.parametrize(
@@ -190,7 +208,9 @@ def _weighted_gerchberg_saxton(model: SLMFFT) -> None:
     [_linear_phase, _linear_superposition, _weighted_gerchberg_saxton],
     ids=["linear phase", "linear superposition", "weighted Gerchberg-Saxton"],
 )
-def test_each_way_of_placing_a_spot_puts_it_on_the_pixel_of_its_position(place):
+def test_each_way_of_placing_a_spot_puts_it_on_the_pixel_of_its_position(
+    place,
+):
     model = _model()
 
     place(model)
@@ -199,17 +219,19 @@ def test_each_way_of_placing_a_spot_puts_it_on_the_pixel_of_its_position(place):
 
 
 GRATING_RESOLUTION = (24, 32)
-# The (y, x) pitch of the SLM. The two differ, so a pitch read in the wrong order
-# misses the gratings.
+# The (y, x) pitch of the SLM. The two differ, so a pitch read in the wrong
+# order misses the gratings.
 GRATING_PITCH = (10e-6, 12.5e-6)
-GRATING_POSITIONS = np.array([[-6.0e-4, 2.5e-4], [1.5e-4, -4.0e-4], [3.0e-4, 3.5e-4]])
+GRATING_POSITIONS = np.array(
+    [[-6.0e-4, 2.5e-4], [1.5e-4, -4.0e-4], [3.0e-4, 3.5e-4]]
+)
 GRATING_INTENSITIES = np.array([1.0, 2.0, 0.5])
 GRATING_PHASES = np.array([0.3, -1.2, 2.0])
 
 
 def _flat_beam_model() -> SLMFFT:
-    """A flat beam on a ``GRATING_RESOLUTION`` SLM with a pitch of ``GRATING_PITCH``,
-    focused by an FFT lens.
+    """A flat beam on a ``GRATING_RESOLUTION`` SLM with a pitch of
+    ``GRATING_PITCH``, focused by an FFT lens.
     """
     geometry = FieldGeometry(
         resolution=GRATING_RESOLUTION,
@@ -232,7 +254,9 @@ def _flat_beam_model() -> SLMFFT:
 def test_the_linear_superposition_is_the_sum_of_its_gratings():
     model = _flat_beam_model()
     retriever = LinearSuperpositionPhaseRetriever(
-        model, SpotArray(GRATING_POSITIONS, GRATING_INTENSITIES), GRATING_PHASES
+        model,
+        SpotArray(GRATING_POSITIONS, GRATING_INTENSITIES),
+        GRATING_PHASES,
     )
 
     phase = retriever.retrieve_phase().double().cpu()
@@ -259,7 +283,9 @@ def test_the_linear_superposition_is_the_sum_of_its_gratings():
         )
     )
     expected = torch.remainder(gratings.angle(), 2 * torch.pi)
-    error = torch.remainder(phase - expected + torch.pi, 2 * torch.pi) - torch.pi
+    error = (
+        torch.remainder(phase - expected + torch.pi, 2 * torch.pi) - torch.pi
+    )
     # The SLM holds the phase in float32.
     assert float(error.abs().max()) < 1e-5
 
@@ -269,9 +295,9 @@ FINITE_LEVEL_LIMIT = 0.25
 
 
 def test_a_cg_search_that_goes_non_finite_keeps_its_last_finite_levels():
-    """The cost of the spot turns NaN once a level passes a quarter of a cycle, while it
-    still falls there. The line search narrows onto that limit, and the search stops at
-    finite levels within it, with a warning.
+    """The cost of the spot turns NaN once a level passes a quarter of a cycle,
+    while it still falls there. The line search narrows onto that limit, and
+    the search stops at finite levels within it, with a warning.
     """
     model = _model()
     target = torch.zeros(PADDED)
@@ -282,7 +308,9 @@ def test_a_cg_search_that_goes_non_finite_keeps_its_last_finite_levels():
     def cost_within_the_limit(field: ComplexAmplitude) -> torch.Tensor:
         levels = model.virtual_slm.levels.detach()
         return torch.where(
-            levels.abs().max() > FINITE_LEVEL_LIMIT, torch.nan, spot_cost(field)
+            levels.abs().max() > FINITE_LEVEL_LIMIT,
+            torch.nan,
+            spot_cost(field),
         )
 
     retriever.set_loss_function(cost_within_the_limit)
@@ -301,12 +329,14 @@ def _field(data: torch.Tensor) -> ComplexAmplitude:
         pixel_size=torch.tensor([1e-5, 1e-5]),
         wavelength=torch.tensor(1e-6),
     )
-    return ComplexAmplitude.from_geometry(geometry, data=data.to(torch.complex64))
+    return ComplexAmplitude.from_geometry(
+        geometry, data=data.to(torch.complex64)
+    )
 
 
 def test_a_vortex_of_charge_one_is_read_as_charge_one_and_cancelled():
-    """The detector reads the charge on its own grid, so the anti-vortex it builds from
-    that charge cancels the winding instead of doubling it.
+    """The detector reads the charge on its own grid, so the anti-vortex it
+    builds from that charge cancels the winding instead of doubling it.
     """
     detector = VortexDetector(VORTEX_RESOLUTION)
     x, y = detector.pixel_grid
@@ -318,7 +348,9 @@ def test_a_vortex_of_charge_one_is_read_as_charge_one_and_cancelled():
     )
     charges = detector.charges.reshape(-1)
     centers = [
-        center for center, charge in zip(detector.center_indices, charges) if charge
+        center
+        for center, charge in zip(detector.center_indices, charges)
+        if charge
     ]
 
     assert charges[charges != 0].tolist() == [1]
@@ -354,7 +386,9 @@ def test_a_tilt_towards_plus_y_lands_above_the_centre(system_class):
 
     _tilt(model, (0.0, 10 * FOCAL_PITCH))
 
-    assert _spot(model) == pytest.approx((center_row - 10, center_column), abs=0.5)
+    assert _spot(model) == pytest.approx(
+        (center_row - 10, center_column), abs=0.5
+    )
 
 
 @pytest.mark.parametrize("system_class", CAMERA_SYSTEMS)
@@ -378,17 +412,24 @@ def test_a_camera_shift_towards_plus_y_moves_the_image_up(system_class):
     model = _model(system_class, camera_shift=(0.0, 10 * FOCAL_PITCH))
     center_column, center_row = plane_center(PADDED)
 
-    assert _spot(model) == pytest.approx((center_row - 10, center_column), abs=0.5)
+    assert _spot(model) == pytest.approx(
+        (center_row - 10, center_column), abs=0.5
+    )
 
 
-# Each model turns the focal plane by 25 degrees on the camera, zooms it along the
-# camera's x and y and moves it by 5 camera pixels along x and 3 along -y. A window is
-# (scale_factor, camera_pixel_size, camera_resolution, padded_resolution), and
-# SLMFFTAffine pads the SLM to padded_resolution. The FFT plane of the non-square pitch
-# case, 256 x 320 pixels, has a (y, x) pitch of (31.25, 25) um, so both planes of the
-# warp have non-square pitches.
+# Each model turns the focal plane by 25 degrees on the camera, zooms it along
+# the camera's x and y and moves it by 5 camera pixels along x and 3 along -y.
+# A window is (scale_factor, camera_pixel_size, camera_resolution,
+# padded_resolution), and SLMFFTAffine pads the SLM to padded_resolution. The
+# FFT plane of the non-square pitch case, 256 x 320 pixels, has a (y, x) pitch
+# of (31.25, 25) um, so both planes of the warp have non-square pitches.
 TURNED_WINDOWS = {
-    "anisotropic zoom": ((1.3, 0.8), (FOCAL_PITCH, FOCAL_PITCH), PADDED, PADDED),
+    "anisotropic zoom": (
+        (1.3, 0.8),
+        (FOCAL_PITCH, FOCAL_PITCH),
+        PADDED,
+        PADDED,
+    ),
     "non-square pitch": (
         (1.2, 1.2),
         (1.5 * FOCAL_PITCH, FOCAL_PITCH),
@@ -405,9 +446,9 @@ def _steered_model(
     camera_resolution: tuple[int, int],
     padded_resolution: tuple[int, int],
 ) -> SLMFourierLensModel:
-    """A model with the focal plane turned by 25 degrees on the camera, zoomed by
-    ``scale_factor`` and moved by 5 camera pixels along x and 3 along -y, and the beam
-    steered to ``POSITION``.
+    """A model with the focal plane turned by 25 degrees on the camera, zoomed
+    by ``scale_factor`` and moved by 5 camera pixels along x and 3 along -y,
+    and the beam steered to ``POSITION``.
     """
     model = _model(
         system_class,
@@ -418,19 +459,23 @@ def _steered_model(
         camera_resolution=camera_resolution,
     )
     with torch.no_grad():
-        model.focal_plane_partial_affine.scale_factor.copy_(torch.tensor(scale_factor))
+        model.focal_plane_partial_affine.scale_factor.copy_(
+            torch.tensor(scale_factor)
+        )
     _tilt(model, POSITION)
     return model
 
 
-@pytest.mark.parametrize("window", TURNED_WINDOWS.values(), ids=list(TURNED_WINDOWS))
+@pytest.mark.parametrize(
+    "window", TURNED_WINDOWS.values(), ids=list(TURNED_WINDOWS)
+)
 @pytest.mark.parametrize("system_class", CAMERA_SYSTEMS)
 def test_a_spot_through_a_turned_zoomed_window_maps_back_to_its_position(
     system_class, window
 ):
     """The window turns, then zooms along the camera's x and y, then shifts.
-    ``focal_plane_positions`` undoes the three in reverse order, so it carries the
-    centroid of the spot back to the position the beam was steered to.
+    ``focal_plane_positions`` undoes the three in reverse order, so it carries
+    the centroid of the spot back to the position the beam was steered to.
     """
     _, camera_pixel_size, camera_resolution, _ = window
     model = _steered_model(system_class, *window)
@@ -438,7 +483,8 @@ def test_a_spot_through_a_turned_zoomed_window_maps_back_to_its_position(
 
     x, y = pixel_to_metres((column, row), camera_pixel_size, camera_resolution)
     focal_x, focal_y = model.focal_plane_positions(
-        torch.tensor(x, dtype=torch.float64), torch.tensor(y, dtype=torch.float64)
+        torch.tensor(x, dtype=torch.float64),
+        torch.tensor(y, dtype=torch.float64),
     )
 
     assert (float(focal_x), float(focal_y)) == pytest.approx(
@@ -446,10 +492,12 @@ def test_a_spot_through_a_turned_zoomed_window_maps_back_to_its_position(
     )
 
 
-@pytest.mark.parametrize("window", TURNED_WINDOWS.values(), ids=list(TURNED_WINDOWS))
+@pytest.mark.parametrize(
+    "window", TURNED_WINDOWS.values(), ids=list(TURNED_WINDOWS)
+)
 def test_the_warp_and_the_chirp_z_lens_put_a_spot_on_the_same_pixel(window):
-    """SLMFFTAffine applies the partial affine in ``GeometricWarp``, and SLMCZT in the
-    window its chirp-z lens samples. Both turn before they zoom.
+    """SLMFFTAffine applies the partial affine in ``GeometricWarp``, and SLMCZT
+    in the window its chirp-z lens samples. Both turn before they zoom.
     """
     peaks = [
         _peak(_steered_model(system_class, *window))
@@ -459,7 +507,7 @@ def test_the_warp_and_the_chirp_z_lens_put_a_spot_on_the_same_pixel(window):
     assert peaks[0] == peaks[1]
 
 
-def test_a_gaussian_turned_by_45_degrees_is_brighter_up_right_than_down_right():
+def test_a_gaussian_turned_45_degrees_is_brighter_up_right_than_down_right():
     resolution = (33, 33)
     center_column, center_row = plane_center(resolution)
     x, y = get_spatial_grid(resolution, (1.0, 1.0))
@@ -479,7 +527,9 @@ def test_a_vortex_of_charge_one_is_a_quarter_turn_on_above_the_centre():
 
     phase = vortex_phase(x, y, torch.tensor([0.0, 0.0]), torch.tensor(1.0))
 
-    assert float(phase[center_row - 5, center_column]) == pytest.approx(math.pi / 2)
+    assert float(phase[center_row - 5, center_column]) == pytest.approx(
+        math.pi / 2
+    )
 
 
 def _mapping(
@@ -487,8 +537,8 @@ def _mapping(
     model_points: np.ndarray,
     output_resolution: tuple[int, int],
 ) -> CameraMapping:
-    """A camera mapping fitted to ``(column, row)`` point pairs, with its output plane
-    at one pitch per pixel.
+    """A camera mapping fitted to ``(column, row)`` point pairs, with its
+    output plane at one pitch per pixel.
     """
     transform = AffineTransform.fit(camera_points, model_points)
     return CameraMapping(
@@ -504,14 +554,17 @@ def _mapping(
 
 
 def test_a_rot90_camera_maps_back_with_a_clockwise_quarter_turn():
-    """``numpy.rot90`` turns an image a quarter turn counterclockwise. The camera ->
-    model affine of such a camera turns +column towards +row by 90 degrees, clockwise on
-    screen. Its camera_angle of 90 is pinned in tests/test_affine_calibration.py.
+    """``numpy.rot90`` turns an image a quarter turn counterclockwise. The
+    camera -> model affine of such a camera turns +column towards +row by 90
+    degrees, clockwise on screen. Its camera_angle of 90 is pinned in
+    tests/test_affine_calibration.py.
     """
     height, width = 6, 8
     model_points = np.array([[1.0, 2.0], [6.0, 1.0], [3.0, 5.0], [7.0, 4.0]])
     # numpy.rot90 moves the pixel (column, row) to (row, width - 1 - column).
-    camera_points = np.stack([model_points[:, 1], width - 1 - model_points[:, 0]], 1)
+    camera_points = np.stack(
+        [model_points[:, 1], width - 1 - model_points[:, 0]], 1
+    )
     marker = np.zeros((height, width))
     marker[2, 1] = 1.0
     assert np.rot90(marker)[width - 1 - 1, 2] == 1.0
@@ -533,9 +586,9 @@ def test_an_identity_mapping_puts_plus_y_above_the_centre():
 
 
 def test_a_turned_scaled_mapping_round_trips_through_the_image_plane():
-    """On the non-square 8 x 10 plane, sensor ``(column, row)`` pixels go to image-plane
-    metres and back to the same pixels. The zeroth order lands where the inverse of the
-    mapping puts the plane's centre pixel.
+    """On the non-square 8 x 10 plane, sensor ``(column, row)`` pixels go to
+    image-plane metres and back to the same pixels. The zeroth order lands
+    where the inverse of the mapping puts the plane's centre pixel.
     """
     resolution = (8, 10)
     camera_points = np.array([[1.0, 2.0], [6.0, 1.0], [3.0, 5.0], [7.0, 4.0]])
@@ -560,15 +613,19 @@ def test_a_turned_scaled_mapping_round_trips_through_the_image_plane():
 
 
 def test_a_crop_from_a_turned_camera_comes_out_in_the_model_orientation():
-    """The camera is turned against the model: a step along the camera's columns is a
-    step along the model's rows. The crop's sample 2 columns right of its centre then
-    lands 2 rows below its centre.
+    """The camera is turned against the model: a step along the camera's
+    columns is a step along the model's rows. The crop's sample 2 columns right
+    of its centre then lands 2 rows below its centre.
     """
     turn = np.array([[0.0, -1.0], [1.0, 0.0]])
-    camera_points = np.array([[0.0, 0.0], [10.0, 0.0], [0.0, 10.0], [7.0, 3.0]])
+    camera_points = np.array(
+        [[0.0, 0.0], [10.0, 0.0], [0.0, 10.0], [7.0, 3.0]]
+    )
     crop = np.zeros((9, 9))
     crop[4, 6] = 1.0
-    mapping = _mapping(camera_points, camera_points @ turn.T + (50.0, 20.0), crop.shape)
+    mapping = _mapping(
+        camera_points, camera_points @ turn.T + (50.0, 20.0), crop.shape
+    )
 
     resampled = mapping.sensor_crop_to_model(crop)
 
@@ -576,12 +633,13 @@ def test_a_crop_from_a_turned_camera_comes_out_in_the_model_orientation():
     assert resampled.max() == pytest.approx(1.0)
 
 
-# Saved data. Files saved while y increased with increasing row index load converted.
+# Saved data. Files saved while y increased with increasing row index load
+# converted.
 
 
 def _calibration() -> WavefrontCalibrationData:
-    """A calibration with a tilt and a lattice drift, and a beam in its metadata, as
-    versions 1 and 2 kept it.
+    """A calibration with a tilt and a lattice drift, and a beam in its
+    metadata, as versions 1 and 2 kept it.
     """
     field = ComplexAmplitude(
         torch.linspace(0, 1, 12).reshape(3, 4) + 0j,
@@ -611,10 +669,13 @@ def _calibration() -> WavefrontCalibrationData:
     )
 
 
-def test_a_version_1_calibration_loads_with_its_y_negated(tmp_path, monkeypatch):
-    """Version 1 of a calibration was saved while y increased with increasing row
-    index. The y of its beam centre, tilt and lattice drift changes sign, and its field
-    stays as it is. Its beam moves from the metadata into ``beam``.
+def test_a_version_1_calibration_loads_with_its_y_negated(
+    tmp_path, monkeypatch
+):
+    """Version 1 of a calibration was saved while y increased with increasing
+    row index. The y of its beam centre, tilt and lattice drift changes sign,
+    and its field stays as it is. Its beam moves from the metadata into
+    ``beam``.
     """
     original = _calibration()
     path = tmp_path / "version_1.asdf"
@@ -632,16 +693,21 @@ def test_a_version_1_calibration_loads_with_its_y_negated(tmp_path, monkeypatch)
     assert tuple(loaded.metadata["linear_phase_tilt"]) == (3e-4, -4e-4)
     assert loaded.metadata["lattice_phase_tilt"] is None
     assert torch.equal(
-        loaded.complex_amplitude.as_tensor(), original.complex_amplitude.as_tensor()
+        loaded.complex_amplitude.as_tensor(),
+        original.complex_amplitude.as_tensor(),
     )
     drift = original.visualization_data.lattice_shift_x
-    np.testing.assert_array_equal(loaded.visualization_data.lattice_shift_x, drift)
-    np.testing.assert_array_equal(loaded.visualization_data.lattice_shift_y, -drift)
+    np.testing.assert_array_equal(
+        loaded.visualization_data.lattice_shift_x, drift
+    )
+    np.testing.assert_array_equal(
+        loaded.visualization_data.lattice_shift_y, -drift
+    )
 
 
 def test_a_version_2_calibration_keeps_its_y(tmp_path, monkeypatch):
-    """Version 2 of a calibration was saved with y up, so its y stays. Its beam moves
-    from the metadata into ``beam``.
+    """Version 2 of a calibration was saved with y up, so its y stays. Its beam
+    moves from the metadata into ``beam``.
     """
     original = _calibration()
     path = tmp_path / "version_2.asdf"
@@ -675,21 +741,23 @@ class _Version1MappingWithZerothOrder(_Version1Mapping):
     zeroth_order_position: tuple[float, float] = (0.0, 0.0)
 
 
-# The zeroth order a version 1 file stores, as ``(row, column)``, or None for a file
-# that stores none. The stored one is the origin, away from the zeroth order of the
-# point pairs read in either order.
+# The zeroth order a version 1 file stores, as ``(row, column)``, or None for a
+# file that stores none. The stored one is the origin, away from the zeroth
+# order of the point pairs read in either order.
 VERSION_1_ZEROTH_ORDERS = {"none stored": None, "stored": (0.0, 0.0)}
 
 
 def _version_1_mapping(
     stored_zeroth_order: tuple[float, float] | None,
 ) -> _Version1Mapping:
-    """A mapping with its zeroth order at column 3 and row 5, saved at version 1 with
-    ``stored_zeroth_order``.
+    """A mapping with its zeroth order at column 3 and row 5, saved at version
+    1 with ``stored_zeroth_order``.
     """
     points = np.array([[1.0, 2.0], [6.0, 1.0], [3.0, 5.0], [7.0, 4.0]])
     mapping = _mapping(points, points + (2.0, -1.0), (8, 10))
-    values = {entry.name: getattr(mapping, entry.name) for entry in fields(mapping)}
+    values = {
+        entry.name: getattr(mapping, entry.name) for entry in fields(mapping)
+    }
     if stored_zeroth_order is None:
         return _Version1Mapping(**values)
     return _Version1MappingWithZerothOrder(
@@ -705,15 +773,18 @@ def _version_1_mapping(
 def test_a_version_1_camera_mapping_loads_with_its_zeroth_order_derived(
     tmp_path, stored_zeroth_order
 ):
-    """Version 1 stored the zeroth order as ``(row, column)``, or stored none. Both
-    load, and the zeroth order is derived from the point pairs as ``(column, row)``.
+    """Version 1 stored the zeroth order as ``(row, column)``, or stored none.
+    Both load, and the zeroth order is derived from the point pairs as
+    ``(column, row)``.
     """
     mapping = _version_1_mapping(stored_zeroth_order)
     path = tmp_path / "mapping.asdf"
     with registered_as("camera_mapping", type(mapping)):
         mapping.save(path)
 
-    assert CameraMapping.load(path).zeroth_order_position == pytest.approx((3.0, 5.0))
+    assert CameraMapping.load(path).zeroth_order_position == pytest.approx(
+        (3.0, 5.0)
+    )
 
 
 @pytest.mark.parametrize(
@@ -724,8 +795,8 @@ def test_a_version_1_camera_mapping_loads_with_its_zeroth_order_derived(
 def test_a_camera_feedback_run_with_a_version_1_mapping_loads_it(
     tmp_path, stored_zeroth_order
 ):
-    """The run nests the mapping as its own tagged record, so the mapping loads in
-    either layout of version 1, with its zeroth order derived.
+    """The run nests the mapping as its own tagged record, so the mapping loads
+    in either layout of version 1, with its zeroth order derived.
     """
     mapping = _version_1_mapping(stored_zeroth_order)
     run = CameraFeedbackData(
@@ -741,13 +812,19 @@ def test_a_camera_feedback_run_with_a_version_1_mapping_loads_it(
 
     loaded = CameraFeedbackData.load(path)
 
-    assert loaded.camera_mapping.zeroth_order_position == pytest.approx((3.0, 5.0))
+    assert loaded.camera_mapping.zeroth_order_position == pytest.approx(
+        (3.0, 5.0)
+    )
 
 
 def _loaded_at_version_1(data, monkeypatch, tmp_path):
-    """``data``, saved at version 1 inside a camera mapping, and loaded back."""
+    """``data``, saved at version 1 inside a camera mapping, and loaded
+    back.
+    """
     points = np.array([[1.0, 2.0], [6.0, 1.0], [3.0, 5.0], [7.0, 4.0]])
-    mapping = replace(_mapping(points, points, (8, 10)), visualization_data=data)
+    mapping = replace(
+        _mapping(points, points, (8, 10)), visualization_data=data
+    )
     path = tmp_path / "nested.asdf"
     with monkeypatch.context() as patch:
         patch.setattr(type(data), "RECORD_VERSION", 1)
@@ -758,9 +835,9 @@ def _loaded_at_version_1(data, monkeypatch, tmp_path):
 def test_a_version_1_target_placement_loads_with_its_pixels_swapped(
     tmp_path, monkeypatch
 ):
-    """Version 1 kept the zeroth order, the target centre and the addressable corners
-    as ``(row, column)``. They load as ``(column, row)``, and the patch shape stays
-    ``(height, width)``.
+    """Version 1 kept the zeroth order, the target centre and the addressable
+    corners as ``(row, column)``. They load as ``(column, row)``, and the patch
+    shape stays ``(height, width)``.
     """
     placement = TargetPlacementData(
         target=np.zeros((2, 2)),
@@ -779,7 +856,8 @@ def test_a_version_1_target_placement_loads_with_its_pixels_swapped(
     assert loaded.target_center == (9.0, 4.0)
     assert loaded.patch_shape == (2, 4)
     np.testing.assert_array_equal(
-        loaded.addressable_corners, [[2.0, 1.0], [4.0, 3.0], [6.0, 5.0], [8.0, 7.0]]
+        loaded.addressable_corners,
+        [[2.0, 1.0], [4.0, 3.0], [6.0, 5.0], [8.0, 7.0]],
     )
 
 
@@ -800,8 +878,8 @@ def test_a_version_1_vortex_annihilation_loads_with_its_positions_swapped(
 
 
 def test_a_calibration_keeps_its_beam(tmp_path):
-    """A beam with Zernike terms and a cutoff is saved with its calibration and loads
-    back equal.
+    """A beam with Zernike terms and a cutoff is saved with its calibration and
+    loads back equal.
     """
     beam = GaussianZernikeBeam(
         GaussianBeam(3e-3, 2e-3, 1e-4, 2e-4, angle_degrees=30.0),

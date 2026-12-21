@@ -1,12 +1,14 @@
 """The component axis of :class:`ComplexAmplitude`.
 
-A field is laid out as ``(*batch, component, wavelength, H, W)``, where the component
-axis holds one value for a scalar field or three for the Cartesian components of a
-field vector. Lower ranks are promoted at construction, so every field has both
-reserved axes and no code downstream has to ask which form it was handed.
+A field is laid out as ``(*batch, component, wavelength, H, W)``, where the
+component axis holds one value for a scalar field or three for the Cartesian
+components of a field vector. Lower ranks are promoted at construction, so
+every field has both reserved axes and no code downstream has to ask which form
+it was handed.
 
-What these pin is the promotion, since it decides how an existing array is read, and the
-errors it raises, since an array that cannot be read unambiguously must say so.
+What these pin is the promotion, since it decides how an existing array is
+read, and the errors it raises, since an array that cannot be read
+unambiguously must say so.
 """
 
 from __future__ import annotations
@@ -25,7 +27,9 @@ PIXEL_SIZE = (10e-6, 10e-6)
 RESOLUTION = (8, 6)
 
 
-def _field(shape: tuple[int, ...], number_of_wavelengths: int) -> ComplexAmplitude:
+def _field(
+    shape: tuple[int, ...], number_of_wavelengths: int
+) -> ComplexAmplitude:
     wavelength = (
         torch.tensor(800e-9)
         if number_of_wavelengths == 1
@@ -36,7 +40,7 @@ def _field(shape: tuple[int, ...], number_of_wavelengths: int) -> ComplexAmplitu
     )
 
 
-# --- promotion ----------------------------------------------------------------------
+# --- promotion ---------------------------------------------------------------
 
 
 def test_a_plane_is_one_component_of_one_wavelength() -> None:
@@ -69,7 +73,7 @@ def test_a_batch_carries_its_own_component_axis() -> None:
     assert field.number_of_components == VECTOR
 
 
-# --- what promotion refuses ---------------------------------------------------------
+# --- what promotion refuses --------------------------------------------------
 
 
 def test_a_plane_cannot_carry_several_wavelengths() -> None:
@@ -78,16 +82,16 @@ def test_a_plane_cannot_carry_several_wavelengths() -> None:
 
 
 def test_a_stack_that_is_not_the_wavelengths_is_refused() -> None:
-    """``(5, H, W)`` against two wavelengths is either a batch or a mistake, and reading
-    it as either is a guess.
+    """``(5, H, W)`` against two wavelengths is either a batch or a mistake,
+    and reading it as either is a guess.
     """
     with pytest.raises(ValueError, match="does not start with"):
         _field((5, *RESOLUTION), 2)
 
 
 def test_an_illegal_component_count_names_the_layout() -> None:
-    """The message has to say what to do, since a batch written for the old layout lands
-    here, and the fix is to add an axis.
+    """The message has to say what to do, since a batch written for the old
+    layout lands here, and the fix is to add an axis.
     """
     with pytest.raises(ValueError, match="component axis"):
         _field((2, 2, *RESOLUTION), 2)
@@ -108,13 +112,12 @@ def test_a_geometry_refuses_an_illegal_component_count() -> None:
         )
 
 
-# --- the geometry travels with the data ---------------------------------------------
+# --- the geometry travels with the data --------------------------------------
 
 
 def test_the_geometry_reports_what_the_data_carries() -> None:
-    """``number_of_components`` is derived from the data wherever there is data,
-    exactly as
-    ``resolution`` is, so the two cannot drift apart.
+    """``number_of_components`` is derived from the data wherever there is
+    data, exactly as ``resolution`` is, so the two cannot drift apart.
     """
     field = _field((VECTOR, 1, *RESOLUTION), 1)
 
@@ -131,12 +134,12 @@ def test_slicing_the_components_updates_the_geometry() -> None:
     assert one.geometry.number_of_components == SCALAR
 
 
-# --- the autograd crossing ----------------------------------------------------------
+# --- the autograd crossing ---------------------------------------------------
 
 
 def test_a_plane_leaf_gets_a_plane_gradient() -> None:
-    """``from_tensor`` promotes on the way in, so the gradient has to come back in the
-    shape the leaf was written in.
+    """``from_tensor`` promotes on the way in, so the gradient has to come back
+    in the shape the leaf was written in.
     """
     phase = torch.zeros(RESOLUTION, requires_grad=True)
 

@@ -1,11 +1,11 @@
 """Tests for the wrap-safe wavefront error metrics.
 
 The trap these exist to avoid: a recovered field's phase comes from
-``numpy.angle`` and is therefore wrapped into ``(-pi, pi]``, while an aberration
-of any size is not. Subtracting one from the other and fitting a plane, which is
-what ``remove_tilt`` followed by ``rms_phase`` does, is skewed by the 2 pi
-discontinuities. Measuring a *perfect* recovery that way returned 0.57 instead of
-0, which silently corrupted every comparison built on it.
+``numpy.angle`` and is therefore wrapped into ``(-pi, pi]``, while an
+aberration of any size is not. Subtracting one from the other and fitting a
+plane, which is what ``remove_tilt`` followed by ``rms_phase`` does, is skewed
+by the 2 pi discontinuities. Measuring a *perfect* recovery that way returned
+0.57 instead of 0, which silently corrupted every comparison built on it.
 """
 
 from __future__ import annotations
@@ -42,21 +42,28 @@ def _mask() -> np.ndarray:
 
 def _tilt(cycles_x: float, cycles_y: float) -> np.ndarray:
     rows, columns = np.indices(RESOLUTION)
-    return 2 * np.pi * (
-        cycles_x * columns / RESOLUTION[1] + cycles_y * rows / RESOLUTION[0]
+    return (
+        2
+        * np.pi
+        * (
+            cycles_x * columns / RESOLUTION[1]
+            + cycles_y * rows / RESOLUTION[0]
+        )
     )
 
 
 def test_the_aberration_used_here_really_does_wrap() -> None:
-    """Guards the premise: a metric that is wrap-safe is only interesting if the
-    test case wraps.
+    """Guards the premise: a metric that is wrap-safe is only interesting if
+    the test case wraps.
     """
     aberration = _aberration()[_mask()]
     assert np.ptp(aberration) > 2 * np.pi
 
 
 def test_a_perfect_recovery_gives_zero_even_when_wrapped() -> None:
-    """The case the previous metric failed, returning 0.57 for a perfect fit."""
+    """The case the previous metric failed, returning 0.57 for a perfect
+    fit.
+    """
     aberration, mask = _aberration(), _mask()
     wrapped = np.angle(np.exp(1j * aberration))
 
@@ -79,12 +86,15 @@ def test_the_sign_ambiguity_is_forgiven() -> None:
     global sign is not observable and must not be charged.
     """
     aberration, mask = _aberration(), _mask()
-    assert wavefront_residual(
-        -aberration, aberration, mask
-    ) == pytest.approx(0, abs=1e-6)
-    assert wavefront_residual(
-        -aberration, aberration, mask, allow_sign_flip=False
-    ) > 1.0
+    assert wavefront_residual(-aberration, aberration, mask) == pytest.approx(
+        0, abs=1e-6
+    )
+    assert (
+        wavefront_residual(
+            -aberration, aberration, mask, allow_sign_flip=False
+        )
+        > 1.0
+    )
 
 
 @pytest.mark.parametrize("cycles", [0.4, 3.0, 25.0])
@@ -95,8 +105,12 @@ def test_tilt_is_not_charged_as_aberration(cycles) -> None:
     fails there, since the aperture's own spectrum is wider than the shift.
     """
     aberration, mask = _aberration(), _mask()
-    recovered = np.angle(np.exp(1j * (aberration + _tilt(cycles, 0.6 * cycles))))
-    assert wavefront_residual(recovered, aberration, mask) == pytest.approx(0, abs=1e-3)
+    recovered = np.angle(
+        np.exp(1j * (aberration + _tilt(cycles, 0.6 * cycles)))
+    )
+    assert wavefront_residual(recovered, aberration, mask) == pytest.approx(
+        0, abs=1e-3
+    )
 
 
 def test_recovering_only_tilt_buys_nothing() -> None:
@@ -133,7 +147,9 @@ def test_partial_recovery_lands_between() -> None:
 
 def test_strehl_amplitude_is_one_for_a_flat_error_and_falls_with_it() -> None:
     mask = _mask()
-    assert strehl_amplitude(np.zeros(RESOLUTION), mask) == pytest.approx(1.0, rel=1e-9)
+    assert strehl_amplitude(np.zeros(RESOLUTION), mask) == pytest.approx(
+        1.0, rel=1e-9
+    )
     assert strehl_amplitude(0.5 * _aberration(), mask) < strehl_amplitude(
         0.2 * _aberration(), mask
     )
@@ -156,9 +172,9 @@ def test_strehl_amplitude_squares_to_the_intensity_strehl() -> None:
 def test_every_metric_agrees_between_numpy_and_torch() -> None:
     """The point of dispatching through ``array_namespace``.
 
-    Covers the intensity metrics as well as the wavefront ones, since the whole module
-    is backend-agnostic and a torch-only regression in any of them would otherwise
-    surface only in a calibration.
+    Covers the intensity metrics as well as the wavefront ones, since the whole
+    module is backend-agnostic and a torch-only regression in any of them would
+    otherwise surface only in a calibration.
     """
     rng = np.random.default_rng(0)
     aberration, mask = _aberration(), _mask()
@@ -236,8 +252,8 @@ def test_ramp_removal_is_idempotent() -> None:
     """Removing the ramp twice must be the same as removing it once.
 
     Note this aberration carries a genuine linear term, so the first pass is
-    expected to change it. What must not happen is a second pass finding another
-    ramp that was never there.
+    expected to change it. What must not happen is a second pass finding
+    another ramp that was never there.
     """
     aberration, mask = _aberration(), _mask()
     once = remove_linear_phase(np.exp(1j * aberration), mask)

@@ -1,4 +1,6 @@
-"""Speckle wavefront calibration of a field stored directly, one value per SLM pixel."""
+"""Speckle wavefront calibration of a field stored directly, one value per SLM
+pixel.
+"""
 
 from __future__ import annotations
 
@@ -17,7 +19,9 @@ from .....optics.modules.slm_fields import PixelwiseSLMField
 
 
 class PixelwiseSpeckleCalibrator(WavefrontSpeckleCalibrator):
-    """Recover the SLM-plane field stored directly, one complex value per SLM pixel."""
+    """Recover the SLM-plane field stored directly, one complex value per SLM
+    pixel.
+    """
 
     slm_field_type = PixelwiseSLMField
 
@@ -36,15 +40,17 @@ class PixelwiseSpeckleCalibrator(WavefrontSpeckleCalibrator):
         number_of_epochs: int = 50,
         batch_size: int = 5,
     ) -> list[float]:
-        """Adam steps at a step size of 1e-2 on the masked intensity cost with two
-        smoothness terms, and the mean loss of each epoch.
+        """Adam steps at a step size of 1e-2 on the masked intensity cost with
+        two smoothness terms, and the mean loss of each epoch.
 
-        The field holds one free value per SLM pixel, so the fit can match the speckle
-        with a rough, unphysical field. The smoothness terms suppress this roughness.
+        The field holds one free value per SLM pixel, so the fit can match the
+        speckle with a rough, unphysical field. The smoothness terms suppress
+        this roughness.
 
         Args:
             fitter: The fitter of the dataset.
-            subset_indices: Which dataset samples to fit against, or None for all.
+            subset_indices: Which dataset samples to fit against, or None for
+                all.
             verbose: Show a progress bar.
             number_of_epochs: Passes over the dataset.
             batch_size: Phase patterns per step.

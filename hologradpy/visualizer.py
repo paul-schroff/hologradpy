@@ -2,21 +2,24 @@
 
 Two decoupled concerns:
 
-- :class:`PlotLayout` owns the figure and a set of *named, neatly aligned axes cells*
-  and knows nothing about what is drawn into them. GridCells declare only their geometry
-  (column span, aspect ratio, whether they carry a colorbar) and the manager
-  sizes/aligns them with ``mpl_toolkits.axes_grid1`` so images keep their aspect ratio,
-  rows line up, and colorbars never squash the image.
+- :class:`PlotLayout` owns the figure and a set of *named, neatly aligned axes
+  cells* and knows nothing about what is drawn into them. GridCells declare
+  only their geometry (column span, aspect ratio, whether they carry a
+  colorbar) and the manager sizes/aligns them with ``mpl_toolkits.axes_grid1``
+  so images keep their aspect ratio, rows line up, and colorbars never squash
+  the image.
 
 - :class:`BaseVisualizer` provides reusable, content-only drawing helpers
-  (``draw_image`` / ``draw_line`` / ``draw_points``) plus static figure composition. A
-  concrete visualizer supplies a :meth:`default_layout` and a :meth:`panels` mapping of
-  cell name to a ``panel(axs)`` callable, with no frame, since most plots are static.
-  :class:`AnimatedVisualizer` adds the animation / GIF machinery for the few plots that
-  move: an animation is just composing the static panels once per frame.
+  (``draw_image`` / ``draw_line`` / ``draw_points``) plus static figure
+  composition. A concrete visualizer supplies a :meth:`default_layout` and a
+  :meth:`panels` mapping of cell name to a ``panel(axs)`` callable, with no
+  frame, since most plots are static. :class:`AnimatedVisualizer` adds the
+  animation / GIF machinery for the few plots that move: an animation is just
+  composing the static panels once per frame.
 
 Because a panel only paints into the axes it is handed, panels from different
-visualizers can be mixed and matched into one :class:`PlotLayout` and rendered together.
+visualizers can be mixed and matched into one :class:`PlotLayout` and rendered
+together.
 """
 # TODO: Sanity check and tidy up
 
@@ -54,18 +57,19 @@ def region_bounding_box(
 ) -> tuple[slice, slice]:
     """The box a boolean mask occupies, as row and column slices.
 
-    A signal region is usually a small part of the plane, so a full-frame view spends
-    most of its area on darkness. The box is tight by default, so what is drawn is the
-    region and nothing else.
+    A signal region is usually a small part of the plane, so a full-frame view
+    spends most of its area on darkness. The box is tight by default, so what
+    is drawn is the region and nothing else.
 
     Args:
-        region: The mask to bound. A mask that is false everywhere gives back slices
-            covering the whole array.
-        margin_fraction: Extra space on each side, as a fraction of the box it bounds.
-            Zero by default, for a box that ends where the region does.
+        region: The mask to bound. A mask that is false everywhere gives back
+            slices covering the whole array.
+        margin_fraction: Extra space on each side, as a fraction of the box it
+            bounds. Zero by default, for a box that ends where the region does.
 
     Returns:
-        tuple[slice, slice]: Row and column slices, ready to index an image with.
+        tuple[slice, slice]: Row and column slices, ready to index an image
+        with.
     """
     region = np.asarray(region, dtype=bool)
     rows = np.flatnonzero(region.any(axis=1))
@@ -109,11 +113,11 @@ class GridCell:
             right and exposed as ``layout.colorbar_axes[name]``.
         colorbar_label: Text written alongside the colorbar, naming what the
             values are. Needs ``colorbar``.
-        height: Explicit cell height [inches], overriding ``aspect`` for the row
-            height. Mainly for ``aspect="auto"`` line rows.
+        height: Explicit cell height [inches], overriding ``aspect`` for the
+            row height. Mainly for ``aspect="auto"`` line rows.
         sharex: Name of another cell whose x-axis this cell should share.
-        projection: The matplotlib projection of the cell's axes, such as ``"3d"``. The
-            axes are plain when None.
+        projection: The matplotlib projection of the cell's axes, such as
+            ``"3d"``. The axes are plain when None.
     """
 
     name: str
@@ -129,11 +133,12 @@ class GridCell:
 class PlotLayout:
     """Build a figure of named, neatly aligned axes cells.
 
-    Add rows of :class:`GridCell` with :meth:`add_row`, then :meth:`build`. Columns are
-    equal width, and each row's height follows from its cells' aspect ratios so images
-    stay undistorted and rows line up. Built on ``mpl_toolkits.axes_grid1.Divider``
-    (absolute inch sizing), with every colorbar placed in its own divider cell so it
-    matches the height of the cell it belongs to.
+    Add rows of :class:`GridCell` with :meth:`add_row`, then :meth:`build`.
+    Columns are equal width, and each row's height follows from its cells'
+    aspect ratios so images stay undistorted and rows line up. Built on
+    ``mpl_toolkits.axes_grid1.Divider`` (absolute inch sizing), with every
+    colorbar placed in its own divider cell so it matches the height of the
+    cell it belongs to.
     """
 
     def __init__(
@@ -174,14 +179,15 @@ class PlotLayout:
     def cell(self, name: str) -> GridCell | None:
         """The cell of that name, or None when the layout has no such cell."""
         return next(
-            (cell for row in self._rows for cell in row if cell.name == name), None
+            (cell for row in self._rows for cell in row if cell.name == name),
+            None,
         )
 
     def copy(self) -> PlotLayout:
         """Return an independent clone (same style + cells) for reuse.
 
-        A configured layout can seed many figures, and ``copy()`` lets you tweak one
-        (e.g. add a row) without disturbing the original.
+        A configured layout can seed many figures, and ``copy()`` lets you
+        tweak one (e.g. add a row) without disturbing the original.
         """
         clone = PlotLayout(
             column_width=self.column_width,
@@ -197,8 +203,12 @@ class PlotLayout:
         clone._rows = [[replace(cell) for cell in row] for row in self._rows]
         return clone
 
-    def _cell_height(self, cell: GridCell, column_width: float) -> float | None:
-        """Natural cell height [inches], or None when sizing defers to the row."""
+    def _cell_height(
+        self, cell: GridCell, column_width: float
+    ) -> float | None:
+        """Natural cell height [inches], or None when sizing defers to the
+        row.
+        """
         if cell.height is not None:
             return cell.height
         if cell.aspect == "auto":
@@ -230,7 +240,11 @@ class PlotLayout:
         )
 
     def _row_plan(
-        self, row: list[GridCell], figure_width: float, left: float, right: float
+        self,
+        row: list[GridCell],
+        figure_width: float,
+        left: float,
+        right: float,
     ) -> tuple[list[float], float]:
         """Cell widths for one row, and their heights."""
         if self._matches_heights(row):
@@ -263,7 +277,9 @@ class PlotLayout:
         widths = [self._cell_width(cell, column_width) for cell in row]
         heights = [
             height
-            for height in (self._cell_height(cell, column_width) for cell in row)
+            for height in (
+                self._cell_height(cell, column_width) for cell in row
+            )
             if height is not None
         ]
         return widths, max(heights) if heights else column_width
@@ -271,8 +287,8 @@ class PlotLayout:
     def build(self, suptitle: str | None = None) -> Figure:
         """Creates the figure and all cell axes.  Returns the figure."""
         left, right, top, bottom = self.margins
-        # A colorbar at the end of a row puts its ticks in the right margin, so widen
-        # it or they are clipped.
+        # A colorbar at the end of a row puts its ticks in the right margin, so
+        # widen it or they are clipped.
         if any(row and row[-1].colorbar for row in self._rows):
             right += self.colorbar_label_width
 
@@ -292,19 +308,26 @@ class PlotLayout:
         figure_width = max(natural_width(row) for row in self._rows)
 
         row_plans = [
-            self._row_plan(row, figure_width, left, right) for row in self._rows
+            self._row_plan(row, figure_width, left, right)
+            for row in self._rows
         ]
         row_heights = [height for _, height in row_plans]
 
         figure_height = (
-            top + bottom + sum(row_heights) + (len(self._rows) - 1) * self.row_gap
+            top
+            + bottom
+            + sum(row_heights)
+            + (len(self._rows) - 1) * self.row_gap
         )
 
-        figure = plt.figure(figsize=(figure_width, figure_height), dpi=self.dpi)
+        figure = plt.figure(
+            figsize=(figure_width, figure_height), dpi=self.dpi
+        )
 
-        # Vertical sizes are bottom-to-top: bottom margin, rows in reverse order
-        # interleaved with gaps, then top margin. Shared by every row's divider, which
-        # is what keeps the rows aligned even though their columns differ.
+        # Vertical sizes are bottom-to-top: bottom margin, rows in reverse
+        # order interleaved with gaps, then top margin. Shared by every row's
+        # divider, which is what keeps the rows aligned even though their
+        # columns differ.
         vertical: list = [Size.Fixed(bottom)]
         for index, height in enumerate(reversed(row_heights)):
             vertical.append(Size.Fixed(height))
@@ -313,10 +336,12 @@ class PlotLayout:
         vertical.append(Size.Fixed(top))
 
         number_of_rows = len(self._rows)
-        for row_index, (row, (widths, _)) in enumerate(zip(self._rows, row_plans)):
+        for row_index, (row, (widths, _)) in enumerate(
+            zip(self._rows, row_plans)
+        ):
             # One divider per row, over that row's own cells. Colorbars sit in
-            # their own divider cell, so the panels and their bars are placed by
-            # the same absolute sizing.
+            # their own divider cell, so the panels and their bars are placed
+            # by the same absolute sizing.
             horizontal: list = [Size.Fixed(left)]
             slots: list[tuple[int, int | None]] = []
             for position, (cell, width) in enumerate(zip(row, widths)):
@@ -328,18 +353,24 @@ class PlotLayout:
                     horizontal.append(Size.Fixed(self.colorbar_width))
                     colorbar = len(horizontal) - 1
                 if position < len(row) - 1:
-                    # The bar's tick labels overhang into this gap, so widen it when
-                    # there is a bar to its left.
+                    # The bar's tick labels overhang into this gap, so widen it
+                    # when there is a bar to its left.
                     horizontal.append(
                         Size.Fixed(
                             self.col_gap
-                            + (self.colorbar_label_width if cell.colorbar else 0.0)
+                            + (
+                                self.colorbar_label_width
+                                if cell.colorbar
+                                else 0.0
+                            )
                         )
                     )
                 slots.append((content, colorbar))
             horizontal.append(Size.Fixed(right))
 
-            divider = Divider(figure, (0, 0, 1, 1), horizontal, vertical, aspect=False)
+            divider = Divider(
+                figure, (0, 0, 1, 1), horizontal, vertical, aspect=False
+            )
             ny = 1 + 2 * (number_of_rows - 1 - row_index)
             for cell, (content, colorbar) in zip(row, slots):
                 self.axes[cell.name] = figure.add_axes(
@@ -370,10 +401,11 @@ class BaseVisualizer:
     """Content drawing helpers plus static figure composition.
 
     Most visualizers are static: a subclass supplies :meth:`default_layout` and
-    :meth:`panels` (a mapping of cell name to a ``panel(axs) -> mappable | None``
-    callable) and renders with :meth:`render`. The drawing helpers are static so they
-    can also be used standalone (e.g. to compose an ad-hoc figure with :meth:`compose`).
-    For animation, subclass :class:`AnimatedVisualizer`.
+    :meth:`panels` (a mapping of cell name to a
+    ``panel(axs) -> mappable | None`` callable) and renders with
+    :meth:`render`. The drawing helpers are static so they can also be used
+    standalone (e.g. to compose an ad-hoc figure with :meth:`compose`). For
+    animation, subclass :class:`AnimatedVisualizer`.
     """
 
     @staticmethod
@@ -396,10 +428,10 @@ class BaseVisualizer:
     ) -> ScalarMappable:
         """Show ``data`` as an image and return the mappable (for a colorbar).
 
-        Without ``extent``, the axes carry no ticks. Supply one as ``(left, right,
-        bottom, top)``, and the image is placed on those coordinates and keeps its
-        ticks. ``aspect`` is matplotlib's: a data-coordinate ratio, or ``"auto"`` to
-        fill the axes.
+        Without ``extent``, the axes carry no ticks. Supply one as
+        ``(left, right, bottom, top)``, and the image is placed on those
+        coordinates and keeps its ticks. ``aspect`` is matplotlib's: a
+        data-coordinate ratio, or ``"auto"`` to fill the axes.
         """
         if extent is None:
             axs.set_xticks([])
@@ -471,8 +503,8 @@ class BaseVisualizer:
     ) -> None:
         """Draw line / errorbar curves.
 
-        Each curve is a dict with keys ``x``, ``y`` and optional ``yerr``, ``style``,
-        ``label``, ``color``.
+        Each curve is a dict with keys ``x``, ``y`` and optional ``yerr``,
+        ``style``, ``label``, ``color``.
         """
         for curve in curves:
             if curve.get("yerr") is not None:
@@ -524,8 +556,8 @@ class BaseVisualizer:
 
         ``scale`` follows matplotlib's ``scale_units="xy"`` convention (drawn
         length = vector length / scale, so ``scale < 1`` magnifies). ``None``
-        lets matplotlib autoscale. ``invert_y`` matches image coordinates, where
-        the row index grows downward.
+        lets matplotlib autoscale. ``invert_y`` matches image coordinates,
+        where the row index grows downward.
         """
         axs.quiver(
             x,
@@ -564,9 +596,9 @@ class BaseVisualizer:
     ) -> Figure:
         """Render a static figure: build ``layout`` and draw each panel once.
 
-        Colorbars are added for cells that declared one and whose panel returns a
-        mappable. Works without a subclass, so it is the entry point for mixing panels
-        from different visualizers into one figure.
+        Colorbars are added for cells that declared one and whose panel returns
+        a mappable. Works without a subclass, so it is the entry point for
+        mixing panels from different visualizers into one figure.
         """
         figure = layout.build(suptitle=suptitle)
         for name, panel in panels.items():
@@ -599,12 +631,12 @@ class AnimatedVisualizer(BaseVisualizer):
     """A :class:`BaseVisualizer` whose figure is animated, one static frame per
     index.
 
-    A subclass supplies :meth:`frame_count` and :meth:`panels_for_frame` (the static
-    :data:`Panel` mapping for a given frame, with the frame bound by closure) and
-    optionally overrides :meth:`frame_suptitle`. An animation is just composing the
-    static panels once per frame, so the same draw helpers and layout serve both stills
-    and motion. :meth:`panels` defaults to frame 0, so an animated visualizer still
-    renders as a static figure.
+    A subclass supplies :meth:`frame_count` and :meth:`panels_for_frame` (the
+    static :data:`Panel` mapping for a given frame, with the frame bound by
+    closure) and optionally overrides :meth:`frame_suptitle`. An animation is
+    just composing the static panels once per frame, so the same draw helpers
+    and layout serve both stills and motion. :meth:`panels` defaults to frame
+    0, so an animated visualizer still renders as a static figure.
     """
 
     def frame_count(self) -> int:
@@ -642,7 +674,9 @@ class AnimatedVisualizer(BaseVisualizer):
         fps: int = 2,
         max_frames: int | None = None,
     ) -> FuncAnimation:
-        """Build a :class:`~matplotlib.animation.FuncAnimation` of the frames."""
+        """Build a :class:`~matplotlib.animation.FuncAnimation` of the
+        frames.
+        """
         layout = layout if layout is not None else self.default_layout()
         figure = layout.build()
         frame_indices = self._frame_indices(max_frames)
@@ -665,11 +699,12 @@ class AnimatedVisualizer(BaseVisualizer):
     ) -> str:
         """Render the frames to an animated GIF at ``path``.
 
-        Each frame is quantized with a 256-color adaptive palette and Floyd-Steinberg
-        dithering. matplotlib's default GIF writer maps every frame onto the 216-color
-        web-safe palette, which badly posterizes smooth gradients, and the adaptive,
-        dithered palette keeps them smooth. The dithering happens in a second pass,
-        because only the ``palette=`` form of ``quantize`` dithers.
+        Each frame is quantized with a 256-color adaptive palette and
+        Floyd-Steinberg dithering. matplotlib's default GIF writer maps every
+        frame onto the 216-color web-safe palette, which badly posterizes
+        smooth gradients, and the adaptive, dithered palette keeps them smooth.
+        The dithering happens in a second pass, because only the ``palette=``
+        form of ``quantize`` dithers.
         """
         layout = layout if layout is not None else self.default_layout()
         figure = layout.build()
@@ -681,12 +716,16 @@ class AnimatedVisualizer(BaseVisualizer):
         for frame in frame_indices:
             self._draw_frame(layout, int(frame))
             canvas.draw()
-            rgb = Image.fromarray(np.asarray(canvas.buffer_rgba()), "RGBA").convert(
-                "RGB"
+            rgb = Image.fromarray(
+                np.asarray(canvas.buffer_rgba()), "RGBA"
+            ).convert("RGB")
+            palette_image = rgb.quantize(
+                colors=256, method=Image.Quantize.MEDIANCUT
             )
-            palette_image = rgb.quantize(colors=256, method=Image.Quantize.MEDIANCUT)
             frames.append(
-                rgb.quantize(palette=palette_image, dither=Image.Dither.FLOYDSTEINBERG)
+                rgb.quantize(
+                    palette=palette_image, dither=Image.Dither.FLOYDSTEINBERG
+                )
             )
         plt.close(figure)
 
@@ -704,12 +743,13 @@ class AnimatedVisualizer(BaseVisualizer):
 class PlotBuilder:
     """Builder that fills a :class:`PlotLayout`'s named cells with content.
 
-    The layout defines the grid of named :class:`GridCell` cells (geometry only), and
-    the builder draws into them *by name*. Every ``draw_*`` method takes the target cell
-    name first and returns ``self`` so calls chain, and repeated calls on the same
-    cell layer (e.g. an image then markers). :meth:`build` folds each cell's ops
-    into one panel and composes the figure. It is pure sugar over
-    :meth:`BaseVisualizer.compose`, so no dict or ``lambda axs:`` is needed.
+    The layout defines the grid of named :class:`GridCell` cells (geometry
+    only), and the builder draws into them *by name*. Every ``draw_*`` method
+    takes the target cell name first and returns ``self`` so calls chain, and
+    repeated calls on the same cell layer (e.g. an image then markers).
+    :meth:`build` folds each cell's ops into one panel and composes the figure.
+    It is pure sugar over :meth:`BaseVisualizer.compose`, so no dict or
+    ``lambda axs:`` is needed.
 
     >>> layout = PlotLayout(column_width=4.0)
     >>> layout.add_row([
@@ -717,23 +757,27 @@ class PlotBuilder:
     ...     GridCell("detected", aspect=ratio, colorbar=True),
     ... ])
     >>> fig = (PlotBuilder(layout)
-    ...     .draw_image("truth", ground_truth, cmap="magma", title="Ground truth")
+    ...     .draw_image("truth", ground_truth, cmap="magma",
+    ...                 title="Ground truth")
     ...     .draw_image("detected", detected, cmap="magma", title="Detected")
     ...     .build())
     """
 
     def __init__(self, layout: PlotLayout) -> None:
         self.layout = layout
-        # cell name -> list of draw ops, run in order (image first, overlays after)
+        # cell name -> list of draw ops, run in order (image first, overlays
+        # after)
         self._ops: dict[str, list[Panel]] = {}
 
     def _add(self, cell: str, op: Panel) -> PlotBuilder:
         self._ops.setdefault(cell, []).append(op)
         return self
 
-    def draw_image(self, cell: str, data: ArrayLike, **kwargs: Any) -> PlotBuilder:
-        """Draw an image into the named cell. Keyword arguments are forwarded to
-        :meth:`BaseVisualizer.draw_image`.
+    def draw_image(
+        self, cell: str, data: ArrayLike, **kwargs: Any
+    ) -> PlotBuilder:
+        """Draw an image into the named cell. Keyword arguments are forwarded
+        to :meth:`BaseVisualizer.draw_image`.
         """
         return self._add(
             cell, lambda axs: BaseVisualizer.draw_image(axs, data, **kwargs)
@@ -813,12 +857,14 @@ class PlotBuilder:
 
     def build(self, *, suptitle: str | None = None) -> Figure:
         """Compose the figure from the cells' accumulated draw ops."""
-        return BaseVisualizer.compose(self.layout, self.panels(), suptitle=suptitle)
+        return BaseVisualizer.compose(
+            self.layout, self.panels(), suptitle=suptitle
+        )
 
     @staticmethod
     def _fold(ops: list[Panel]) -> Panel:
-        # One panel that runs every op for a cell, returning the last mappable (the
-        # image's) so a declared colorbar still gets one.
+        # One panel that runs every op for a cell, returning the last mappable
+        # (the image's) so a declared colorbar still gets one.
         def panel(axs: Axes) -> ScalarMappable | None:
             mappable = None
             for op in ops:
@@ -846,14 +892,16 @@ def _as_rows(images: Any) -> list[list[Any]]:
 
 
 def _per_panel(value: Any, count: int, label: str) -> list[Any]:
-    """``value`` as one entry per panel, broadcasting a single value to all of them."""
+    """``value`` as one entry per panel, broadcasting a single value to all of
+    them.
+    """
     if value is None or isinstance(value, str) or np.isscalar(value):
         return [value] * count
     values = list(value)
     if len(values) != count:
         raise ValueError(
-            f"Got {len(values)} values for {label} but {count} images. Pass one per "
-            "image, or a single value for all of them."
+            f"Got {len(values)} values for {label} but {count} images. Pass "
+            "one per image, or a single value for all of them."
         )
     return values
 
@@ -916,42 +964,51 @@ def image_grid(
     Nothing is drawn until :meth:`PlotBuilder.build` is called, so markers and
     curves can still be layered on by name::
 
-        image_grid([intensity, phase]).draw_points("0", x, y, color="red").build()
+        image_grid([intensity, phase]).draw_points(
+            "0", x, y, color="red"
+        ).build()
 
     Args:
-        images: One 2D array, a sequence of them for a single row, or a sequence of such
-            sequences for a row each.
+        images: One 2D array, a sequence of them for a single row, or a
+            sequence of such sequences for a row each.
         titles: One title, or one per image. None leaves them untitled.
         cmap: One colormap, or one per image.
         vmin: Lower limit of the colour scale, or one per image.
         vmax: Upper limit, or one per image.
         shared_scale: Put every panel on one scale, spanning all of them.
-        symmetric: Centre the scale on zero, using the largest magnitude present.
+        symmetric: Centre the scale on zero, using the largest magnitude
+            present.
         colorbar: Whether to give each panel a colorbar.
-        merge_colorbars: Drop the colorbar of any panel whose right-hand neighbour
-            repeats its colour scale, keeping the last bar of each run and handing the
-            space back to the images. Panels that auto scale keep their own bars.
-        colorbar_label: Single label naming what the values are, or one per image.
-        extent: ``(left, right, bottom, top)`` in data coordinates, or one per image.
-        aspect: Cell height-to-width ratio, or one per image. Defaults to the image's
-            pixel shape, which is right for square pixels.
-        xlabel: Axis label for the bottom row, naming the horizontal coordinate.
-            Needs ``extent``.
+        merge_colorbars: Drop the colorbar of any panel whose right-hand
+            neighbour repeats its colour scale, keeping the last bar of each
+            run and handing the space back to the images. Panels that auto
+            scale keep their own bars.
+        colorbar_label: Single label naming what the values are, or one per
+            image.
+        extent: ``(left, right, bottom, top)`` in data coordinates, or one per
+            image.
+        aspect: Cell height-to-width ratio, or one per image. Defaults to the
+            image's pixel shape, which is right for square pixels.
+        xlabel: Axis label for the bottom row, naming the horizontal
+            coordinate. Needs ``extent``.
         ylabel: Axis label for the leftmost column. Needs ``extent``.
         max_ticks: Most ticks either axis of a panel may carry. Both axes get
             the same budget, so ones over the same range come out on the same
             spacing.
         column_width: Width of one grid column in inches.
         dpi: Dots per inch of the figure. None keeps matplotlib's default.
-        names: Cell names to address panels by. Defaults to ``"0"``, ``"1"``, and so on.
-        **layout_kwargs: Passed to :class:`PlotLayout`, for example ``margins``. The
-            margins default to a tight border.
+        names: Cell names to address panels by. Defaults to ``"0"``, ``"1"``,
+            and so on.
+        **layout_kwargs: Passed to :class:`PlotLayout`, for example
+            ``margins``. The margins default to a tight border.
 
     Returns:
-        PlotBuilder: The builder, with every image queued and nothing drawn yet.
+        PlotBuilder: The builder, with every image queued and nothing drawn
+        yet.
 
     Raises:
-        ValueError: A per-image argument has the wrong length, or no images were given.
+        ValueError: A per-image argument has the wrong length, or no images
+            were given.
     """
     rows = _as_rows(images)
     flat = [image for row in rows for image in row]
@@ -970,7 +1027,9 @@ def image_grid(
                 vmax = max(float(np.nanmax(image)) for image in finite)
 
     count = len(flat)
-    cell_names = list(names) if names is not None else [str(i) for i in range(count)]
+    cell_names = (
+        list(names) if names is not None else [str(i) for i in range(count)]
+    )
     if len(cell_names) != count:
         raise ValueError(f"Got {len(cell_names)} names for {count} images.")
     per_title = _per_panel(titles, count, "titles")
@@ -992,8 +1051,8 @@ def image_grid(
             rows, per_colorbar, per_cmap, per_vmin, per_vmax
         )
 
-    # Tick labels go on the outer panels only: the bottom row for x, the leftmost
-    # column for y.
+    # Tick labels go on the outer panels only: the bottom row for x, the
+    # leftmost column for y.
     on_bottom_row, in_first_column = [], []
     for row_index, row in enumerate(rows):
         for offset in range(len(row)):
@@ -1004,28 +1063,44 @@ def image_grid(
         titled = any(title is not None for title in per_title)
         # Ticks and their labels need a border to live in.
         scaled = any(item is not None for item in per_extent)
-        left = 0.12 + (0.42 if scaled else 0.0) + (0.22 if any(per_ylabel) else 0.0)
-        bottom = 0.12 + (0.34 if scaled else 0.0) + (0.22 if any(per_xlabel) else 0.0)
-        layout_kwargs["margins"] = (left, 0.12, 0.32 if titled else 0.12, bottom)
+        left = (
+            0.12
+            + (0.42 if scaled else 0.0)
+            + (0.22 if any(per_ylabel) else 0.0)
+        )
+        bottom = (
+            0.12
+            + (0.34 if scaled else 0.0)
+            + (0.22 if any(per_xlabel) else 0.0)
+        )
+        layout_kwargs["margins"] = (
+            left,
+            0.12,
+            0.32 if titled else 0.12,
+            bottom,
+        )
     layout_kwargs.setdefault("fit_right", True)
 
     layout = PlotLayout(column_width=column_width, dpi=dpi, **layout_kwargs)
     index = 0
     for row in rows:
-        layout.add_row([
-            GridCell(
-                cell_names[index + offset],
-                # The whole point: the cell is shaped like the array going into it.
-                aspect=(
-                    per_aspect[index + offset]
-                    if per_aspect[index + offset] is not None
-                    else image.shape[0] / image.shape[1]
-                ),
-                colorbar=per_colorbar[index + offset],
-                colorbar_label=per_colorbar_label[index + offset],
-            )
-            for offset, image in enumerate(row)
-        ])
+        layout.add_row(
+            [
+                GridCell(
+                    cell_names[index + offset],
+                    # The whole point: the cell is shaped like the array going
+                    # into it.
+                    aspect=(
+                        per_aspect[index + offset]
+                        if per_aspect[index + offset] is not None
+                        else image.shape[0] / image.shape[1]
+                    ),
+                    colorbar=per_colorbar[index + offset],
+                    colorbar_label=per_colorbar_label[index + offset],
+                )
+                for offset, image in enumerate(row)
+            ]
+        )
         index += len(row)
 
     builder = PlotBuilder(layout)
@@ -1073,11 +1148,14 @@ def _warn_on_aspect_mismatch(
         return
 
     drawn = data.shape[0] / data.shape[1]
-    if abs(drawn - float(cell.aspect)) > tolerance * max(drawn, float(cell.aspect)):
+    if abs(drawn - float(cell.aspect)) > tolerance * max(
+        drawn, float(cell.aspect)
+    ):
         warnings.warn(
-            f"Cell {name!r} has aspect {float(cell.aspect):.3f} but the image drawn "
-            f"into it is {data.shape[0]}x{data.shape[1]}, an aspect of {drawn:.3f}. "
-            f"The image is drawn undistorted, so it no longer fills the cell and the "
-            f"rows around it no longer line up. Set the cell aspect to {drawn:.3f}.",
+            f"Cell {name!r} has aspect {float(cell.aspect):.3f} but the image "
+            f"drawn into it is {data.shape[0]}x{data.shape[1]}, an aspect of "
+            f"{drawn:.3f}. The image is drawn undistorted, so it no longer "
+            "fills the cell and the rows around it no longer line up. Set the "
+            f"cell aspect to {drawn:.3f}.",
             stacklevel=3,
         )

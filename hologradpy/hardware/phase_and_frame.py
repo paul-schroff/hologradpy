@@ -1,5 +1,5 @@
-"""The phase an SLM last displayed and the frame a camera last captured, recorded
-together so a routine that raised can be inspected.
+"""The phase an SLM last displayed and the frame a camera last captured,
+recorded together so a routine that raised can be inspected.
 """
 
 from __future__ import annotations
@@ -38,17 +38,17 @@ OVEREXPOSED_COLOR = "tab:red"
 class PhaseAndFrame(SaveableRecord):
     """The phase an SLM last displayed and the frame a camera last captured.
 
-    Both devices keep their last pattern and frame (:attr:`~.SLM.last_phase` and
-    :attr:`~.Camera.last_capture`), so the pair is still there after a routine raises.
-    The frame shows the phase when it was captured after the phase was displayed
-    (:attr:`frame_follows_phase`).
+    Both devices keep their last pattern and frame (:attr:`~.SLM.last_phase`
+    and :attr:`~.Camera.last_capture`), so the pair is still there after a
+    routine raises. The frame shows the phase when it was captured after the
+    phase was displayed (:attr:`frame_follows_phase`).
 
     Attributes:
         phase: The phase in radians that the SLM last displayed through
             :meth:`~.SLM.set_phase`, without the corrections, or None.
         phase_timestamp: When the SLM displayed the phase, or None.
-        capture: The last frame of the camera with the settings it was captured at,
-            or None.
+        capture: The last frame of the camera with the settings it was captured
+            at, or None.
     """
 
     phase: NDArray | None
@@ -74,8 +74,8 @@ class PhaseAndFrame(SaveableRecord):
 
     @property
     def frame_follows_phase(self) -> bool:
-        """Whether the frame was captured after the SLM displayed the phase, so it
-        shows that phase. False when either is missing.
+        """Whether the frame was captured after the SLM displayed the phase, so
+        it shows that phase. False when either is missing.
         """
         if self.capture is None or self.phase_timestamp is None:
             return False
@@ -89,10 +89,10 @@ class PhaseAndFrame(SaveableRecord):
 class PhaseAndFrameVisualizer(BaseVisualizer):
     """Draw the phase of a :class:`PhaseAndFrame` beside its frame.
 
-    The phase is wrapped into one cycle. The frame is drawn in counts per frame on the
-    full scale of the camera, with its overexposed pixels in ``OVEREXPOSED_COLOR``. The
-    title of the frame gives its exposure, gain and peak, and marks a frame captured
-    before the phase was displayed.
+    The phase is wrapped into one cycle. The frame is drawn in counts per frame
+    on the full scale of the camera, with its overexposed pixels in
+    ``OVEREXPOSED_COLOR``. The title of the frame gives its exposure, gain and
+    peak, and marks a frame captured before the phase was displayed.
     """
 
     def __init__(self, data: PhaseAndFrame) -> None:
@@ -101,7 +101,8 @@ class PhaseAndFrameVisualizer(BaseVisualizer):
     def default_layout(self) -> PlotLayout:
         phase = self.data.phase
         capture = self.data.capture
-        # A top margin of 0.9 inches holds the three lines of the frame's title.
+        # A top margin of 0.9 inches holds the three lines of the frame's
+        # title.
         layout = PlotLayout(margins=(0.12, 0.12, 0.9, 0.18))
         layout.add_row(
             [
@@ -109,13 +110,17 @@ class PhaseAndFrameVisualizer(BaseVisualizer):
                     "phase",
                     aspect=_aspect(phase),
                     colorbar=phase is not None,
-                    colorbar_label="Phase [rad]" if phase is not None else None,
+                    colorbar_label="Phase [rad]"
+                    if phase is not None
+                    else None,
                 ),
                 GridCell(
                     "frame",
                     aspect=_aspect(None if capture is None else capture.frame),
                     colorbar=capture is not None,
-                    colorbar_label="Counts per frame" if capture is not None else None,
+                    colorbar_label="Counts per frame"
+                    if capture is not None
+                    else None,
                 ),
             ]
         )
@@ -126,10 +131,14 @@ class PhaseAndFrameVisualizer(BaseVisualizer):
 
     def _phase_panel(self, axs: Axes) -> ScalarMappable | None:
         if self.data.phase is None:
-            return _draw_missing(axs, "SLM phase", "No phase displayed by set_phase.")
+            return _draw_missing(
+                axs, "SLM phase", "No phase displayed by set_phase."
+            )
         timestamp = self.data.phase_timestamp
         displayed = (
-            "an unknown time" if timestamp is None else format_time_of_day(timestamp)
+            "an unknown time"
+            if timestamp is None
+            else format_time_of_day(timestamp)
         )
         return self.draw_image(
             axs,
@@ -144,7 +153,9 @@ class PhaseAndFrameVisualizer(BaseVisualizer):
     def _frame_panel(self, axs: Axes) -> ScalarMappable | None:
         capture = self.data.capture
         if capture is None:
-            return _draw_missing(axs, "Camera frame", "No frame captured by get_image.")
+            return _draw_missing(
+                axs, "Camera frame", "No frame captured by get_image."
+            )
         frame = capture.mean_frame
         overexposed = capture.overexposed_pixels
         mappable = self.draw_image(
@@ -166,13 +177,22 @@ class PhaseAndFrameVisualizer(BaseVisualizer):
         return mappable
 
     def _frame_title(
-        self, capture: CapturedFrame, peak: float, overexposed: NDArray[np.bool_]
+        self,
+        capture: CapturedFrame,
+        peak: float,
+        overexposed: NDArray[np.bool_],
     ) -> str:
-        """The capture time, the settings, the peak and the overexposed pixels of the
-        frame, one line each.
+        """The capture time, the settings, the peak and the overexposed pixels
+        of the frame, one line each.
         """
-        captured = f"Camera frame, captured at {format_time_of_day(capture.timestamp)}"
-        if self.data.phase_timestamp is not None and not self.data.frame_follows_phase:
+        captured = (
+            f"Camera frame, captured at "
+            f"{format_time_of_day(capture.timestamp)}"
+        )
+        if (
+            self.data.phase_timestamp is not None
+            and not self.data.frame_follows_phase
+        ):
             captured += ", before the phase"
         if capture.averaging > 1:
             captured += f", mean of {capture.averaging}"
@@ -203,4 +223,6 @@ def _draw_missing(axs: Axes, title: str, message: str) -> None:
     axs.set_xticks([])
     axs.set_yticks([])
     axs.set_title(title)
-    axs.text(0.5, 0.5, message, ha="center", va="center", transform=axs.transAxes)
+    axs.text(
+        0.5, 0.5, message, ha="center", va="center", transform=axs.transAxes
+    )

@@ -1,11 +1,11 @@
 """Derived real quantities of ComplexAmplitude: intensity / amplitude / phase.
 
-These must be **plain real ``torch.Tensor``s** (not ``ComplexAmplitude``, since an
-intensity is not a complex field), have the correct physical values, and stay
-attached to the autograd graph so they can drive optimization. The graph may
-live either on the inner ``_data`` (a field built directly from graph-carrying
-data) or on the wrapper (a field produced by an ``OpticsModule``); both paths
-are covered.
+These must be **plain real ``torch.Tensor``s** (not ``ComplexAmplitude``, since
+an intensity is not a complex field), have the correct physical values, and
+stay attached to the autograd graph so they can drive optimization. The graph
+may live either on the inner ``_data`` (a field built directly from
+graph-carrying data) or on the wrapper (a field produced by an
+``OpticsModule``); both paths are covered.
 """
 
 from __future__ import annotations
@@ -34,7 +34,12 @@ def test_returns_plain_real_tensor(name: str) -> None:
     assert not value.is_complex()
     if name == "intensity":
         # The components are summed, so that axis is gone.
-        assert value.shape == (*field.batch_shape, field.number_of_wavelengths, 16, 16)
+        assert value.shape == (
+            *field.batch_shape,
+            field.number_of_wavelengths,
+            16,
+            16,
+        )
     else:
         assert value.shape == field.shape
 
@@ -52,7 +57,9 @@ def test_intensity_sums_the_components() -> None:
     """A detector responds to the total irradiance, so the components add."""
     field = make_field((3, 2, 16, 16), 2)
 
-    parts = [field[component : component + 1].intensity for component in range(3)]
+    parts = [
+        field[component : component + 1].intensity for component in range(3)
+    ]
 
     torch.testing.assert_close(field.intensity, parts[0] + parts[1] + parts[2])
 
@@ -60,7 +67,9 @@ def test_intensity_sums_the_components() -> None:
 def test_power_adds_the_components() -> None:
     field = make_field((3, 2, 16, 16), 2)
 
-    parts = sum(field[component : component + 1].power() for component in range(3))
+    parts = sum(
+        field[component : component + 1].power() for component in range(3)
+    )
 
     assert field.power().shape == (2,)
     torch.testing.assert_close(field.power(), parts)
@@ -69,7 +78,9 @@ def test_power_adds_the_components() -> None:
 def test_gradient_flows_when_data_carries_graph() -> None:
     """Field built directly from a leaf parameter: graph is on ``_data``."""
     coefficient = torch.zeros(16, 16, requires_grad=True)
-    field = ComplexAmplitude(torch.exp(1j * coefficient), 800e-9, (10e-6, 10e-6))
+    field = ComplexAmplitude(
+        torch.exp(1j * coefficient), 800e-9, (10e-6, 10e-6)
+    )
 
     field.intensity.sum().backward()
 
@@ -101,11 +112,12 @@ def test_intensity_gradient_conjugation_is_correct() -> None:
     """The dispatch backward must apply the complex conjugation.
 
     Regression for a dropped conjugate/negative bit in the wrapper's
-    ``__torch_dispatch__``: ``_make_wrapper_subclass`` does not carry those lazy
-    bits, so a conj view produced by complex autograd's ``mul`` backward was
-    re-wrapped without them, silently dropping the conjugation. ``|c * exp(i *
-    phase)|**2 == |c|**2`` is independent of ``phase``, so its gradient must be
-    zero; the bug instead produced a spurious ``2 * Im(c**2)``.
+    ``__torch_dispatch__``: ``_make_wrapper_subclass`` does not carry those
+    lazy bits, so a conj view produced by complex autograd's ``mul`` backward
+    was re-wrapped without them, silently dropping the conjugation.
+    ``|c * exp(i * phase)|**2 == |c|**2`` is independent of ``phase``, so its
+    gradient must be zero; the bug instead produced a spurious
+    ``2 * Im(c**2)``.
     """
     constant = torch.tensor(
         [[1 + 2j, 3 - 1j], [0.5 + 0.7j, -1 + 0.3j]], dtype=torch.complex128
@@ -114,19 +126,23 @@ def test_intensity_gradient_conjugation_is_correct() -> None:
         [[0.3, -0.5], [1.1, 0.2]], dtype=torch.float64, requires_grad=True
     )
 
-    field = ComplexAmplitude(constant, 800e-9, (10e-6, 10e-6)) * torch.exp(1j * phase)
+    field = ComplexAmplitude(constant, 800e-9, (10e-6, 10e-6)) * torch.exp(
+        1j * phase
+    )
     field.intensity.sum().backward()
 
-    torch.testing.assert_close(phase.grad, torch.zeros_like(phase), atol=1e-9, rtol=0)
+    torch.testing.assert_close(
+        phase.grad, torch.zeros_like(phase), atol=1e-9, rtol=0
+    )
 
 
 def test_gradient_matches_plain_torch_through_complex_multiply() -> None:
     """A gradient through a complex dispatch multiply must match plain torch.
 
-    The wrapper autograd previously dropped the conjugation for complex operands
-    (correct only when the operand was real-valued), corrupting the gradient of
-    any field produced by a complex per-pixel multiply (e.g. a ``VirtualSLM`` or
-    ``PixelwiseSLMField``).
+    The wrapper autograd previously dropped the conjugation for complex
+    operands (correct only when the operand was real-valued), corrupting the
+    gradient of any field produced by a complex per-pixel multiply (e.g. a
+    ``VirtualSLM`` or ``PixelwiseSLMField``).
     """
     constant = torch.tensor(
         [[1 + 2j, 3 - 1j], [0.5 + 0.7j, -1 + 0.3j]], dtype=torch.complex128
@@ -137,7 +153,9 @@ def test_gradient_matches_plain_torch_through_complex_multiply() -> None:
     start = torch.tensor([[0.3, -0.5], [1.1, 0.2]], dtype=torch.float64)
 
     phase = start.clone().requires_grad_(True)
-    field = ComplexAmplitude(constant, 800e-9, (10e-6, 10e-6)) * torch.exp(1j * phase)
+    field = ComplexAmplitude(constant, 800e-9, (10e-6, 10e-6)) * torch.exp(
+        1j * phase
+    )
     (field.as_tensor() * weight).real.sum().backward()
 
     reference = start.clone().requires_grad_(True)

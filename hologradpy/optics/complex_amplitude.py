@@ -26,7 +26,8 @@ if TYPE_CHECKING:
     from ..hardware.slm import SLM
 
 
-# The two reserved axes. A field is always ``(*batch, component, wavelength, H, W)``.
+# The two reserved axes. A field is always
+# ``(*batch, component, wavelength, H, W)``.
 COMPONENT_DIM = -4
 WAVELENGTH_DIM = -3
 
@@ -36,9 +37,9 @@ VECTOR = 3
 
 
 def _real_dtype(dtype: torch.dtype) -> torch.dtype:
-    """Real dtype for geometry metadata (wavelength / pixel_size) that matches a
-    field of ``dtype``: the corresponding real dtype for a complex field (so a
-    ``complex128`` field gets ``float64`` geometry, ``complex64`` gets
+    """Real dtype for geometry metadata (wavelength / pixel_size) that matches
+    a field of ``dtype``: the corresponding real dtype for a complex field (so
+    a ``complex128`` field gets ``float64`` geometry, ``complex64`` gets
     ``float32``), the dtype itself if already real-floating, else the default.
     """
     if dtype.is_complex:
@@ -53,8 +54,8 @@ def _slice_arguments(
 ) -> tuple[Tensor, int, int | None, int | None, int]:
     """The five arguments of ``aten.slice.Tensor`` with the defaults filled in.
 
-    The schema is ``slice.Tensor(self, dim=0, start=None, end=None, step=1)`` and a
-    caller such as ``torch.gradient`` passes only the first three.
+    The schema is ``slice.Tensor(self, dim=0, start=None, end=None, step=1)``
+    and a caller such as ``torch.gradient`` passes only the first three.
     """
     names = ("self", "dim", "start", "end", "step")
     defaults = (None, 0, None, None, 1)
@@ -65,10 +66,12 @@ def _slice_arguments(
 
 
 def _to_canonical_layout(data: Tensor, number_of_wavelengths: int) -> Tensor:
-    """``data`` in the canonical ``(*batch, component, wavelength, H, W)`` layout.
+    """``data`` in the canonical ``(*batch, component, wavelength, H, W)``
+    layout.
 
-    ``(H, W)`` is one component of one wavelength, and ``(n_wavelengths, H, W)`` is
-    one component of each. Rank four or more is expected to be canonical already.
+    ``(H, W)`` is one component of one wavelength, and
+    ``(n_wavelengths, H, W)`` is one component of each. Rank four or more is
+    expected to be canonical already.
 
     Args:
         data: The field values.
@@ -88,8 +91,9 @@ def _to_canonical_layout(data: Tensor, number_of_wavelengths: int) -> Tensor:
     if data.ndim == 2:
         if number_of_wavelengths != 1:
             raise ValueError(
-                f"A plane of shape {tuple(data.shape)} carries one wavelength, but the "
-                f"geometry carries {number_of_wavelengths}. Add a wavelength axis: "
+                f"A plane of shape {tuple(data.shape)} carries one "
+                "wavelength, but the geometry carries "
+                f"{number_of_wavelengths}. Add a wavelength axis: "
                 "(n_wavelengths, H, W)."
             )
         return data.reshape(1, 1, *data.shape)
@@ -104,16 +108,16 @@ def _to_canonical_layout(data: Tensor, number_of_wavelengths: int) -> Tensor:
     if data.shape[WAVELENGTH_DIM] != number_of_wavelengths:
         raise ValueError(
             f"The wavelength axis of {tuple(data.shape)} does not match the "
-            f"{number_of_wavelengths} wavelengths of its geometry. The layout is "
-            "(*batch, component, wavelength, H, W)."
+            f"{number_of_wavelengths} wavelengths of its geometry. The layout "
+            "is (*batch, component, wavelength, H, W)."
         )
     if data.shape[COMPONENT_DIM] not in (SCALAR, VECTOR):
         raise ValueError(
             f"The component axis of {tuple(data.shape)} has length "
-            f"{data.shape[COMPONENT_DIM]}, and only {SCALAR} (a scalar field) or "
-            f"{VECTOR} (a field vector) are meaningful. The layout is "
-            "(*batch, component, wavelength, H, W), so a batch of fields needs a "
-            "component axis of its own."
+            f"{data.shape[COMPONENT_DIM]}, and only {SCALAR} (a scalar field) "
+            f"or {VECTOR} (a field vector) are meaningful. The layout is "
+            "(*batch, component, wavelength, H, W), so a batch of fields "
+            "needs a component axis of its own."
         )
     return data
 
@@ -121,8 +125,8 @@ def _to_canonical_layout(data: Tensor, number_of_wavelengths: int) -> Tensor:
 def broadcast_wavelength_operand(operand: Tensor, field_ndim: int) -> Tensor:
     """Align a per-wavelength operand to a field.
 
-    The operand is laid out as ``(n_wavelengths, H, W)`` or ``(H, W)``, and a field as
-    ``(*batch, component, n_wavelengths, H, W)``.
+    The operand is laid out as ``(n_wavelengths, H, W)`` or ``(H, W)``, and a
+    field as ``(*batch, component, n_wavelengths, H, W)``.
 
     Args:
         operand: The per-wavelength values.
@@ -133,7 +137,7 @@ def broadcast_wavelength_operand(operand: Tensor, field_ndim: int) -> Tensor:
     """
     if operand.ndim > 3:
         raise ValueError(
-            f"A per-wavelength operand is (n_wavelengths, H, W) or (H, W), got "
+            "A per-wavelength operand is (n_wavelengths, H, W) or (H, W), got "
             f"{tuple(operand.shape)}."
         )
     return operand
@@ -143,10 +147,11 @@ def broadcast_wavelength_operand(operand: Tensor, field_ndim: int) -> Tensor:
 class BatchSpec:
     """Records the leading layout of a :class:`ComplexAmplitude`.
 
-    A field is canonically laid out as ``(*batch, component, wavelength, H, W)``. The
-    component axis is always at ``dim=-4`` and holds one value for a scalar field or
-    three for a field vector, the wavelength axis is always at ``dim=-3``, and
-    everything before them is batch.
+    A field is canonically laid out as
+    ``(*batch, component, wavelength, H, W)``. The component axis is always at
+    ``dim=-4`` and holds one value for a scalar field or three for a field
+    vector, the wavelength axis is always at ``dim=-3``, and everything before
+    them is batch.
     """
 
     batch_shape: tuple[int, ...]
@@ -155,16 +160,16 @@ class BatchSpec:
 
 
 class _GeometryContext(Protocol):
-    """The autograd context of :class:`_WrapperToTensor`, which carries the geometry of
-    the field to the backward pass.
+    """The autograd context of :class:`_WrapperToTensor`, which carries the
+    geometry of the field to the backward pass.
     """
 
     geometry: FieldGeometry
 
 
 class _InputShapeContext(Protocol):
-    """The autograd context of :class:`_TensorToWrapper`, which carries the shape of the
-    plain tensor to the backward pass.
+    """The autograd context of :class:`_TensorToWrapper`, which carries the
+    shape of the plain tensor to the backward pass.
     """
 
     input_shape: tuple[int, ...]
@@ -173,13 +178,14 @@ class _InputShapeContext(Protocol):
 class _WrapperToTensor(torch.autograd.Function):
     """Convert a :class:`ComplexAmplitude` to a plain ``Tensor`` on-graph.
 
-    When a field is produced by an ``OpticsModule`` (i.e. via ``__torch_dispatch__``),
-    the autograd graph lives on the outer wrapper while the inner ``_data`` tensor is
-    detached. Reading ``_data`` directly would therefore silently break gradient flow.
-    This ``Function`` returns the inner values as a plain tensor in forward and routes
-    the incoming gradient back through the wrapper (re-wrapped with the field geometry)
-    in backward, so the result is a genuine real/complex tensor that still participates
-    in optimization.
+    When a field is produced by an ``OpticsModule`` (i.e. via
+    ``__torch_dispatch__``), the autograd graph lives on the outer wrapper
+    while the inner ``_data`` tensor is detached. Reading ``_data`` directly
+    would therefore silently break gradient flow. This ``Function`` returns the
+    inner values as a plain tensor in forward and routes the incoming gradient
+    back through the wrapper (re-wrapped with the field geometry) in backward,
+    so the result is a genuine real/complex tensor that still participates in
+    optimization.
     """
 
     @staticmethod
@@ -188,7 +194,9 @@ class _WrapperToTensor(torch.autograd.Function):
         return field._data
 
     @staticmethod
-    def backward(ctx: _GeometryContext, *grad_outputs: Tensor) -> ComplexAmplitude:
+    def backward(
+        ctx: _GeometryContext, *grad_outputs: Tensor
+    ) -> ComplexAmplitude:
         (grad,) = grad_outputs
         geometry = ctx.geometry
         return ComplexAmplitude(grad, geometry.wavelength, geometry.pixel_size)
@@ -198,15 +206,15 @@ class _TensorToWrapper(torch.autograd.Function):
     """Wrap a plain ``Tensor`` as a :class:`ComplexAmplitude`, on-graph.
 
     The mirror image of :class:`_WrapperToTensor`, and the reason it is needed:
-    ``_make_wrapper_subclass`` produces an autograd **leaf**. Building a wrapper
-    straight from a graph-carrying tensor therefore creates a wrapper with no edge back
-    to it, so a module that goes on to work through ``__torch_dispatch__`` records its
-    own gradients against that leaf and the gradient never reaches the tensor the field
-    was built from.
+    ``_make_wrapper_subclass`` produces an autograd **leaf**. Building a
+    wrapper straight from a graph-carrying tensor therefore creates a wrapper
+    with no edge back to it, so a module that goes on to work through
+    ``__torch_dispatch__`` records its own gradients against that leaf and the
+    gradient never reaches the tensor the field was built from.
 
-    Routing the crossing through this ``Function`` supplies the missing edge, so the
-    graph survives in both directions. This is the pattern PyTorch's own wrapper
-    subclasses use (compare ``DTensor._FromTorchTensor``).
+    Routing the crossing through this ``Function`` supplies the missing edge,
+    so the graph survives in both directions. This is the pattern PyTorch's own
+    wrapper subclasses use (compare ``DTensor._FromTorchTensor``).
     """
 
     @staticmethod
@@ -216,8 +224,9 @@ class _TensorToWrapper(torch.autograd.Function):
         wavelength: Tensor,
         pixel_size: Tensor,
     ) -> ComplexAmplitude:
-        # The field is built in the canonical layout, which may add axes that ``data``
-        # does not have, so the gradient is reshaped back to what came in.
+        # The field is built in the canonical layout, which may add axes that
+        # ``data`` does not have, so the gradient is reshaped back to what came
+        # in.
         ctx.input_shape = tuple(data.shape)
         # The inner tensor is detached: the graph belongs on the wrapper, which
         # autograd links back to ``data`` through this Function.
@@ -229,13 +238,14 @@ class _TensorToWrapper(torch.autograd.Function):
     ) -> tuple[Tensor, None, None]:
         (grad,) = grad_outputs
         inner = grad._data if isinstance(grad, ComplexAmplitude) else grad
-        # wavelength / pixel_size are geometry metadata and never differentiable.
+        # wavelength / pixel_size are geometry metadata and never
+        # differentiable.
         return inner.reshape(ctx.input_shape), None, None
 
 
 def pixel_area(pixel_size: Tensor) -> Tensor:
-    """The area of one pixel per wavelength, from a ``(n_wavelengths, 2)`` pitch.
-    Always float64, whatever the field's dtype.
+    """The area of one pixel per wavelength, from a ``(n_wavelengths, 2)``
+    pitch. Always float64, whatever the field's dtype.
     """
     return (pixel_size[:, 0] * pixel_size[:, 1]).to(torch.float64).reshape(-1)
 
@@ -246,8 +256,8 @@ def _power_factor(
     """The amplitude scale taking a field of ``current_power`` to ``power``.
 
     ``current_power`` is one value per ``(*batch, wavelength)``, and the scale
-    multiplies a field laid out as ``(*batch, component, wavelength, H, W)``, so the
-    component and spatial axes are inserted.
+    multiplies a field laid out as ``(*batch, component, wavelength, H, W)``,
+    so the component and spatial axes are inserted.
     """
     target_power = torch.as_tensor(power, dtype=torch.float64, device=device)
     factor = torch.sqrt(target_power / current_power)
@@ -256,20 +266,24 @@ def _power_factor(
 
 @dataclass(frozen=True)
 class FieldGeometry:
-    """The sampling of a field: its wavelengths, pixel pitch, resolution and pose.
+    """The sampling of a field: its wavelengths, pixel pitch, resolution and
+    pose.
 
     ``wavelength`` is stored as ``(n_wavelengths,)`` and ``pixel_size`` as
     ``(n_wavelengths, 2)`` in ``(height, width)`` order.
 
-    ``number_of_components`` says how many field components the plane carries, one for
-    a scalar field and three for a field vector. On a field it is read from the data,
-    so the two cannot disagree. On a bare geometry it is a declaration, and a module
-    probe and :meth:`ComplexAmplitude.from_geometry` build from it.
+    ``number_of_components`` says how many field components the plane carries,
+    one for a scalar field and three for a field vector. On a field it is read
+    from the data, so the two cannot disagree. On a bare geometry it is a
+    declaration, and a module probe and :meth:`ComplexAmplitude.from_geometry`
+    build from it.
     """
 
     wavelength: Float[Tensor, ""] | Float[Tensor, " n_wavelengths"]
     pixel_size: (
-        Float[Tensor, " 2"] | Float[Tensor, "1 2"] | Float[Tensor, "n_wavelengths 2"]
+        Float[Tensor, " 2"]
+        | Float[Tensor, "1 2"]
+        | Float[Tensor, "n_wavelengths 2"]
     )
     resolution: tuple[int, int]
     origin: Float[Tensor, " 3"] | None = None
@@ -282,19 +296,23 @@ class FieldGeometry:
         if self.number_of_components not in (SCALAR, VECTOR):
             raise ValueError(
                 f"number_of_components must be {SCALAR} for a scalar field or "
-                f"{VECTOR} for a field vector, got {self.number_of_components}."
+                f"{VECTOR} for a field vector, got "
+                f"{self.number_of_components}."
             )
         if pixel_size.shape[0] not in (1, wavelength.numel()):
             raise ValueError(
-                "pixel_size must have shape (2,), (1, 2) or (n_wavelengths, 2), got "
-                f"{tuple(self.pixel_size.shape)} for {wavelength.numel()} wavelengths."
+                "pixel_size must have shape (2,), (1, 2) or (n_wavelengths, "
+                f"2), got {tuple(self.pixel_size.shape)} for "
+                f"{wavelength.numel()} wavelengths."
             )
         if pixel_size.shape[0] == 1 and wavelength.numel() > 1:
             pixel_size = pixel_size.expand(wavelength.numel(), 2)
         object.__setattr__(self, "wavelength", wavelength)
         object.__setattr__(self, "pixel_size", pixel_size)
         object.__setattr__(
-            self, "resolution", tuple(int(length) for length in self.resolution)
+            self,
+            "resolution",
+            tuple(int(length) for length in self.resolution),
         )
 
     @property
@@ -330,7 +348,9 @@ class FieldGeometry:
             return True
         normal = self.rotation[:, 2]
         return bool(
-            torch.allclose(normal, normal.new_tensor([0.0, 0.0, 1.0]), atol=1e-9)
+            torch.allclose(
+                normal, normal.new_tensor([0.0, 0.0, 1.0]), atol=1e-9
+            )
         )
 
     def positions(self, index: int = 0) -> Float[Tensor, "H W 3"]:
@@ -343,18 +363,26 @@ class FieldGeometry:
             Tensor: The ``(x, y, z)`` position of every sample.
         """
         grid_x, grid_y = self.get_spatial_grid(index)
-        points = torch.stack((grid_x, grid_y, torch.zeros_like(grid_x)), dim=-1)
+        points = torch.stack(
+            (grid_x, grid_y, torch.zeros_like(grid_x)), dim=-1
+        )
         if self.rotation is not None:
-            rotation = self.rotation.to(device=points.device, dtype=points.dtype)
+            rotation = self.rotation.to(
+                device=points.device, dtype=points.dtype
+            )
             points = points @ rotation.transpose(-2, -1)
         if self.origin is not None:
-            points = points + self.origin.to(device=points.device, dtype=points.dtype)
+            points = points + self.origin.to(
+                device=points.device, dtype=points.dtype
+            )
         return points
 
     @classmethod
     def cross_section(
         cls,
-        wavelength: float | Float[Tensor, ""] | Float[Tensor, " n_wavelengths"],
+        wavelength: float
+        | Float[Tensor, ""]
+        | Float[Tensor, " n_wavelengths"],
         distances: Float[Tensor, " n_z"],
         transverse_pitch: float,
         width: int,
@@ -368,16 +396,18 @@ class FieldGeometry:
             distances: Where along ``z`` to sample, in metres.
             transverse_pitch: Pitch along the transverse axis, in metres.
             width: Number of samples across the transverse axis.
-            axis: Which transverse axis the section runs along, ``"x"`` or ``"y"``.
-            offset: Where the section sits on the other transverse axis, in metres.
+            axis: Which transverse axis the section runs along, ``"x"`` or
+                ``"y"``.
+            offset: Where the section sits on the other transverse axis, in
+                metres.
 
         Returns:
-            FieldGeometry: The section, posed so that ``positions()[..., 2]`` reproduces
-                ``distances`` in order of increasing row index.
+            FieldGeometry: The section, posed so that ``positions()[..., 2]``
+            reproduces ``distances`` in order of increasing row index.
 
         Raises:
-            ValueError: ``distances`` is not evenly spaced, or ``axis`` is not ``"x"`` 
-                or ``"y"``.
+            ValueError: ``distances`` is not evenly spaced, or ``axis`` is not
+                ``"x"`` or ``"y"``.
         """
         if axis not in ("x", "y"):
             raise ValueError(f"axis must be 'x' or 'y', not {axis!r}.")
@@ -391,15 +421,17 @@ class FieldGeometry:
         steps = torch.diff(distances)
         step = steps[0] if steps.numel() else torch.zeros_like(distances[0])
 
-        tolerance = 8 * torch.finfo(distances.dtype).eps * float(
-            distances.abs().max() + step.abs()
+        tolerance = (
+            8
+            * torch.finfo(distances.dtype).eps
+            * float(distances.abs().max() + step.abs())
         )
         if steps.numel() and float((steps - step).abs().max()) > tolerance:
             raise ValueError(
-                "cross_section needs evenly spaced distances: the section is an "
-                "evenly spaced grid, and an uneven z spacing is not one. Use "
-                "torch.linspace, "
-                "or sample the uneven planes one propagation at a time."
+                "cross_section needs evenly spaced distances: the section is "
+                "an evenly spaced grid, and an uneven z spacing is not one. "
+                "Use torch.linspace, or sample the uneven planes one "
+                "propagation at a time."
             )
 
         device = distances.device
@@ -414,16 +446,19 @@ class FieldGeometry:
             [[float(step), transverse_pitch]], device=device, dtype=dtype
         )
 
-        # z increases with the row index. The y axis of the section therefore points
-        # along +z if y increases with the row index, and along -z if y increases with
-        # decreasing row index. The normal completes a right-handed frame.
+        # z increases with the row index. The y axis of the section therefore
+        # points along +z if y increases with the row index, and along -z if y
+        # increases with decreasing row index. The normal completes a
+        # right-handed frame.
         _, row_sense = pixel_frame_vector((0.0, 1.0))
         transverse = torch.tensor(
             [1.0, 0.0, 0.0] if axis == "x" else [0.0, 1.0, 0.0],
             device=device,
             dtype=dtype,
         )
-        along_z = torch.tensor([0.0, 0.0, row_sense], device=device, dtype=dtype)
+        along_z = torch.tensor(
+            [0.0, 0.0, row_sense], device=device, dtype=dtype
+        )
         normal = torch.linalg.cross(transverse, along_z)
         rotation = torch.stack((transverse, along_z, normal), dim=1)
 
@@ -449,8 +484,8 @@ class FieldGeometry:
         device: torch.device | None = None,
         dtype: torch.dtype = torch.float32,
     ) -> FieldGeometry:
-        """The geometry of a field on an SLM, at its resolution, pixel pitch and
-        wavelength.
+        """The geometry of a field on an SLM, at its resolution, pixel pitch
+        and wavelength.
 
         Args:
             slm: The SLM, as :func:`~hologradpy.hardware.factory.open_slm` or
@@ -460,8 +495,12 @@ class FieldGeometry:
         """
         return cls(
             resolution=tuple(slm.resolution),
-            pixel_size=torch.tensor(slm.pixel_size, dtype=dtype, device=device),
-            wavelength=torch.tensor(slm.wavelength, dtype=dtype, device=device),
+            pixel_size=torch.tensor(
+                slm.pixel_size, dtype=dtype, device=device
+            ),
+            wavelength=torch.tensor(
+                slm.wavelength, dtype=dtype, device=device
+            ),
         )
 
 
@@ -476,7 +515,9 @@ _REDUCTIONS = (
 
 
 def _touches_reserved_axis(reduced: Any, ndim: int) -> bool:
-    """Whether a reduction over ``reduced`` removes the component or wavelength axis."""
+    """Whether a reduction over ``reduced`` removes the component or wavelength
+    axis.
+    """
     if reduced is None:
         # Reducing every axis at once.
         return True
@@ -489,7 +530,10 @@ def _touches_reserved_axis(reduced: Any, ndim: int) -> bool:
 
 def _same_pose(one: FieldGeometry, other: FieldGeometry) -> bool:
     """Whether two geometries sit in the same place, facing the same way."""
-    for left, right in ((one.origin, other.origin), (one.rotation, other.rotation)):
+    for left, right in (
+        (one.origin, other.origin),
+        (one.rotation, other.rotation),
+    ):
         if left is None and right is None:
             continue
         if left is None or right is None:
@@ -500,21 +544,26 @@ def _same_pose(one: FieldGeometry, other: FieldGeometry) -> bool:
 
 
 class ComplexAmplitude(Tensor):
-    """An electric field: complex values carrying the geometry that gives them meaning.
+    """An electric field: complex values carrying the geometry that gives them
+    meaning.
 
-    A tensor subclass, so a field can be multiplied, propagated and differentiated like
-    any other tensor, while :attr:`wavelength` and :attr:`pixel_size` travel with it.
-    An :class:`~hologradpy.optics.modules.abstract.OpticsModule` therefore reads
+    A tensor subclass, so a field can be multiplied, propagated and
+    differentiated like any other tensor, while :attr:`wavelength` and
+    :attr:`pixel_size` travel with it. An
+    :class:`~hologradpy.optics.modules.abstract.OpticsModule` therefore reads
     the sampling off the field it is given.
 
-    Operations are intercepted through ``__torch_dispatch__``, which keeps the geometry
-    attached across them. The wrapper is an autograd leaf, so a field built straight
-    from a graph-carrying tensor would strand that graph. Use :meth:`from_tensor` to
-    cross into a field and :meth:`as_tensor` to cross back out, since both route through
-    an autograd function that preserves the edge.
+    Operations are intercepted through ``__torch_dispatch__``, which keeps the
+    geometry attached across them. The wrapper is an autograd leaf, so a field
+    built straight from a graph-carrying tensor would strand that graph. Use
+    :meth:`from_tensor` to cross into a field and :meth:`as_tensor` to cross
+    back out, since both route through an autograd function that preserves the
+    edge.
     """
 
-    __torch_function__ = torch._C._disabled_torch_function_impl  # ty: ignore[incompatible-method-override]
+    __torch_function__ = (  # ty: ignore[incompatible-method-override]
+        torch._C._disabled_torch_function_impl
+    )
 
     @staticmethod
     def __new__(
@@ -580,7 +629,8 @@ class ComplexAmplitude(Tensor):
             data, wavelength, pixel_size
         )
 
-        # Optionally scale the field to an absolute power (watts) at construction.
+        # Optionally scale the field to an absolute power (watts) at
+        # construction.
         if power is not None:
             data = self._scale_to_power(data, pixel_size, power)
 
@@ -598,7 +648,9 @@ class ComplexAmplitude(Tensor):
         wavelength: float | Tensor,
         pixel_size: tuple[float, float] | Tensor,
     ) -> tuple[Tensor, Tensor, Tensor]:
-        """The data in the canonical layout, with the geometry metadata normalized."""
+        """The data in the canonical layout, with the geometry metadata
+        normalized.
+        """
         geometry_dtype = _real_dtype(data.dtype)
         if isinstance(wavelength, float):
             wavelength = torch.tensor(
@@ -610,7 +662,9 @@ class ComplexAmplitude(Tensor):
             if wavelength.ndim != 1:
                 raise TypeError("Wavelength tensor must be a scalar or 1D.")
         else:
-            raise TypeError("Wavelength must be either float or a scalar or 1D tensor.")
+            raise TypeError(
+                "Wavelength must be either float or a scalar or 1D tensor."
+            )
 
         if isinstance(pixel_size, tuple):
             pixel_size = torch.tensor(
@@ -630,11 +684,17 @@ class ComplexAmplitude(Tensor):
                 "(1, 2) or (N, 2)."
             )
         if pixel_size.shape[0] not in (1, wavelength.numel()):
-            raise ValueError("pixel_size must have shape (1, 2) or (n_wavelength, 2)")
+            raise ValueError(
+                "pixel_size must have shape (1, 2) or (n_wavelength, 2)"
+            )
         if pixel_size.shape[0] == 1 and wavelength.shape[0] > 1:
             pixel_size = pixel_size.expand(wavelength.shape[0], 2)
 
-        return _to_canonical_layout(data, wavelength.numel()), wavelength, pixel_size
+        return (
+            _to_canonical_layout(data, wavelength.numel()),
+            wavelength,
+            pixel_size,
+        )
 
     @classmethod
     def from_geometry(
@@ -648,9 +708,10 @@ class ComplexAmplitude(Tensor):
 
         Args:
             geometry: Target geometry (wavelength, pixel size, resolution).
-            data: Field values ``(..., H, W)``, promoted to the canonical layout. If
-                ``None``, a uniform unit-amplitude field (ones) is created at the
-                geometry's resolution, carrying its component and wavelength count.
+            data: Field values ``(..., H, W)``, promoted to the canonical
+                layout. If ``None``, a uniform unit-amplitude field (ones) is
+                created at the geometry's resolution, carrying its component
+                and wavelength count.
             dtype: Dtype of the default field when ``data`` is ``None``.
             power: If given, scale the field to this absolute power (watts).
 
@@ -692,8 +753,8 @@ class ComplexAmplitude(Tensor):
 
     @property
     def number_of_components(self) -> int:
-        """How many field components this carries, one for a scalar field and three for
-        a field vector ``(E_x, E_y, E_z)``.
+        """How many field components this carries, one for a scalar field and
+        three for a field vector ``(E_x, E_y, E_z)``.
         """
         return self.geometry.number_of_components
 
@@ -726,12 +787,12 @@ class ComplexAmplitude(Tensor):
         """One field component, still a field.
 
         Args:
-            index: Which component, ``0`` for ``E_x``, ``1`` for ``E_y`` and ``2`` for
-                ``E_z``, in the plane's own frame.
+            index: Which component, ``0`` for ``E_x``, ``1`` for ``E_y`` and
+                ``2`` for ``E_z``, in the plane's own frame.
 
         Returns:
-            ComplexAmplitude: A scalar field on the same plane. The component axis is
-                kept at length one, so the layout survives.
+            ComplexAmplitude: A scalar field on the same plane. The component
+            axis is kept at length one, so the layout survives.
         """
         if not 0 <= index < self.number_of_components:
             raise IndexError(
@@ -747,8 +808,8 @@ class ComplexAmplitude(Tensor):
             index: Which wavelength.
 
         Returns:
-            ComplexAmplitude: A single-wavelength field. The wavelength axis is kept at
-                length one, so the layout survives.
+            ComplexAmplitude: A single-wavelength field. The wavelength axis is
+            kept at length one, so the layout survives.
         """
         if not 0 <= index < self.number_of_wavelengths:
             raise IndexError(
@@ -788,12 +849,12 @@ class ComplexAmplitude(Tensor):
     def intensity(self) -> Tensor:
         """Real-valued intensity, differentiable and on-graph.
 
-        The components are summed, so this is the irradiance ``sum_c |E_c|**2`` that a
-        detector responds to, shaped ``(*batch, n_wavelengths, H, W)``. Use
-        :attr:`amplitude` for the per-component magnitudes.
+        The components are summed, so this is the irradiance ``sum_c |E_c|**2``
+        that a detector responds to, shaped ``(*batch, n_wavelengths, H, W)``.
+        Use :attr:`amplitude` for the per-component magnitudes.
 
-        Computed as ``real**2 + imag**2`` to avoid the gradient singularity of ``abs()``
-        at zero field.
+        Computed as ``real**2 + imag**2`` to avoid the gradient singularity of
+        ``abs()`` at zero field.
         """
         field = self.as_tensor()
         return (field.real**2 + field.imag**2).sum(dim=COMPONENT_DIM)
@@ -803,9 +864,9 @@ class ComplexAmplitude(Tensor):
         """Integrate intensity over area, giving optical power per
         ``(*batch, wavelength)``.
 
-        ``intensity`` has already been summed over the components, so the power is that
-        of the whole field. Reduces over ``(H, W)`` in float64 for precision.
-        ``pixel_size`` is ``(n_wavelengths, 2)``.
+        ``intensity`` has already been summed over the components, so the power
+        is that of the whole field. Reduces over ``(H, W)`` in float64 for
+        precision. ``pixel_size`` is ``(n_wavelengths, 2)``.
         """
         area = pixel_area(pixel_size)
         return intensity.to(torch.float64).sum(dim=(-2, -1)) * area
@@ -824,27 +885,29 @@ class ComplexAmplitude(Tensor):
 
     def power(self) -> Tensor:
         """Total optical power = integral of intensity over area
-        (``sum(|E|^2) * pixel_area``), returned per ``(*batch, wavelength)``. The
-        components are summed, so a field vector reports the power it carries in total.
+        (``sum(|E|^2) * pixel_area``), returned per ``(*batch, wavelength)``.
+        The components are summed, so a field vector reports the power it
+        carries in total.
 
         In SI this is watts when the field amplitude is in ``sqrt(W/m^2)`` and
         ``pixel_size`` in metres. The reduction is performed in float64.
 
         Raises:
-            ValueError: The field is not sampled on a transverse plane. 
+            ValueError: The field is not sampled on a transverse plane.
         """
         if not self.geometry.is_transverse:
             raise ValueError(
-                "power() is the flux through a transverse plane, and this field is "
-                "sampled on one that is tilted out of x-y"
+                "power() is the flux through a transverse plane, and this "
+                "field is sampled on one that is tilted out of x-y"
             )
         return self._integrate_power(self.intensity, self.pixel_size)
 
     def with_power(self, power: float | Tensor) -> ComplexAmplitude:
-        """Return this field scaled so ``power() == power``, preserving phase and the
-        autograd graph.
+        """Return this field scaled so ``power() == power``, preserving phase
+        and the autograd graph.
 
-        ``power`` is matched per ``(*batch, wavelength)``, summed over the components.
+        ``power`` is matched per ``(*batch, wavelength)``, summed over the
+        components.
         """
         factor = _power_factor(self.power(), power, self.device)
         return require_field(self * factor.to(self.dtype_r))
@@ -854,30 +917,31 @@ class ComplexAmplitude(Tensor):
     ) -> ComplexAmplitude:
         """This scalar field given a polarization, as a field vector.
 
-        The scalar amplitude is shared by the three components in the ratios ``jones``
-        gives, so a field of unit Jones vector keeps the power it had.
+        The scalar amplitude is shared by the three components in the ratios
+        ``jones`` gives, so a field of unit Jones vector keeps the power it
+        had.
 
         Args:
-            jones: The Jones vector ``(J_x, J_y, J_z)`` in the plane's own frame. A
-                real or complex sequence, or a tensor of three values.
+            jones: The Jones vector ``(J_x, J_y, J_z)`` in the plane's own
+                frame. A real or complex sequence, or a tensor of three values.
 
         Returns:
             ComplexAmplitude: A field vector on the same plane.
 
         Raises:
-            ValueError: This already carries a field vector, or ``jones`` is not three
-                values.
+            ValueError: This already carries a field vector, or ``jones`` is
+                not three values.
         """
         if self.is_vector:
             raise ValueError(
-                "This already carries a field vector. Build one from three scalar "
-                "fields with from_components()."
+                "This already carries a field vector. Build one from three "
+                "scalar fields with from_components()."
             )
         weights = torch.as_tensor(jones, device=self.device).to(self.dtype_c)
         if weights.shape != (VECTOR,):
             raise ValueError(
-                f"A Jones vector is {VECTOR} values (J_x, J_y, J_z), got shape "
-                f"{tuple(weights.shape)}."
+                f"A Jones vector is {VECTOR} values (J_x, J_y, J_z), got "
+                f"shape {tuple(weights.shape)}."
             )
         return require_field(self * weights.reshape(VECTOR, 1, 1, 1))
 
@@ -906,8 +970,8 @@ class ComplexAmplitude(Tensor):
             if not part.is_scalar:
                 raise ValueError(
                     f"The {axis} component carries "
-                    f"{part.number_of_components} components, and each one of a field "
-                    "vector is a scalar field."
+                    f"{part.number_of_components} components, and each one of "
+                    "a field vector is a scalar field."
                 )
 
         return require_field(torch.cat(parts, dim=COMPONENT_DIM))
@@ -916,8 +980,8 @@ class ComplexAmplitude(Tensor):
         """The field as a numpy array, detached and on the host.
 
         Args:
-            force: Passed to :meth:`torch.Tensor.numpy`, which then also resolves the
-                conjugate and negative bits.
+            force: Passed to :meth:`torch.Tensor.numpy`, which then also
+                resolves the conjugate and negative bits.
         """
         return self._data.detach().cpu().numpy(force=force)
 
@@ -943,8 +1007,8 @@ class ComplexAmplitude(Tensor):
         """A summary of the field's shape, components, dtype and sampling.
 
         Args:
-            tensor_contents: The keyword of :meth:`torch.Tensor.__repr__`, which the
-                summary leaves out.
+            tensor_contents: The keyword of :meth:`torch.Tensor.__repr__`,
+                which the summary leaves out.
         """
         return (
             f"ComplexAmplitude(shape={tuple(self._data.shape)}, "
@@ -961,11 +1025,11 @@ class ComplexAmplitude(Tensor):
         origin: Tensor | None = None,
         rotation: Tensor | None = None,
     ) -> ComplexAmplitude:
-        """Return this ComplexAmplitude with updated wavelength / pixel_size metadata,
-        preserving the autograd graph.
+        """Return this ComplexAmplitude with updated wavelength / pixel_size
+        metadata, preserving the autograd graph.
 
-        Only the ``geometry`` attribute is replaced, so the existing tensor wrapper, and
-        the ``grad_fn``, stays intact.
+        Only the ``geometry`` attribute is replaced, so the existing tensor
+        wrapper, and the ``grad_fn``, stays intact.
 
         Args:
             wavelength: New wavelength(s). If *None*, the existing value is
@@ -1010,26 +1074,31 @@ class ComplexAmplitude(Tensor):
         object.__setattr__(self, "geometry", new_geometry)
         return self
 
-    def flatten_batch(self, fold_components: bool = True) -> tuple[Tensor, BatchSpec]:
+    def flatten_batch(
+        self, fold_components: bool = True
+    ) -> tuple[Tensor, BatchSpec]:
         """Collapse the leading axes into one, for a fixed-rank operation.
 
         This is the entry point for ND batch support in an
-        :class:`~hologradpy.optics.modules.abstract.OpticsModule`: flatten, run the
-        fixed-rank operation, then restore with :meth:`unflatten_batch`.
+        :class:`~hologradpy.optics.modules.abstract.OpticsModule`: flatten, run
+        the fixed-rank operation, then restore with :meth:`unflatten_batch`.
 
-        By default, the component axis is folded into the leading axis along with the
-        batch, giving ``(N, n_wavelengths, H, W)`` with
-        ``N = prod(batch) * n_components``. A module that acts on each component
-        independently, which is every propagator and every scalar phase or amplitude
-        mask, therefore needs no knowledge of components at all.
+        By default, the component axis is folded into the leading axis along
+        with the batch, giving ``(N, n_wavelengths, H, W)`` with
+        ``N = prod(batch) * n_components``. A module that acts on each
+        component independently, which is every propagator and every scalar
+        phase or amplitude mask, therefore needs no knowledge of components at
+        all.
 
         Args:
-            fold_components: Fold the component axis into the leading axis. Pass
-                False to keep it, giving ``(N, n_components, n_wavelengths, H, W)``.
+            fold_components: Fold the component axis into the leading axis.
+                Pass False to keep it, giving
+                ``(N, n_components, n_wavelengths, H, W)``.
 
         Returns:
-            tuple[Tensor, BatchSpec]: The flattened tensor, sharing storage with the
-            field wherever the layout allows, and the spec needed to restore the rank.
+            tuple[Tensor, BatchSpec]: The flattened tensor, sharing storage
+            with the field wherever the layout allows, and the spec needed to
+            restore the rank.
         """
         height, width = self.resolution
         n_wavelengths = self.number_of_wavelengths
@@ -1068,8 +1137,8 @@ class ComplexAmplitude(Tensor):
         For a graph-free tensor this is exactly the constructor.
         """
         if isinstance(data, Tensor) and data.requires_grad:
-            # Sanitized for the metadata alone. The data itself is passed through as it
-            # came.
+            # Sanitized for the metadata alone. The data itself is passed
+            # through as it came.
             _, wavelength, pixel_size = cls._sanitize_inputs(
                 data, wavelength, pixel_size
             )
@@ -1087,11 +1156,11 @@ class ComplexAmplitude(Tensor):
     ) -> ComplexAmplitude:
         """Restore a flattened tensor to the rank recorded in ``spec``.
 
-        Inverse of :meth:`flatten_batch`, and it accepts either of that method's two
-        layouts since both hold the same values in the same order. The output spatial
-        resolution is taken from ``data``, so it may differ from the input after a
-        resampling propagator, while the batch, component and wavelength axes are
-        restored as they were.
+        Inverse of :meth:`flatten_batch`, and it accepts either of that
+        method's two layouts since both hold the same values in the same order.
+        The output spatial resolution is taken from ``data``, so it may differ
+        from the input after a resampling propagator, while the batch,
+        component and wavelength axes are restored as they were.
 
         Args:
             data: The flattened tensor, ``(N, n_wavelengths, H_out, W_out)`` or
@@ -1119,8 +1188,9 @@ class ComplexAmplitude(Tensor):
             width_out,
         )
 
-        # from_tensor, not the constructor: a resampling module reaches here with
-        # an on-graph tensor, and the constructor would strand it on a leaf.
+        # from_tensor, not the constructor: a resampling module reaches here
+        # with an on-graph tensor, and the constructor would strand it on a
+        # leaf.
         return cls.from_tensor(out, wavelength, pixel_size)
 
     @classmethod
@@ -1131,8 +1201,8 @@ class ComplexAmplitude(Tensor):
         wavelength: Tensor | None = None,
         pixel_size: Tensor | None = None,
     ) -> ComplexAmplitude:
-        """Wrap ``data`` with ``geometry``'s pose, taking its wavelength and pitch
-        unless a slicing operation supplied its own.
+        """Wrap ``data`` with ``geometry``'s pose, taking its wavelength and
+        pitch unless a slicing operation supplied its own.
         """
         out = cls(
             data,
@@ -1143,9 +1213,13 @@ class ComplexAmplitude(Tensor):
             return out
         moved = replace(
             out.geometry,
-            origin=None if geometry.origin is None else geometry.origin.to(out.device),
+            origin=None
+            if geometry.origin is None
+            else geometry.origin.to(out.device),
             rotation=(
-                None if geometry.rotation is None else geometry.rotation.to(out.device)
+                None
+                if geometry.rotation is None
+                else geometry.rotation.to(out.device)
             ),
         )
         object.__setattr__(out, "geometry", moved)
@@ -1187,31 +1261,36 @@ class ComplexAmplitude(Tensor):
             for field in fields[1:]:
                 if not torch.allclose(field.wavelength, geometry.wavelength):
                     raise ValueError(
-                        "ComplexAmplitude arguments must have the same wavelength."
+                        "ComplexAmplitude arguments must have the same "
+                        "wavelength."
                     )
                 if not torch.allclose(field.pixel_size, geometry.pixel_size):
                     raise ValueError(
-                        "ComplexAmplitude arguments must have the same pixel size."
+                        "ComplexAmplitude arguments must have the same pixel "
+                        "size."
                     )
                 if field.resolution != geometry.resolution:
                     raise ValueError(
-                        "ComplexAmplitude arguments must have the same resolution."
+                        "ComplexAmplitude arguments must have the same "
+                        "resolution."
                     )
                 if not _same_pose(field.geometry, geometry):
                     raise ValueError(
-                        "ComplexAmplitude arguments must be sampled on the same "
-                        "plane: one carries a different origin or rotation, so a "
-                        "cross section and a transverse field cannot be combined."
+                        "ComplexAmplitude arguments must be sampled on the "
+                        "same plane: one carries a different origin or "
+                        "rotation, so a cross section and a transverse field "
+                        "cannot be combined."
                     )
 
         def unwrap(x: Any) -> Any:
             if not isinstance(x, cls):
                 return x
             inner = x._data
-            # ``_make_wrapper_subclass`` does not carry the lazy conjugate / negative
-            # bit, so a conj/neg *view* (as complex autograd's ``mul`` backward
-            # produces) would be re-wrapped without its bit, silently dropping the
-            # conjugation and corrupting gradients of complex fields. Materialize it.
+            # ``_make_wrapper_subclass`` does not carry the lazy conjugate /
+            # negative bit, so a conj/neg *view* (as complex autograd's ``mul``
+            # backward produces) would be re-wrapped without its bit, silently
+            # dropping the conjugation and corrupting gradients of complex
+            # fields. Materialize it.
             if inner.is_conj():
                 inner = inner.resolve_conj()
             if inner.is_neg():
@@ -1220,7 +1299,9 @@ class ComplexAmplitude(Tensor):
 
         # Slicing the wavelength axis carries the metadata with it.
         if func == torch.ops.aten.slice.Tensor:
-            input_tensor, dim, start, end, step = _slice_arguments(args, kwargs)
+            input_tensor, dim, start, end, step = _slice_arguments(
+                args, kwargs
+            )
 
             dim = dim if dim >= 0 else dim + input_tensor.ndim
 
@@ -1238,7 +1319,9 @@ class ComplexAmplitude(Tensor):
                 new_wavelength = geometry.wavelength
                 new_pixel_size = geometry.pixel_size
 
-            return cls._wrap_like(out, geometry, new_wavelength, new_pixel_size)
+            return cls._wrap_like(
+                out, geometry, new_wavelength, new_pixel_size
+            )
         elif func == torch.ops.aten.select.int:
             input_tensor, dim, _ = args
 
@@ -1246,8 +1329,9 @@ class ComplexAmplitude(Tensor):
 
             out = func(*tree_map(unwrap, args), **kwargs)
 
-            # Selecting along a reserved axis drops it, which leaves the layout, so the
-            # result is plain values. Use narrow (a slice) to keep the field.
+            # Selecting along a reserved axis drops it, which leaves the
+            # layout, so the result is plain values. Use narrow (a slice) to
+            # keep the field.
             if dim in (
                 input_tensor.ndim + COMPONENT_DIM,
                 input_tensor.ndim + WAVELENGTH_DIM,
@@ -1258,15 +1342,23 @@ class ComplexAmplitude(Tensor):
         elif func in _REDUCTIONS:
             input_tensor = args[0]
             reduced = args[1] if len(args) > 1 else kwargs.get("dim")
-            keepdim = args[2] if len(args) > 2 else kwargs.get("keepdim", False)
+            keepdim = (
+                args[2] if len(args) > 2 else kwargs.get("keepdim", False)
+            )
 
             out = func(*tree_map(unwrap, args), **tree_map(unwrap, kwargs))
 
-            # Reducing a reserved axis away leaves the layout behind, whatever the
-            # resulting shape happens to look like.
-            if not keepdim and _touches_reserved_axis(reduced, input_tensor.ndim):
+            # Reducing a reserved axis away leaves the layout behind, whatever
+            # the resulting shape happens to look like.
+            if not keepdim and _touches_reserved_axis(
+                reduced, input_tensor.ndim
+            ):
                 return out
-            return cls._wrap_like(out, geometry) if isinstance(out, Tensor) else out
+            return (
+                cls._wrap_like(out, geometry)
+                if isinstance(out, Tensor)
+                else out
+            )
         elif func in (
             torch.ops.aten.to.device,
             torch.ops.aten._to_copy.default,
@@ -1274,7 +1366,9 @@ class ComplexAmplitude(Tensor):
             out = func(*tree_map(unwrap, args), **kwargs)
             new_wavelength = geometry.wavelength.to(out.device)
             new_pixel_size = geometry.pixel_size.to(out.device)
-            return cls._wrap_like(out, geometry, new_wavelength, new_pixel_size)
+            return cls._wrap_like(
+                out, geometry, new_wavelength, new_pixel_size
+            )
         else:
             pass
 
@@ -1288,10 +1382,9 @@ class ComplexAmplitude(Tensor):
                 return False
             if x.ndim < 4:
                 return False
-            return (
-                x.shape[WAVELENGTH_DIM] == n_wavelength
-                and x.shape[COMPONENT_DIM] in (SCALAR, VECTOR)
-            )
+            return x.shape[WAVELENGTH_DIM] == n_wavelength and x.shape[
+                COMPONENT_DIM
+            ] in (SCALAR, VECTOR)
 
         def wrap_output(x: Any) -> Any:
             if isinstance(x, Tensor):
@@ -1309,7 +1402,9 @@ class ComplexAmplitude(Tensor):
                 return [wrap_output(item) for item in x]
 
             if isinstance(x, Mapping):
-                return type(x)((key, wrap_output(val)) for key, val in x.items())
+                return type(x)(
+                    (key, wrap_output(val)) for key, val in x.items()
+                )
 
             return x
 
@@ -1319,8 +1414,9 @@ class ComplexAmplitude(Tensor):
 def require_field(value: Tensor) -> ComplexAmplitude:
     """The result of an operation on a field, checked to be a field.
 
-    The dispatch of :class:`ComplexAmplitude` wraps a result as a field while the result
-    keeps the layout of a field, and returns a plain tensor otherwise.
+    The dispatch of :class:`ComplexAmplitude` wraps a result as a field while
+    the result keeps the layout of a field, and returns a plain tensor
+    otherwise.
 
     Args:
         value: The result of the operation.
@@ -1333,7 +1429,8 @@ def require_field(value: Tensor) -> ComplexAmplitude:
     """
     if not isinstance(value, ComplexAmplitude):
         raise TypeError(
-            f"A field operation returned a plain tensor of shape {tuple(value.shape)}, "
-            "since the result lost the layout of a field."
+            "A field operation returned a plain tensor of shape "
+            f"{tuple(value.shape)}, since the result lost the layout of a "
+            "field."
         )
     return value

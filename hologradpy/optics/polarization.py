@@ -8,38 +8,41 @@ from ..fourier_transforms.fft import fft_2d, ifft_2d
 from ..grids import get_frequency_grid
 from .complex_amplitude import ComplexAmplitude, require_field
 
-# Plane waves travelling within this fraction of a wavenumber of the plane carry no
-# power through it, and their longitudinal component is unbounded, so they are dropped.
+# Plane waves travelling within this fraction of a wavenumber of the plane
+# carry no power through it, and their longitudinal component is unbounded, so
+# they are dropped.
 IN_PLANE_FLOOR = 1e-6
 
 
 def longitudinal_component(
     x: ComplexAmplitude, y: ComplexAmplitude
 ) -> ComplexAmplitude:
-    """Calculates ``E_z`` from ``E_x`` and ``E_y`` of a transverse field using Gauss's
-    law.
+    """Calculates ``E_z`` from ``E_x`` and ``E_y`` of a transverse field using
+    Gauss's law.
 
     Args:
         x: The ``E_x`` component, a scalar field on a transverse plane.
         y: The ``E_y`` component, on the same plane.
 
     Returns:
-        ComplexAmplitude: The ``E_z`` component, a scalar field on the same plane.
+        ComplexAmplitude: The ``E_z`` component, a scalar field on the same
+        plane.
 
     Raises:
-        ValueError: Either component carries more than one, or the two are sampled on
-            different planes.
+        ValueError: Either component carries more than one, or the two are
+            sampled on different planes.
     """
     for axis, part in (("x", x), ("y", y)):
         if not part.is_scalar:
             raise ValueError(
-                f"The {axis} component carries {part.number_of_components} components, "
-                "and each transverse component of a field vector is a scalar field."
+                f"The {axis} component carries {part.number_of_components} "
+                "components, and each transverse component of a field vector "
+                "is a scalar field."
             )
     if not x.geometry.is_transverse:
         raise ValueError(
-            "The angular spectrum decomposes a field over a transverse plane, and this "
-            "one is sampled on a plane tilted out of x-y."
+            "The angular spectrum decomposes a field over a transverse plane, "
+            "and this one is sampled on a plane tilted out of x-y."
         )
 
     spectrum_x = fft_2d(x.as_tensor())
@@ -66,10 +69,11 @@ def longitudinal_component(
 def gauss_law_residual(
     field: ComplexAmplitude,
 ) -> Complex[Tensor, "*batch n_wavelengths H W"]:
-    """``k . E`` for every plane wave in the field's spectrum, scaled by the wavenumber.
+    """``k . E`` for every plane wave in the field's spectrum, scaled by the
+    wavenumber.
 
-    Zero everywhere for a field vector free space allows, so this measures how far one
-    departs from it.
+    Zero everywhere for a field vector free space allows, so this measures how
+    far one departs from it.
 
     Args:
         field: A field vector on a transverse plane.
@@ -82,8 +86,8 @@ def gauss_law_residual(
     """
     if not field.is_vector:
         raise ValueError(
-            f"Gauss's law relates all three components of a field, and this carries "
-            f"{field.number_of_components}."
+            "Gauss's law relates all three components of a field, and this "
+            f"carries {field.number_of_components}."
         )
 
     spectrum = fft_2d(field.as_tensor())

@@ -1,9 +1,10 @@
 """Tests for what each speckle-calibrator subclass changes about the fit.
 
-How the SLM-plane field is parameterized decides three things: what starting point it
-wants measured, what it costs to fit, and what is worth plotting afterwards. Each is a
-method on a concrete calibrator, so each is asserted here against the class rather than
-only through a full calibration, where a wrong cost still produces a plausible result.
+How the SLM-plane field is parameterized decides three things: what starting
+point it wants measured, what it costs to fit, and what is worth plotting
+afterwards. Each is a method on a concrete calibrator, so each is asserted here
+against the class rather than only through a full calibration, where a wrong
+cost still produces a plausible result.
 """
 
 from __future__ import annotations
@@ -52,7 +53,9 @@ def _build_model(*args, **kwargs):
     return build(*args, **kwargs)
 
 
-def _psf_field(camera, focal_length, psf_extent: float = 3e-4, init_psf_kernel=None):
+def _psf_field(
+    camera, focal_length, psf_extent: float = 3e-4, init_psf_kernel=None
+):
     return PSFSLMField(
         focal_length=focal_length,
         psf_extent=psf_extent,
@@ -74,15 +77,18 @@ def _pixelwise_calibrator(tmp_path):
 
 
 def _psf_calibrator(tmp_path, slm_field=None):
-    """A PSF calibrator. With no ``slm_field`` the calibrator builds its own, which is
-    the normal path: a kernel cannot be sized until a mapping has fitted the spot.
+    """A PSF calibrator. With no ``slm_field`` the calibrator builds its own,
+    which is the normal path: a kernel cannot be sized until a mapping has
+    fitted the spot.
     """
     slm, camera, mapping, focal_length = _setup()
     return PSFSpeckleCalibrator(
         slm=slm,
         camera=camera,
         camera_mapping=mapping,
-        slm_camera_model=_build_model(slm, camera, focal_length, slm_field=slm_field),
+        slm_camera_model=_build_model(
+            slm, camera, focal_length, slm_field=slm_field
+        ),
         dataset_path=tmp_path / "dataset.asdf",
         number_of_random_patterns=2,
     )
@@ -103,16 +109,16 @@ def _adam_settings(calibrator) -> dict:
 
 
 def test_the_base_calibrator_has_no_fit_of_its_own() -> None:
-    """The neutral base has no cost of its own. Each parameterization supplies its fit,
-    with whatever prior it needs.
+    """The neutral base has no cost of its own. Each parameterization supplies
+    its fit, with whatever prior it needs.
     """
     assert "_fit" in SpeckleCalibrator.__abstractmethods__
 
 
 def test_a_field_of_the_wrong_type_is_replaced(tmp_path, capsys) -> None:
-    """The calibrator owns the field it fits, so a model carrying something else has it
-    swapped rather than being refused. It says so, since a field the caller supplied is
-    being discarded.
+    """The calibrator owns the field it fits, so a model carrying something
+    else has it swapped rather than being refused. It says so, since a field
+    the caller supplied is being discarded.
     """
     slm, camera, mapping, focal_length = _setup()
 
@@ -120,7 +126,9 @@ def test_a_field_of_the_wrong_type_is_replaced(tmp_path, capsys) -> None:
         slm=slm,
         camera=camera,
         camera_mapping=mapping,
-        slm_camera_model=_build_model(slm, camera, focal_length),  # PixelwiseSLMField
+        slm_camera_model=_build_model(
+            slm, camera, focal_length
+        ),  # PixelwiseSLMField
         dataset_path=tmp_path / "dataset.asdf",
     )
     assert isinstance(calibrator.slm_camera_model.slm_field, PSFSLMField)
@@ -132,7 +140,9 @@ def test_a_field_of_the_wrong_type_is_replaced(tmp_path, capsys) -> None:
         camera=camera,
         camera_mapping=mapping,
         slm_camera_model=_build_model(
-            slm, camera, focal_length,
+            slm,
+            camera,
+            focal_length,
             slm_field=_psf_field(camera, focal_length),
         ),
         dataset_path=tmp_path / "dataset.asdf",
@@ -142,8 +152,9 @@ def test_a_field_of_the_wrong_type_is_replaced(tmp_path, capsys) -> None:
 
 
 def test_a_pixelwise_field_asks_for_the_smoothness_prior(tmp_path) -> None:
-    """Stored one value per SLM pixel, so it is unconstrained and needs a prior. One
-    term per quantity, so each can be weighted and plotted on its own.
+    """Stored one value per SLM pixel, so it is unconstrained and needs a
+    prior. One term per quantity, so each can be weighted and plotted on its
+    own.
     """
     settings = _adam_settings(_pixelwise_calibrator(tmp_path))
 
@@ -157,15 +168,19 @@ def test_a_pixelwise_field_asks_for_the_smoothness_prior(tmp_path) -> None:
 
 
 def test_a_psf_field_is_fitted_by_levenberg_marquardt(tmp_path) -> None:
-    """Its fit is the fitter's Levenberg-Marquardt fit with a translation per frame,
-    with its own settings.
+    """Its fit is the fitter's Levenberg-Marquardt fit with a translation per
+    frame, with its own settings.
     """
     calls: list[dict] = []
     fitter = SimpleNamespace(
-        fit_levenberg_marquardt=lambda **settings: calls.append(settings) or [1.0]
+        fit_levenberg_marquardt=lambda **settings: (
+            calls.append(settings) or [1.0]
+        )
     )
 
-    costs = _psf_calibrator(tmp_path)._fit(fitter, None, False, steps=2, chunk_size=4)
+    costs = _psf_calibrator(tmp_path)._fit(
+        fitter, None, False, steps=2, chunk_size=4
+    )
 
     assert costs == [1.0]
     assert calls == [
@@ -180,9 +195,10 @@ def test_a_psf_field_is_fitted_by_levenberg_marquardt(tmp_path) -> None:
 
 
 def test_a_built_kernel_is_measured_from_the_camera(tmp_path) -> None:
-    """A kernel built by the calibrator starts from the real focal spot, which carries
-    the aberration actually present. The spot is captured on a crop of the kernel's
-    extent and resampled onto the model's pixels at the mapping's output pitch.
+    """A kernel built by the calibrator starts from the real focal spot, which
+    carries the aberration actually present. The spot is captured on a crop of
+    the kernel's extent and resampled onto the model's pixels at the mapping's
+    output pitch.
     """
     from .test_speckle_calibrator import CAMERA_PIXEL_SIZE
 
@@ -192,7 +208,8 @@ def test_a_built_kernel_is_measured_from_the_camera(tmp_path) -> None:
 
     assert spot is not None
     side = odd_sample_count(
-        10 * float(calibrator.camera_mapping.spot_fit.waist), CAMERA_PIXEL_SIZE[1]
+        10 * float(calibrator.camera_mapping.spot_fit.waist),
+        CAMERA_PIXEL_SIZE[1],
     )
     assert tuple(spot.shape[-2:]) == (side, side)
     assert field.init_psf_kernel_pixel_size == pytest.approx(
@@ -203,8 +220,8 @@ def test_a_built_kernel_is_measured_from_the_camera(tmp_path) -> None:
 
 
 def test_a_supplied_psf_field_is_used_exactly_as_given(tmp_path) -> None:
-    """Supplying one is how an already-fitted model is reused, so nothing about it is
-    remeasured, including its starting kernel.
+    """Supplying one is how an already-fitted model is reused, so nothing about
+    it is remeasured, including its starting kernel.
     """
     supplied = torch.full((5, 5), 0.25)
     slm_field = _psf_field(_setup()[1], 0.25, init_psf_kernel=supplied)
@@ -215,16 +232,20 @@ def test_a_supplied_psf_field_is_used_exactly_as_given(tmp_path) -> None:
 
 
 def test_a_pixelwise_calibrator_seeds_nothing(tmp_path) -> None:
-    """Most parameterizations want no measured starting point, and the base hook must
-    leave them untouched rather than fail.
+    """Most parameterizations want no measured starting point, and the base
+    hook must leave them untouched rather than fail.
     """
     calibrator = _pixelwise_calibrator(tmp_path)
 
-    assert not hasattr(calibrator.slm_camera_model.slm_field, "init_psf_kernel")
+    assert not hasattr(
+        calibrator.slm_camera_model.slm_field, "init_psf_kernel"
+    )
     assert calibrator._fit_visualization_extras() == {}
 
 
-def test_the_psf_calibrator_records_its_kernel_for_the_visualizer(tmp_path) -> None:
+def test_the_psf_calibrator_records_its_kernel_for_the_visualizer(
+    tmp_path,
+) -> None:
     """The extra payload is the whole reason the two visualizers differ."""
     calibrator = _psf_calibrator(tmp_path)
     field = calibrator.slm_camera_model.slm_field
@@ -251,8 +272,8 @@ def _visualization_payload(**extras):
 
 
 def test_each_payload_returns_its_own_visualizer() -> None:
-    """So a calibration reloaded from disk can be plotted without remembering how it
-    was fitted.
+    """So a calibration reloaded from disk can be plotted without remembering
+    how it was fitted.
     """
     static_data = SpeckleVisualizationData(**_visualization_payload())
     psf_data = PSFSpeckleVisualizationData(
@@ -264,7 +285,9 @@ def test_each_payload_returns_its_own_visualizer() -> None:
 
 
 def test_the_psf_visualizer_adds_two_cells_to_the_shared_figure() -> None:
-    """It extends the base rather than replacing it, so the shared diagnostics stay."""
+    """It extends the base rather than replacing it, so the shared diagnostics
+    stay.
+    """
     shared = _visualization_payload()
     static_data = SpeckleVisualizationData(**shared)
     psf_data = PSFSpeckleVisualizationData(
@@ -281,7 +304,9 @@ def test_the_psf_visualizer_adds_two_cells_to_the_shared_figure() -> None:
 
 
 def test_the_psf_visualizer_degrades_without_a_kernel() -> None:
-    """The kernel field has to be defaulted, so rendering must not depend on it."""
+    """The kernel field has to be defaulted, so rendering must not depend on
+    it.
+    """
     psf_data = PSFSpeckleVisualizationData(**_visualization_payload())
     assert psf_data.psf_kernel is None
 

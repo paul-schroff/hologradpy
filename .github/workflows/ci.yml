@@ -51,6 +51,8 @@ jobs:
             -r requirements-dev.txt "numpy<2.5"
       - name: ruff
         run: ruff check --output-format github .
+      - name: ruff format
+        run: ruff format --check .
       # ty reads the installed packages from the environment of this python.
       - name: ty
         run: ty check --output-format github --python "$(command -v python)"

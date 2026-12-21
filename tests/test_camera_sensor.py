@@ -2,7 +2,8 @@
 
 Covers the intensity -> photon -> electron -> ADU chain: shape / wavelength
 summation, full-well saturation, bit-depth quantization, the deterministic
-differentiable path, shot and read noise, and the wiring into SimulatedCameraTorch.
+differentiable path, shot and read noise, and the wiring into
+SimulatedCameraTorch.
 """
 
 from __future__ import annotations
@@ -45,8 +46,12 @@ def test_deterministic_expected_adu() -> None:
     intensity = 0.3
     field = constant_field((8, 8), math.sqrt(intensity))
     sensor = CameraSensor(
-        quantum_efficiency=0.4, full_well_capacity=5e4, exposure_time=2e-3,
-        bitdepth=10, add_noise=False, quantize=False,
+        quantum_efficiency=0.4,
+        full_well_capacity=5e4,
+        exposure_time=2e-3,
+        bitdepth=10,
+        add_noise=False,
+        quantize=False,
     )
     out = sensor(field)
 
@@ -70,8 +75,8 @@ def test_multiwavelength_sums_to_one_image() -> None:
     out1 = sensor(ComplexAmplitude(data[1], torch.tensor(900e-9), PIXEL))
 
     assert out.shape == (6, 6)
-    # No saturation/noise/quantize -> the chain is linear, so the multi-wavelength
-    # image is the sum of the per-wavelength images.
+    # No saturation/noise/quantize -> the chain is linear, so the
+    # multi-wavelength image is the sum of the per-wavelength images.
     torch.testing.assert_close(out, out0 + out1, rtol=1e-4, atol=1e-4)
 
 
@@ -84,7 +89,9 @@ def test_full_well_saturation_clips_to_max() -> None:
 
 def test_quantize_gives_integer_values_in_range() -> None:
     field = constant_field((8, 8), 0.2)
-    sensor = CameraSensor(0.5, 5e4, 1e-3, bitdepth=8, add_noise=False, quantize=True)
+    sensor = CameraSensor(
+        0.5, 5e4, 1e-3, bitdepth=8, add_noise=False, quantize=True
+    )
     out = sensor(field)
     assert torch.all(out == out.floor())
     assert out.min() >= 0
@@ -94,9 +101,16 @@ def test_quantize_gives_integer_values_in_range() -> None:
 def test_differentiable_path_has_gradient() -> None:
     generator = torch.Generator().manual_seed(1)
     data = (
-        0.3 * (torch.rand(8, 8, generator=generator)
-               + 1j * torch.rand(8, 8, generator=generator))
-    ).to(torch.complex64).requires_grad_(True)
+        (
+            0.3
+            * (
+                torch.rand(8, 8, generator=generator)
+                + 1j * torch.rand(8, 8, generator=generator)
+            )
+        )
+        .to(torch.complex64)
+        .requires_grad_(True)
+    )
     field = ComplexAmplitude(data, torch.tensor(WAVELENGTH), PIXEL)
 
     sensor = CameraSensor(0.5, 1e6, 1e-3, add_noise=False, quantize=False)
@@ -108,20 +122,25 @@ def test_differentiable_path_has_gradient() -> None:
 
 
 def test_read_noise_increases_variance() -> None:
-    field = constant_field((32, 32), 0.0)  # no signal -> isolate the read noise
+    field = constant_field(
+        (32, 32), 0.0
+    )  # no signal -> isolate the read noise
     noiseless = CameraSensor(
         0.5, 5e4, 1e-3, read_noise=0.0, add_noise=False, quantize=False
     )(field)
     noisy = CameraSensor(
         0.5, 5e4, 1e-3, read_noise=50.0, add_noise=True, quantize=False
     )(field)
-    assert float(noiseless.var()) == 0.0   # constant input, no noise -> flat
-    assert float(noisy.var()) > 0.0        # read noise adds spread
-    assert float(noisy.mean()) > 0.0       # clipped at zero, so the mean is positive
+    assert float(noiseless.var()) == 0.0  # constant input, no noise -> flat
+    assert float(noisy.var()) > 0.0  # read noise adds spread
+    assert (
+        float(noisy.mean()) > 0.0
+    )  # clipped at zero, so the mean is positive
 
 
-# A constant field bringing about 15000 electrons to each pixel, and a read noise whose
-# variance of 1600 electrons squared is about a tenth of the shot noise.
+# A constant field bringing about 15000 electrons to each pixel, and a read
+# noise whose variance of 1600 electrons squared is about a tenth of the shot
+# noise.
 NOISE_FIELD_VALUE = math.sqrt(0.3)
 READ_NOISE = 40.0
 
@@ -129,7 +148,9 @@ READ_NOISE = 40.0
 DARK_CURRENT = 1e5
 
 
-def _electron_counting_sensor(exposure_time: float = 1e-3, **kwargs) -> CameraSensor:
+def _electron_counting_sensor(
+    exposure_time: float = 1e-3, **kwargs
+) -> CameraSensor:
     """A sensor reading one ADU per electron, far below its full well."""
     return CameraSensor(
         quantum_efficiency=0.5,
@@ -167,7 +188,9 @@ def test_the_read_noise_adds_its_variance_to_the_shot_noise() -> None:
     electrons = _electron_counting_sensor(read_noise=READ_NOISE)(field)
 
     assert float(electrons.mean()) == pytest.approx(expected, rel=1e-3)
-    assert float(electrons.var()) == pytest.approx(expected + read_variance, rel=0.03)
+    assert float(electrons.var()) == pytest.approx(
+        expected + read_variance, rel=0.03
+    )
 
 
 def test_without_shot_noise_only_the_read_noise_is_drawn() -> None:
@@ -188,16 +211,18 @@ def test_without_shot_noise_only_the_read_noise_is_drawn() -> None:
 def test_the_dark_current_grows_with_the_exposure_time(
     exposure_time: float, shot_noise: bool
 ) -> None:
-    """The dark electrons are a Poisson count of the dark current over the exposure, so
-    their mean and their variance both grow with the exposure time. The shot noise of
-    the signal has no part in it.
+    """The dark electrons are a Poisson count of the dark current over the
+    exposure, so their mean and their variance both grow with the exposure
+    time. The shot noise of the signal has no part in it.
     """
     torch.manual_seed(3)
     field = constant_field((256, 256), 0.0)
     dark_electrons = DARK_CURRENT * exposure_time
 
     electrons = _electron_counting_sensor(
-        exposure_time=exposure_time, dark_current=DARK_CURRENT, shot_noise=shot_noise
+        exposure_time=exposure_time,
+        dark_current=DARK_CURRENT,
+        shot_noise=shot_noise,
     )(field)
 
     assert float(electrons.mean()) == pytest.approx(dark_electrons, rel=1e-2)
@@ -210,8 +235,11 @@ def test_the_noisy_electrons_carry_the_gradient_of_the_expected_ones() -> None:
     """
     generator = torch.Generator().manual_seed(1)
     data = (
-        0.3 * (torch.rand(8, 8, generator=generator)
-               + 1j * torch.rand(8, 8, generator=generator))
+        0.3
+        * (
+            torch.rand(8, 8, generator=generator)
+            + 1j * torch.rand(8, 8, generator=generator)
+        )
     ).to(torch.complex64)
     gradients = []
     for add_noise in (False, True):
@@ -219,7 +247,9 @@ def test_the_noisy_electrons_carry_the_gradient_of_the_expected_ones() -> None:
         sensor = CameraSensor(
             0.5, 1e6, 1e-3, read_noise=4.0, add_noise=add_noise, quantize=False
         )
-        sensor(ComplexAmplitude(leaf, torch.tensor(WAVELENGTH), PIXEL)).sum().backward()
+        sensor(
+            ComplexAmplitude(leaf, torch.tensor(WAVELENGTH), PIXEL)
+        ).sum().backward()
         gradients.append(leaf.grad)
 
     noiseless, noisy = gradients
@@ -231,8 +261,12 @@ def test_any_noise_source_makes_the_sensor_stochastic() -> None:
     assert CameraSensor(read_noise=0.0).is_stochastic
     assert not CameraSensor(read_noise=0.0, shot_noise=False).is_stochastic
     assert CameraSensor(read_noise=4.0, shot_noise=False).is_stochastic
-    assert CameraSensor(shot_noise=False, dark_current=DARK_CURRENT).is_stochastic
-    assert not CameraSensor(add_noise=False, dark_current=DARK_CURRENT).is_stochastic
+    assert CameraSensor(
+        shot_noise=False, dark_current=DARK_CURRENT
+    ).is_stochastic
+    assert not CameraSensor(
+        add_noise=False, dark_current=DARK_CURRENT
+    ).is_stochastic
 
 
 # --- Integration with SimulatedCameraTorch -----------------------------------
@@ -266,10 +300,12 @@ def test_simulated_camera_applies_its_sensor_and_emits_pixels() -> None:
         model, quantum_efficiency=0.5, full_well_capacity=1e5, bitdepth=8
     )
 
-    # The sensor is built from the keyword arguments and stays outside the model,
-    # which still returns a field.
+    # The sensor is built from the keyword arguments and stays outside the
+    # model, which still returns a field.
     assert camera.sensor.quantum_efficiency == 0.5
-    assert not any(isinstance(module, CameraSensor) for module in model.modules())
+    assert not any(
+        isinstance(module, CameraSensor) for module in model.modules()
+    )
     assert isinstance(model(), ComplexAmplitude)
 
     image = camera._capture_frame()
@@ -299,8 +335,8 @@ def test_camera_exposure_drives_sensor() -> None:
 
 
 def test_get_image_sums_reoriented_crops() -> None:
-    """Each frame of a sum is reoriented and cropped to the region, so a noiseless sum
-    of three frames is three times one frame.
+    """Each frame of a sum is reoriented and cropped to the region, so a
+    noiseless sum of three frames is three times one frame.
     """
     model = _make_model()
     camera = SimulatedCameraTorch(
@@ -321,13 +357,15 @@ def test_get_image_sums_reoriented_crops() -> None:
 
 
 def test_autoexpose_never_accepts_a_saturated_frame() -> None:
-    """An overexposed frame hides the true peak, so it can never count as converged.
+    """An overexposed frame hides the true peak, so it can never count as
+    converged.
 
-    With ``set_fraction`` close to full scale the error of a saturated frame can
-    fall inside ``tolerance`` on its own: at 8 bits, 0.95 targets 243.2 and a
-    saturated frame reads 255, an error of 0.046 against the default 0.05. The
-    loop then exited immediately and left the exposure untouched, so the speckle
-    calibrator was handed completely overexposed frames and could not fit anything.
+    With ``set_fraction`` close to full scale the error of a saturated frame
+    can fall inside ``tolerance`` on its own: at 8 bits, 0.95 targets 243.2 and
+    a saturated frame reads 255, an error of 0.046 against the default 0.05.
+    The loop then exited immediately and left the exposure untouched, so the
+    speckle calibrator was handed completely overexposed frames and could not
+    fit anything.
     """
     model = _make_model()
     camera = SimulatedCameraTorch(model, bitdepth=8, read_noise=0.0)
@@ -336,16 +374,17 @@ def test_autoexpose_never_accepts_a_saturated_frame() -> None:
     camera.set_exposure(1.0)
     assert float(np.asarray(camera.get_image()).max()) >= camera.adu_levels - 1
 
-    # A budget above the default of 5. An overexposed frame hides the true peak, so the
-    # search cuts the exposure until a frame falls below full scale, then steps between
-    # the exposures either side of full scale onto the target.
+    # A budget above the default of 5. An overexposed frame hides the true
+    # peak, so the search cuts the exposure until a frame falls below full
+    # scale, then steps between the exposures either side of full scale onto
+    # the target.
     exposure = camera.autoexpose(
         set_fraction=0.95, tolerance=0.05, max_iterations=25
     )
 
     image = np.asarray(camera.get_image(), dtype=float)
-    assert exposure < 1.0                                  # it actually reduced
-    assert image.max() < camera.adu_levels - 1             # and is not overexposed
+    assert exposure < 1.0  # it actually reduced
+    assert image.max() < camera.adu_levels - 1  # and is not overexposed
 
 
 def test_a_simulated_camera_without_gain_bounds_keeps_its_gain() -> None:
@@ -358,8 +397,8 @@ def test_a_simulated_camera_without_gain_bounds_keeps_its_gain() -> None:
 
 
 def test_the_simulated_gain_scales_the_counts() -> None:
-    """6 dB doubles the counts, by a factor ``10 ** (6 / 20)``. The full well is far
-    above the signal, so no pixel is clipped.
+    """6 dB doubles the counts, by a factor ``10 ** (6 / 20)``. The full well
+    is far above the signal, so no pixel is clipped.
     """
     camera = SimulatedCameraTorch(
         _make_model(),
@@ -382,7 +421,7 @@ def test_the_simulated_gain_scales_the_counts() -> None:
     )
 
 
-def test_the_simulated_gain_is_clipped_into_its_bounds_with_a_warning() -> None:
+def test_the_simulated_gain_is_clipped_to_its_bounds_with_a_warning() -> None:
     camera = SimulatedCameraTorch(_make_model(), gain_bounds=(0.0, 24.0))
 
     with pytest.warns(UserWarning, match="outside the camera's gain range"):
@@ -392,8 +431,9 @@ def test_the_simulated_gain_is_clipped_into_its_bounds_with_a_warning() -> None:
 
 
 def test_autoexpose_raises_the_simulated_gain_past_the_onset() -> None:
-    """An ND filter of OD 5.7 leaves the spot needing about 1 s at 0 dB. The exposure
-    holds at the onset of 100 ms, and the gain makes up the rest, about 20 dB.
+    """An ND filter of OD 5.7 leaves the spot needing about 1 s at 0 dB. The
+    exposure holds at the onset of 100 ms, and the gain makes up the rest,
+    about 20 dB.
     """
     camera = SimulatedCameraTorch(
         _make_model(),
@@ -409,22 +449,30 @@ def test_autoexpose_raises_the_simulated_gain_past_the_onset() -> None:
     assert exposure == pytest.approx(0.1)
     assert camera.get_gain() == pytest.approx(20.0, abs=2.0)
     peak = float(np.asarray(camera.get_image()).max())
-    assert abs(peak - 0.5 * camera.max_pixel_value) <= 0.05 * camera.max_pixel_value
+    assert (
+        abs(peak - 0.5 * camera.max_pixel_value)
+        <= 0.05 * camera.max_pixel_value
+    )
 
 
 def test_a_field_vector_reads_as_the_sum_of_its_components() -> None:
-    """A sensor measures irradiance, so the three components of a field vector land in
-    one frame and add. Nothing about the frame says the field was a vector.
+    """A sensor measures irradiance, so the three components of a field vector
+    land in one frame and add. Nothing about the frame says the field was a
+    vector.
     """
     generator = torch.Generator().manual_seed(3)
-    data = (0.1 * torch.rand(3, 1, 6, 6, generator=generator)).to(torch.complex64)
+    data = (0.1 * torch.rand(3, 1, 6, 6, generator=generator)).to(
+        torch.complex64
+    )
     sensor = CameraSensor(0.4, 1e6, 1e-3, add_noise=False, quantize=False)
 
     together = sensor(ComplexAmplitude(data, torch.tensor(WAVELENGTH), PIXEL))
     apart = sum(
         sensor(
             ComplexAmplitude(
-                data[component : component + 1], torch.tensor(WAVELENGTH), PIXEL
+                data[component : component + 1],
+                torch.tensor(WAVELENGTH),
+                PIXEL,
             )
         )
         for component in range(3)

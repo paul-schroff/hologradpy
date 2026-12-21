@@ -1,4 +1,6 @@
-"""Tests for TimedSeries, its recording, and the statistics of the Timed series page."""
+"""Tests for TimedSeries, its recording, and the statistics of the Timed series
+page.
+"""
 
 from __future__ import annotations
 
@@ -8,8 +10,8 @@ from datetime import datetime
 import numpy as np
 import pytest
 
-# The beam profiler needs pyqtgraph 0.14 or later. Without a Qt binding, pyqtgraph
-# raises ImportError.
+# The beam profiler needs pyqtgraph 0.14 or later. Without a Qt binding,
+# pyqtgraph raises ImportError.
 pytest.importorskip("pyqtgraph", minversion="0.14", exc_type=ImportError)
 
 from hologradpy.beam_profiler import TimedSeries
@@ -55,8 +57,12 @@ def test_a_timed_series_survives_the_file(tmp_path):
     assert (record.peak_fraction, record.box_radii) == (0.2, 3.0)
     assert record.camera_data == series.camera_data
     np.testing.assert_array_equal(record.times, series.times)
-    np.testing.assert_array_equal(record.values["centre_x"], series.values["centre_x"])
-    np.testing.assert_array_equal(record.errors["centre_x"], series.errors["centre_x"])
+    np.testing.assert_array_equal(
+        record.values["centre_x"], series.values["centre_x"]
+    )
+    np.testing.assert_array_equal(
+        record.errors["centre_x"], series.errors["centre_x"]
+    )
     np.testing.assert_array_equal(frame, frames[2])
 
 
@@ -84,7 +90,9 @@ def test_a_recording_starts_once_its_file_is_open(tmp_path, monkeypatch):
         errors={"centre_x": empty},
     )
 
-    recording = _Recording(tmp_path / "series.asdf", 2.0, ("centre_x",), series)
+    recording = _Recording(
+        tmp_path / "series.asdf", 2.0, ("centre_x",), series
+    )
     elapsed = recording.elapsed(time.perf_counter())
     recording.finish()
 
@@ -93,7 +101,9 @@ def test_a_recording_starts_once_its_file_is_open(tmp_path, monkeypatch):
 
 
 def _recording(tmp_path) -> _Recording:
-    """A recording into series.asdf in ``tmp_path``, with three samples of Centre x."""
+    """A recording into series.asdf in ``tmp_path``, with three samples of
+    Centre x.
+    """
     empty = np.zeros(0)
     series = TimedSeries(
         fit="Gaussian",
@@ -108,7 +118,9 @@ def _recording(tmp_path) -> _Recording:
         values={"centre_x": empty},
         errors={"centre_x": empty},
     )
-    recording = _Recording(tmp_path / "series.asdf", 60.0, ("centre_x",), series)
+    recording = _Recording(
+        tmp_path / "series.asdf", 60.0, ("centre_x",), series
+    )
     for index in range(3):
         recording.add(
             time.perf_counter(),
@@ -128,12 +140,16 @@ def test_a_recording_that_cant_be_written_keeps_its_frames_in_the_part_file(
 
     monkeypatch.setattr(CaptureStore, "capture", full_disk)
 
-    with pytest.raises(OSError, match=r"The frames are kept in .*series\.part\.asdf"):
+    with pytest.raises(
+        OSError, match=r"The frames are kept in .*series\.part\.asdf"
+    ):
         recording.finish()
 
     with CaptureStore.open(tmp_path / "series.part.asdf") as part:
         assert len(part) == 3
-    assert sorted(item.name for item in tmp_path.iterdir()) == ["series.part.asdf"]
+    assert sorted(item.name for item in tmp_path.iterdir()) == [
+        "series.part.asdf"
+    ]
 
 
 def test_a_recording_that_cant_replace_its_file_keeps_the_whole_recording(
@@ -146,7 +162,9 @@ def test_a_recording_that_cant_replace_its_file_keeps_the_whole_recording(
     def held_open(*args):
         raise PermissionError("series.asdf is open in another program")
 
-    monkeypatch.setattr("hologradpy.beam_profiler.timed_series.os.replace", held_open)
+    monkeypatch.setattr(
+        "hologradpy.beam_profiler.timed_series.os.replace", held_open
+    )
 
     with pytest.raises(
         OSError, match=r"The whole recording is kept in .*series\.new\.asdf"
@@ -172,7 +190,9 @@ def test_the_spread_finds_the_axes_of_a_tilted_scatter():
     assert spread.major == pytest.approx(2.0, rel=0.05)
     assert spread.minor == pytest.approx(1.0, rel=0.05)
     assert spread.angle_degrees == pytest.approx(30.0, abs=2.0)
-    assert (spread.centre_x, spread.centre_y) == pytest.approx((5.0, -3.0), abs=0.1)
+    assert (spread.centre_x, spread.centre_y) == pytest.approx(
+        (5.0, -3.0), abs=0.1
+    )
 
 
 def test_uncorrelated_centres_give_their_deviations_as_the_spreads_radii():
@@ -201,8 +221,8 @@ def test_the_statistics_round_at_the_deviations_second_digit():
 
 
 def test_a_lines_angle_continues_across_0_degrees_in_the_statistics():
-    # A line fit gives its angle from 0 to 180 degrees, so a line at about 0 degrees
-    # reads near 0 or near 180 degrees. The third sample has no beam.
+    # A line fit gives its angle from 0 to 180 degrees, so a line at about 0
+    # degrees reads near 0 or near 180 degrees. The third sample has no beam.
     angles = np.array([1.0, 179.0, np.nan, 2.0, 178.0])
     centres = np.array([0.0, 1e-6, np.nan, 0.0, 1e-6])
     series = TimedSeries(
@@ -215,7 +235,11 @@ def test_a_lines_angle_continues_across_0_degrees_in_the_statistics():
         box_radii=4.0,
         region=ROI(10, 20, 6, 8),
         times=0.25 * np.arange(5),
-        values={"centre_x": centres, "centre_y": centres, "angle_degrees": angles},
+        values={
+            "centre_x": centres,
+            "centre_y": centres,
+            "angle_degrees": angles,
+        },
         errors={key: np.full(5, np.nan) for key in ("centre_x", "centre_y")},
     )
 

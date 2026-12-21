@@ -1,9 +1,10 @@
 """The record format: what survives being written, moved and reopened.
 
-Records are the archival half of what this library writes. A saved calibration outlives
-the code that wrote it, so the format identifies a type by a versioned tag URI rather
-than by an import path, and the tests that matter here are the ones about drift: a class
-that moves, a field that is added, removed or renamed, a file from an older version.
+Records are the archival half of what this library writes. A saved calibration
+outlives the code that wrote it, so the format identifies a type by a versioned
+tag URI rather than by an import path, and the tests that matter here are the
+ones about drift: a class that moves, a field that is added, removed or
+renamed, a file from an older version.
 """
 
 from __future__ import annotations
@@ -86,7 +87,7 @@ def _mapping() -> CameraMapping:
     )
 
 
-# --- The round trip ----------------------------------------------------------------
+# --- The round trip ----------------------------------------------------------
 
 
 def test_the_awkward_shapes_survive(tmp_path) -> None:
@@ -116,16 +117,24 @@ def test_saving_creates_a_missing_folder(tmp_path) -> None:
 
 
 def test_a_field_survives(tmp_path) -> None:
-    """ComplexAmplitude cannot be rebuilt from its state, so it has a converter."""
+    """ComplexAmplitude cannot be rebuilt from its state, so it has a
+    converter.
+    """
     path = tmp_path / "field.asdf"
     original = _shapes()
     original.save(path)
     reloaded = Shapes.load(path)
 
     assert isinstance(reloaded.field_, ComplexAmplitude)
-    assert torch.equal(reloaded.field_.as_tensor(), original.field_.as_tensor())
-    assert torch.allclose(reloaded.field_.wavelength, original.field_.wavelength)
-    assert torch.allclose(reloaded.field_.pixel_size, original.field_.pixel_size)
+    assert torch.equal(
+        reloaded.field_.as_tensor(), original.field_.as_tensor()
+    )
+    assert torch.allclose(
+        reloaded.field_.wavelength, original.field_.wavelength
+    )
+    assert torch.allclose(
+        reloaded.field_.pixel_size, original.field_.pixel_size
+    )
     # Power is the integral of the intensity, so the data carries it.
     assert torch.allclose(reloaded.field_.power(), original.field_.power())
 
@@ -145,7 +154,9 @@ def test_a_real_record_survives(tmp_path) -> None:
 
 
 def test_the_yaml_half_is_readable(tmp_path) -> None:
-    """The point of the format: a header a human can read without this library."""
+    """The point of the format: a header a human can read without this
+    library.
+    """
     path = tmp_path / "shapes.asdf"
     _shapes().save(path)
     header = path.read_bytes()[:2000].decode("latin-1")
@@ -163,8 +174,8 @@ def test_loading_the_wrong_class_raises(tmp_path) -> None:
 
 
 def test_an_unregistered_dataclass_is_refused(tmp_path) -> None:
-    """Caught when writing, so a missing registration cannot produce a file that will
-    not read back.
+    """Caught when writing, so a missing registration cannot produce a file
+    that will not read back.
     """
 
     @dataclass
@@ -181,8 +192,9 @@ def test_an_unregistered_dataclass_is_refused(tmp_path) -> None:
 
 
 def test_registering_a_plain_class_is_refused() -> None:
-    """A record is written by walking its fields, so a class that has none registers
-    happily and then fails at the first save, a long way from the registration.
+    """A record is written by walking its fields, so a class that has none
+    registers happily and then fails at the first save, a long way from the
+    registration.
     """
     with pytest.raises(TypeError, match="not a dataclass"):
 
@@ -192,9 +204,10 @@ def test_registering_a_plain_class_is_refused() -> None:
 
 
 def test_a_snapshot_carrying_arrays_compares_and_hashes() -> None:
-    """A device snapshot ends up in a dict or a set, and an array field answers neither
-    question: == returns an array and hash() refuses. The array fields are therefore
-    excluded from both, so two snapshots of the same device are equal.
+    """A device snapshot ends up in a dict or a set, and an array field answers
+    neither question: == returns an array and hash() refuses. The array fields
+    are therefore excluded from both, so two snapshots of the same device are
+    equal.
     """
     response = LinearResponse(bitdepth=8, full_scale_cycles=1.0)
     correction = np.linspace(0, 1, 16).reshape(4, 4)
@@ -250,7 +263,7 @@ def test_which_way_the_delay_runs_survives_a_save(tmp_path) -> None:
     assert SLMData.load(path).phase_response == response
 
 
-def test_a_response_saved_without_the_delays_direction_loads_as_false() -> None:
+def test_a_response_saved_without_the_delay_direction_loads_as_false() -> None:
     """A file from before the field holds no value for it."""
     response = RecordConverter(RECORD_TYPES).from_yaml_tree(
         {"bitdepth": 8, "full_scale_cycles": 1.25},
@@ -262,12 +275,12 @@ def test_a_response_saved_without_the_delays_direction_loads_as_false() -> None:
     assert response.delay_rises_with_level is False
 
 
-# --- Drift -------------------------------------------------------------------------
+# --- Drift -------------------------------------------------------------------
 
 
 def test_a_class_that_moved_still_loads(tmp_path) -> None:
-    """The whole point. The tag on disk names the record, not the import path, so the
-    class can move to another module between writing and reading.
+    """The whole point. The tag on disk names the record, not the import path,
+    so the class can move to another module between writing and reading.
     """
     path = tmp_path / "shapes.asdf"
     _shapes().save(path)
@@ -293,10 +306,11 @@ def test_a_class_that_moved_still_loads(tmp_path) -> None:
 
 
 def test_pickle_would_not_survive_that_move(tmp_path) -> None:
-    """The negative control, in a separate interpreter so the class really is absent.
+    """The negative control, in a separate interpreter so the class really is
+    absent.
 
-    This is what the format replaced: pickle stores the import path, so moving a class
-    orphans every file that embedded it.
+    This is what the format replaced: pickle stores the import path, so moving
+    a class orphans every file that embedded it.
     """
     home = tmp_path / "old_home.py"
     home.write_text(
@@ -340,9 +354,11 @@ def test_pickle_would_not_survive_that_move(tmp_path) -> None:
     assert "No module named 'old_home'" in result.stderr
 
 
-def test_an_added_field_defaults_and_a_removed_one_is_ignored(tmp_path) -> None:
-    """Fields drift without a version bump as long as the change is additive with a
-    default, or a removal.
+def test_an_added_field_defaults_and_a_removed_one_is_ignored(
+    tmp_path,
+) -> None:
+    """Fields drift without a version bump as long as the change is additive
+    with a default, or a removal.
     """
     path = tmp_path / "drift.asdf"
 
@@ -370,8 +386,8 @@ def test_an_added_field_defaults_and_a_removed_one_is_ignored(tmp_path) -> None:
 
 
 def test_a_renamed_field_needs_a_migration(tmp_path) -> None:
-    """A rename is not additive, so it takes a version bump and a _migrate, and the
-    error names the fix when there is not one.
+    """A rename is not additive, so it takes a version bump and a _migrate, and
+    the error names the fix when there is not one.
     """
     path = tmp_path / "renamed.asdf"
 
@@ -411,8 +427,9 @@ def test_a_renamed_field_needs_a_migration(tmp_path) -> None:
 
 
 def test_a_mapping_saved_with_the_round_spot_fits_loads(tmp_path) -> None:
-    """A focal spot fit once kept each spot's round-fit parameters and covariances.
-    A mapping saved then loads with its waist, and without the fits.
+    """A focal spot fit once kept each spot's round-fit parameters and
+    covariances. A mapping saved then loads with its waist, and without the
+    fits.
     """
     path = tmp_path / "round_spot_fits.asdf"
 
@@ -465,22 +482,24 @@ def test_a_record_from_a_newer_version_says_so(tmp_path) -> None:
 
     install_extension()
     try:
-        with pytest.raises(Exception, match="no class is registered|test_transient"):
+        with pytest.raises(
+            Exception, match="no class is registered|test_transient"
+        ):
             Transient.load(path)
     finally:
         RECORD_TYPES["test_transient"] = Transient
         install_extension()
 
 
-# --- Size --------------------------------------------------------------------------
+# --- Size --------------------------------------------------------------------
 
 
 def test_a_mapping_leaves_its_frames_behind(tmp_path) -> None:
-    """A mapping travels inside every dataset and every feedback run, and the frames it
-    was fit from are about 10 MB on a megapixel camera.
+    """A mapping travels inside every dataset and every feedback run, and the
+    frames it was fit from are about 10 MB on a megapixel camera.
 
-    Every mapper puts them in visualization_data, so this holds whichever one produced
-    the mapping rather than only for the coarse one.
+    Every mapper puts them in visualization_data, so this holds whichever one
+    produced the mapping rather than only for the coarse one.
     """
     mapping = _mapping()
     mapping.visualization_data = CameraMappingVisualizationData(
@@ -501,12 +520,13 @@ def test_a_mapping_leaves_its_frames_behind(tmp_path) -> None:
     assert mapping.visualization_data is not None
 
 
-# --- the field layout, across the version that changed it ---------------------------
+# --- the field layout, across the version that changed it --------------------
 
 
 def test_a_field_written_before_the_component_axis_still_loads() -> None:
-    """Version 1 wrote ``(*batch, wavelength, H, W)``. Read under the current layout,
-    the batch is taken for the components, so the axis is inserted on the way in.
+    """Version 1 wrote ``(*batch, wavelength, H, W)``. Read under the current
+    layout, the batch is taken for the components, so the axis is inserted on
+    the way in.
     """
     node = {
         "data": np.zeros((3, 2, 4, 4), dtype=np.complex64),
@@ -524,7 +544,9 @@ def test_a_field_written_before_the_component_axis_still_loads() -> None:
 
 
 def test_a_plane_written_before_the_component_axis_still_loads() -> None:
-    """The unbatched forms were unambiguous, so they promote as any array does."""
+    """The unbatched forms were unambiguous, so they promote as any array
+    does.
+    """
     node = {
         "data": np.zeros((4, 4), dtype=np.complex64),
         "wavelength": np.array([800e-9]),
@@ -539,8 +561,8 @@ def test_a_plane_written_before_the_component_axis_still_loads() -> None:
 
 
 def test_a_posed_field_keeps_its_plane(tmp_path) -> None:
-    """A cross section is a field on a tilted plane, and losing the pose turns it back
-    into a transverse one.
+    """A cross section is a field on a tilted plane, and losing the pose turns
+    it back into a transverse one.
     """
     section = ComplexAmplitude(
         torch.zeros(1, 1, 4, 4, dtype=torch.complex64),

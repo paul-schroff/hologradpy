@@ -13,13 +13,17 @@ FOCAL_LENGTH = 0.1
 
 
 def test_focal_field_adjoint_is_the_adjoint_of_focal_field() -> None:
-    """For any field and spot fields, the inner product of the spot fields with the
-    focal field equals that of the adjoint's field with the field.
+    """For any field and spot fields, the inner product of the spot fields with
+    the focal field equals that of the adjoint's field with the field.
     """
     generator = torch.Generator().manual_seed(0)
-    field = torch.randn(RESOLUTION, dtype=torch.complex128, generator=generator)
+    field = torch.randn(
+        RESOLUTION, dtype=torch.complex128, generator=generator
+    )
     spots = torch.randn(5, dtype=torch.complex128, generator=generator)
-    offsets = torch.rand((5, 2), dtype=torch.float64, generator=generator) - 0.5
+    offsets = (
+        torch.rand((5, 2), dtype=torch.float64, generator=generator) - 0.5
+    )
     positions = 2e-4 * offsets
     lens = (PIXEL_SIZE, WAVELENGTH, FOCAL_LENGTH)
 
@@ -27,5 +31,6 @@ def test_focal_field_adjoint_is_the_adjoint_of_focal_field() -> None:
     backward = focal_field_adjoint(spots, positions, RESOLUTION, *lens)
 
     torch.testing.assert_close(
-        torch.vdot(spots, forward), torch.vdot(backward.flatten(), field.flatten())
+        torch.vdot(spots, forward),
+        torch.vdot(backward.flatten(), field.flatten()),
     )

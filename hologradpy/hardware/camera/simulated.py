@@ -39,12 +39,13 @@ class SimulatedCameraCheckpoint:
 class SimulatedCameraTorch(Camera):
     """A native HoloGradPy camera backed by a differentiable optical model.
 
-    Implements the :class:`~hologradpy.hardware.camera.Camera` interface directly (no
-    slmsuite base). A :class:`CameraSensor` converts the field of ``slm_camera_model``
-    into digital pixel values (ADU), so a frame is the model evaluated to counts. The
-    :class:`~hologradpy.hardware.camera.CameraOrientation` is applied to each captured
-    frame via :attr:`transform`, and the :class:`~hologradpy.roi.ROI` crops the
-    reoriented frame.
+    Implements the :class:`~hologradpy.hardware.camera.Camera` interface
+    directly (no slmsuite base). A :class:`CameraSensor` converts the field of
+    ``slm_camera_model`` into digital pixel values (ADU), so a frame is the
+    model evaluated to counts. The
+    :class:`~hologradpy.hardware.camera.CameraOrientation` is applied to each
+    captured frame via :attr:`transform`, and the :class:`~hologradpy.roi.ROI`
+    crops the reoriented frame.
     """
 
     @capture_init
@@ -65,36 +66,38 @@ class SimulatedCameraTorch(Camera):
     ) -> None:
         """Initialize a simulated camera with a given SLM camera model.
 
-        A :class:`CameraSensor` converts the field that ``slm_camera_model`` returns
-        into digital pixel values (ADU), from photons to electrons to ADU with the
-        quantum efficiency, exposure, gain, full-well saturation, shot noise, dark
-        current, read noise and bit depth. The camera builds it from the sensor keyword
-        arguments, or takes a configured ``sensor``. The camera exposure
-        (``set_exposure`` / ``autoexpose``) drives the sensor's exposure.
+        A :class:`CameraSensor` converts the field that ``slm_camera_model``
+        returns into digital pixel values (ADU), from photons to electrons to
+        ADU with the quantum efficiency, exposure, gain, full-well saturation,
+        shot noise, dark current, read noise and bit depth. The camera builds
+        it from the sensor keyword arguments, or takes a configured ``sensor``.
+        The camera exposure (``set_exposure`` / ``autoexpose``) drives the
+        sensor's exposure.
 
-        ``exposure_bounds`` defaults to ``(0.0, 1.0)``, so the simulated camera states
-        a 1 s maximum integration like real hardware, and :meth:`set_exposure` clips an
-        exposure into the bounds with a warning.
+        ``exposure_bounds`` defaults to ``(0.0, 1.0)``, so the simulated camera
+        states a 1 s maximum integration like real hardware, and
+        :meth:`set_exposure` clips an exposure into the bounds with a warning.
 
-        ``gain_bounds`` is the ``(min, max)`` gain in dB that :meth:`set_gain` accepts.
-        The default None keeps the gain of the sensor fixed, so :meth:`autoexpose`
-        searches the exposure alone. A gain of ``g`` dB sets the sensor's linear
-        ``gain`` to ``10 ** (g / 20)``.
+        ``gain_bounds`` is the ``(min, max)`` gain in dB that :meth:`set_gain`
+        accepts. The default None keeps the gain of the sensor fixed, so
+        :meth:`autoexpose` searches the exposure alone. A gain of ``g`` dB sets
+        the sensor's linear ``gain`` to ``10 ** (g / 20)``.
 
         When ``background_scatter_power`` is given, a static laser-speckle
         stray-light background of that total power [W] (grain
         ``background_scatter_grain_radius`` [m], reproducible via
-        ``background_scatter_seed``) is generated and appended to the model as a
-        :class:`BackgroundScatter` module, so it passes through the ND filter of the
-        sensor.
+        ``background_scatter_seed``) is generated and appended to the model as
+        a :class:`BackgroundScatter` module, so it passes through the ND filter
+        of the sensor.
 
-        When ``power_std`` is given, a :class:`PowerInstability` (a fluctuating laser
-        that scales the field power by a factor drawn ~ N(1, power_std) each frame) is
-        inserted just after the model's ``PixelwiseSLMField``, reproducible via
-        ``power_seed``.
+        When ``power_std`` is given, a :class:`PowerInstability` (a fluctuating
+        laser that scales the field power by a factor drawn ~ N(1, power_std)
+        each frame) is inserted just after the model's ``PixelwiseSLMField``,
+        reproducible via ``power_seed``.
 
-        ``orientation`` mounts the sensor the way a real camera would be, matching the
-        slmsuite orientation convention. :meth:`set_orientation` remounts it later.
+        ``orientation`` mounts the sensor the way a real camera would be,
+        matching the slmsuite orientation convention. :meth:`set_orientation`
+        remounts it later.
         """
         self._model_class_name = type(slm_camera_model).__name__
         try:
@@ -104,8 +107,8 @@ class SimulatedCameraTorch(Camera):
         except NotImplementedError:
             self._model_spec = None
 
-        # The camera geometry comes from the last module, the Fourier lens or the
-        # affine.
+        # The camera geometry comes from the last module, the Fourier lens or
+        # the affine.
         output_module = slm_camera_model[-1]
 
         pixel_size_out = (
@@ -122,7 +125,8 @@ class SimulatedCameraTorch(Camera):
         raw_pitch = torch.as_tensor(pixel_size_out).detach().cpu().reshape(2)
         self._raw_pixel_size = (float(raw_pitch[0]), float(raw_pitch[1]))
 
-        # Raw sensor resolution (rows, cols), before the orientation is applied.
+        # Raw sensor resolution (rows, cols), before the orientation is
+        # applied.
         raw_shape = as_resolution(output_module.resolution_out)
         self._set_orientation(orientation, raw_shape)
         self.set_roi(None)
@@ -138,20 +142,23 @@ class SimulatedCameraTorch(Camera):
             if gain_bounds is not None
             else None
         )
-        self.exposure: float = 1.0  # Default to 1 s like a real simulated camera.
+        # Default to 1 s like a real simulated camera.
+        self.exposure: float = 1.0
 
         self.slm_camera_model: OpticalSystem = slm_camera_model
 
         # A fluctuating laser: scale the SLM-plane field power by a fresh N(1,
         # power_std) factor each frame, inserted right after the static beam.
         if power_std is not None:
-            self.power_instability = PowerInstability(power_std, seed=power_seed)
+            self.power_instability = PowerInstability(
+                power_std, seed=power_seed
+            )
             slm_camera_model.insert_after(
                 PixelwiseSLMField, "power_instability", self.power_instability
             )
 
-        # A static laser-speckle stray-light background ends the model, so it passes
-        # through the ND filter of the sensor.
+        # A static laser-speckle stray-light background ends the model, so it
+        # passes through the ND filter of the sensor.
         if background_scatter_power is not None:
             self.background_scatter = BackgroundScatter(
                 background_scatter_power,
@@ -162,8 +169,9 @@ class SimulatedCameraTorch(Camera):
 
         if sensor is not None and sensor_kwargs:
             raise ValueError(
-                f"A configured sensor was given, so {sorted(sensor_kwargs)} cannot be "
-                "applied. Configure that sensor, or pass its arguments alone."
+                f"A configured sensor was given, so {sorted(sensor_kwargs)} "
+                "cannot be applied. Configure that sensor, or pass its "
+                "arguments alone."
             )
         self.sensor: CameraSensor = (
             CameraSensor(**sensor_kwargs) if sensor is None else sensor
@@ -172,11 +180,11 @@ class SimulatedCameraTorch(Camera):
     # Saving and reopening
 
     def get_checkpoint_spec(self) -> dict[str, object]:
-        """The keyword arguments this camera was built from, without the model, and
-        the arguments of its sensor.
+        """The keyword arguments this camera was built from, without the model,
+        and the arguments of its sensor.
 
-        A configured sensor is recorded by its arguments, so the sensor reopens as
-        saved.
+        A configured sensor is recorded by its arguments, so the sensor reopens
+        as saved.
 
         Raises:
             NotImplementedError: The constructor arguments were not recorded.
@@ -184,8 +192,9 @@ class SimulatedCameraTorch(Camera):
         spec = getattr(self, "_init_kwargs", None)
         if spec is None:
             raise NotImplementedError(
-                f"{type(self).__name__} must decorate __init__ with @capture_init "
-                "(or override get_checkpoint_spec) to support checkpointing."
+                f"{type(self).__name__} must decorate __init__ with "
+                "@capture_init (or override get_checkpoint_spec) to support "
+                "checkpointing."
             )
         sensor_spec = getattr(self.sensor, "_init_kwargs", None)
         if sensor_spec is None:
@@ -209,30 +218,33 @@ class SimulatedCameraTorch(Camera):
 
         Args:
             spec: What :meth:`get_checkpoint_spec` returned.
-            slm_camera_model: A model built from the same arguments as the original,
-                with nothing mounted on it yet.
+            slm_camera_model: A model built from the same arguments as the
+                original, with nothing mounted on it yet.
         """
         return cls(slm_camera_model=slm_camera_model, **spec)
 
     def save(self, filename: str | os.PathLike) -> None:
-        """Write the camera, its noise sources and the model it drives to one file.
+        """Write the camera, its noise sources and the model it drives to one
+        file.
 
         Raises:
-            NotImplementedError: The model cannot describe how it was built, so it
-                cannot be rebuilt on the other side.
+            NotImplementedError: The model cannot describe how it was built, so
+                it cannot be rebuilt on the other side.
         """
         if self._model_spec is None:
             raise NotImplementedError(
-                f"The {self._model_class_name} this camera drives holds no constructor "
-                "arguments, so it cannot be rebuilt. Decorate its __init__ with "
-                "@capture_init."
+                f"The {self._model_class_name} this camera drives holds no "
+                "constructor arguments, so it cannot be rebuilt. Decorate its "
+                "__init__ with @capture_init."
             )
 
-        # Mount the lazy modules, so their weights are in the state dict to be saved.
+        # Mount the lazy modules, so their weights are in the state dict to be
+        # saved.
         self.slm_camera_model.build()
 
         spec = self.get_checkpoint_spec()
-        # The sensor is rebuilt at its current gain, which set_gain can have changed.
+        # The sensor is rebuilt at its current gain, which set_gain can have
+        # changed.
         spec["gain"] = float(self.sensor.gain)
         checkpoint = SimulatedCameraCheckpoint(
             class_name=type(self).__name__,
@@ -259,16 +271,18 @@ class SimulatedCameraTorch(Camera):
 
         Args:
             filename: The checkpoint to read.
-            map_location: Where to put the tensors, as :func:`torch.load` takes it.
+            map_location: Where to put the tensors, as :func:`torch.load` takes
+                it.
             **kwargs: Overrides for the saved camera arguments.
 
         Returns:
-            SimulatedCameraTorch: The camera, at the exposure, the gain and the ROI it
-            was saved with.
+            SimulatedCameraTorch: The camera, at the exposure, the gain and the
+            ROI it was saved with.
 
         Raises:
             ValueError: The file was written by a different camera class.
-            KeyError: The file names an optical system this build does not have.
+            KeyError: The file names an optical system this build does not
+                have.
         """
         checkpoint = torch.load(
             str(filename), map_location=map_location, weights_only=False
@@ -283,8 +297,8 @@ class SimulatedCameraTorch(Camera):
         if system is None:
             known = ", ".join(sorted(OpticalSystem._subclasses)) or "none"
             raise KeyError(
-                f"{filename} drives a '{checkpoint.model_class_name}', which is not a "
-                f"known optical system. Known systems are: {known}."
+                f"{filename} drives a '{checkpoint.model_class_name}', which "
+                f"is not a known optical system. Known systems are: {known}."
             )
 
         model = system.from_checkpoint_spec(dict(checkpoint.model_spec))
@@ -319,27 +333,30 @@ class SimulatedCameraTorch(Camera):
     def max_pixel_value(self) -> int:
         """The sensor's own ceiling, the value the counts are scaled to.
 
-        Read through rather than stored, so a camera cannot report a ceiling the frames
-        it returns disagree with.
+        Read through rather than stored, so a camera cannot report a ceiling
+        the frames it returns disagree with.
         """
         return self.sensor.max_pixel_value
 
     @property
     def exposure_bounds(self) -> tuple[float, float] | None:
-        """The ``(min, max)`` exposure time in seconds that :meth:`set_exposure`
-        applies, or None for a camera built without bounds.
+        """The ``(min, max)`` exposure time in seconds that
+        :meth:`set_exposure` applies, or None for a camera built without
+        bounds.
         """
         return self._exposure_bounds
 
     @property
     def roi(self) -> ROI:
-        """The current region of interest, in displayed ``(row, col)`` coordinates."""
+        """The current region of interest, in displayed ``(row, col)``
+        coordinates.
+        """
         return self._roi
 
     @property
     def sensor_resolution(self) -> tuple[int, int]:
-        """The whole sensor's ``(height, width)`` in the displayed frame, whatever the
-        region of interest.
+        """The whole sensor's ``(height, width)`` in the displayed frame,
+        whatever the region of interest.
         """
         return self._sensor_resolution
 
@@ -347,12 +364,12 @@ class SimulatedCameraTorch(Camera):
     def static_slm_field(self) -> NDArray | None:
         """The SLM-plane complex field this simulated Camera was built with.
 
-        The ground truth a calibration is trying to recover, which only a simulated
-        camera can answer.
+        The ground truth a calibration is trying to recover, which only a
+        simulated camera can answer.
 
-        Read through the field module's ``get_wavefront``, so it is not limited to a
-        literal ``PixelwiseSLMField``. ``None`` if the model carries no field yet, which
-        is the case before its lazy modules have been built.
+        Read through the field module's ``get_wavefront``, so it is not limited
+        to a literal ``PixelwiseSLMField``. ``None`` if the model carries no
+        field yet, which is the case before its lazy modules have been built.
         """
         field = getattr(self.slm_camera_model, "slm_field", None)
         if field is None:
@@ -365,8 +382,8 @@ class SimulatedCameraTorch(Camera):
 
     @property
     def static_crosstalk_kernel(self) -> NDArray | None:
-        """The fringing-field kernel of the model's SLM stage, or None without a
-        convolutional crosstalk model.
+        """The fringing-field kernel of the model's SLM stage, or None without
+        a convolutional crosstalk model.
         """
         if not self.slm_camera_model.has(VirtualSLM):
             return None
@@ -380,12 +397,18 @@ class SimulatedCameraTorch(Camera):
     def _set_orientation(
         self, orientation: CameraOrientation, raw_shape: tuple[int, int]
     ) -> None:
-        """Remount the sensor, exchanging the displayed height and width and the pixel
-        pitch under a quarter turn.
+        """Remount the sensor, exchanging the displayed height and width and
+        the pixel pitch under a quarter turn.
         """
         if orientation.swaps_axes():
-            self._sensor_resolution: tuple[int, int] = (raw_shape[1], raw_shape[0])
-            self._pixel_size = (self._raw_pixel_size[1], self._raw_pixel_size[0])
+            self._sensor_resolution: tuple[int, int] = (
+                raw_shape[1],
+                raw_shape[0],
+            )
+            self._pixel_size = (
+                self._raw_pixel_size[1],
+                self._raw_pixel_size[0],
+            )
         else:
             self._sensor_resolution = (raw_shape[0], raw_shape[1])
             self._pixel_size = self._raw_pixel_size
@@ -400,13 +423,15 @@ class SimulatedCameraTorch(Camera):
         return float(self.exposure)
 
     def _set_exposure(self, exposure: float) -> None:
-        """Set the exposure time in seconds, which drives the sensor's exposure."""
+        """Set the exposure time in seconds, which drives the sensor's
+        exposure.
+        """
         self.exposure = exposure
 
     @property
     def gain_bounds(self) -> tuple[float, float] | None:
-        """The ``(min, max)`` gain in dB that :meth:`set_gain` applies, or None for a
-        camera built without gain bounds, whose gain stays fixed.
+        """The ``(min, max)`` gain in dB that :meth:`set_gain` applies, or None
+        for a camera built without gain bounds, whose gain stays fixed.
         """
         return self._gain_bounds
 
@@ -426,20 +451,22 @@ class SimulatedCameraTorch(Camera):
     # Capture
 
     def _capture_frame(self) -> torch.Tensor:
-        """One raw sensor frame as a tensor (full frame, before orientation and ROI
-        crop).
+        """One raw sensor frame as a tensor (full frame, before orientation and
+        ROI crop).
 
-        Drives the sensor exposure from the camera exposure so ``set_exposure`` /
-        ``autoexpose`` take effect.
+        Drives the sensor exposure from the camera exposure so ``set_exposure``
+        / ``autoexpose`` take effect.
         """
         self.sensor.exposure_time = float(self.exposure)
         return self.sensor(self.slm_camera_model())
 
     def _get_image(self) -> NDArray:
-        """One frame of digital counts, reoriented via :attr:`transform` and cropped to
-        :attr:`roi` on the model's tensors, then copied to the CPU.
+        """One frame of digital counts, reoriented via :attr:`transform` and
+        cropped to :attr:`roi` on the model's tensors, then copied to the CPU.
         """
-        return gpu_to_numpy(self._roi.crop(self.transform(self._capture_frame())))
+        return gpu_to_numpy(
+            self._roi.crop(self.transform(self._capture_frame()))
+        )
 
     def close(self) -> None:
         """Release the memory that the model's device holds in its cache."""

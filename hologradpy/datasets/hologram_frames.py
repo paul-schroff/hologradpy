@@ -1,5 +1,5 @@
-"""The levels of displayed holograms and the camera frames measured for them, prepared
-for a fit of the model.
+"""The levels of displayed holograms and the camera frames measured for them,
+prepared for a fit of the model.
 """
 
 from __future__ import annotations
@@ -26,11 +26,13 @@ if TYPE_CHECKING:
 
 
 class HologramSample(TypedDict):
-    """One hologram of a :class:`HologramFrames` set and the frame measured for it.
+    """One hologram of a :class:`HologramFrames` set and the frame measured for
+    it.
 
     Attributes:
         levels: The displayed levels, ``(H, W)``.
-        frame: The measured frame, ``(h, w)``, with a mean of 1 over the region.
+        frame: The measured frame, ``(h, w)``, with a mean of 1 over the
+            region.
         index: The position of the hologram in the set.
     """
 
@@ -40,12 +42,13 @@ class HologramSample(TypedDict):
 
 
 class HologramFrames(Dataset):
-    """The levels of displayed holograms and the camera frame measured for each, on one
-    grid, held in memory for a fit of the model.
+    """The levels of displayed holograms and the camera frame measured for
+    each, on one grid, held in memory for a fit of the model.
 
-    Every frame enters the set background subtracted and cropped to :attr:`roi`, and the
-    set scales it to mean 1 over :attr:`region`. The levels are kept in the real dtype
-    of the frames, which holds integers of up to 24 bits exactly. Item ``i`` is
+    Every frame enters the set background subtracted and cropped to
+    :attr:`roi`, and the set scales it to mean 1 over :attr:`region`. The
+    levels are kept in the real dtype of the frames, which holds integers of up
+    to 24 bits exactly. Item ``i`` is
     ``{"levels": ..., "frame": ..., "index": i}``, so a
     :class:`torch.utils.data.DataLoader` batches the set.
     """
@@ -62,17 +65,17 @@ class HologramFrames(Dataset):
         """An empty set, filled by :meth:`append`.
 
         Args:
-            region: True at the pixels of a frame that a fit compares, ``(h, w)``. The
-                set is held on its device.
-            bitdepth: The bit depth of the levels, checked against the virtual SLM's, or
-                None.
-            roi: The crop of the model's output that the frames cover, or None when the
-                output is the frames' grid.
+            region: True at the pixels of a frame that a fit compares,
+                ``(h, w)``. The set is held on its device.
+            bitdepth: The bit depth of the levels, checked against the virtual
+                SLM's, or None.
+            roi: The crop of the model's output that the frames cover, or None
+                when the output is the frames' grid.
             band_mask: The band of the optics on the frames' grid
-                (:func:`~hologradpy.analysis.fourier_filter.intensity_band_mask`), or
-                None.
-            background_level: The mean over the region of the background subtracted
-                from the frames, or None when none was subtracted.
+                (:func:`~hologradpy.analysis.fourier_filter.intensity_band_mask`),
+                or None.
+            background_level: The mean over the region of the background
+                subtracted from the frames, or None when none was subtracted.
             dtype: The real dtype of the frames and the levels.
         """
         self.region: Tensor = region.to(torch.bool)
@@ -92,19 +95,23 @@ class HologramFrames(Dataset):
             RuntimeError: The set holds no holograms.
         """
         if self._levels is None:
-            raise RuntimeError("The set holds no holograms. Add them with append().")
+            raise RuntimeError(
+                "The set holds no holograms. Add them with append()."
+            )
         return self._levels
 
     @property
     def frames(self) -> Tensor:
-        """The frames measured for the holograms, ``(N, h, w)``, each with a mean of 1
-        over the region.
+        """The frames measured for the holograms, ``(N, h, w)``, each with a
+        mean of 1 over the region.
 
         Raises:
             RuntimeError: The set holds no holograms.
         """
         if self._frames is None:
-            raise RuntimeError("The set holds no holograms. Add them with append().")
+            raise RuntimeError(
+                "The set holds no holograms. Add them with append()."
+            )
         return self._frames
 
     @classmethod
@@ -117,31 +124,33 @@ class HologramFrames(Dataset):
         background: Background | None = None,
         equivalent_exposure: float | None = None,
     ) -> HologramFrames:
-        """The samples of a :class:`~hologradpy.datasets.CaptureStore` file, prepared
-        for a fit of ``slm_camera_model``. The file is read once and closed.
+        """The samples of a :class:`~hologradpy.datasets.CaptureStore` file,
+        prepared for a fit of ``slm_camera_model``. The file is read once and
+        closed.
 
-        The frames are cropped to the bounding box of ``roi_mask``, and the region is
-        the mask on it.
+        The frames are cropped to the bounding box of ``roi_mask``, and the
+        region is the mask on it.
 
         Args:
             dataset_path: The dataset file.
-            slm_camera_model: The model the frames are fitted with, which sets the
-                device and the real dtype of the set.
-            roi_mask: True at the pixels of the whole sensor that a fit compares.
-            camera_mapping: The map from camera pixels to the model's output pixels,
-                which sets the band, or None for no band.
+            slm_camera_model: The model the frames are fitted with, which sets
+                the device and the real dtype of the set.
+            roi_mask: True at the pixels of the whole sensor that a fit
+                compares.
+            camera_mapping: The map from camera pixels to the model's output
+                pixels, which sets the band, or None for no band.
             background: The counts subtracted from every frame, in any form
-                :func:`~hologradpy.hardware.camera.background_at` takes, or None to
-                subtract nothing.
-            equivalent_exposure: The equivalent exposure of the frames in seconds, at
-                which a background function is evaluated.
+                :func:`~hologradpy.hardware.camera.background_at` takes, or
+                None to subtract nothing.
+            equivalent_exposure: The equivalent exposure of the frames in
+                seconds, at which a background function is evaluated.
 
         Returns:
             HologramFrames: The set.
 
         Raises:
-            ValueError: The file holds no SLM levels, as a capture of the beam profiler
-                does.
+            ValueError: The file holds no SLM levels, as a capture of the beam
+                profiler does.
         """
         device = slm_camera_model.device
         dtype = slm_camera_model.init_field.dtype_r
@@ -152,7 +161,8 @@ class HologramFrames(Dataset):
         with CaptureStore.open(dataset_path) as store:
             if len(store) and "slm_levels" not in store.read(0):
                 raise ValueError(
-                    f"{dataset_path} holds no SLM levels to fit its frames with."
+                    f"{dataset_path} holds no SLM levels to fit its frames "
+                    f"with."
                 )
             bitdepth = store.phase_bitdepth
             samples = [store.read(index) for index in range(len(store))]
@@ -161,14 +171,18 @@ class HologramFrames(Dataset):
         background_level = None
         if background is not None:
             subtracted = background_at(
-                background, equivalent_exposure, np.shape(samples[0]["camera_image"])
+                background,
+                equivalent_exposure,
+                np.shape(samples[0]["camera_image"]),
             )
             subtracted_array = np.asarray(subtracted, dtype=np.float64)
             background_level = (
                 float(subtracted_array)
                 if subtracted_array.ndim == 0
                 else float(
-                    np.mean(roi.crop(subtracted_array)[roi.crop(region_on_sensor)])
+                    np.mean(
+                        roi.crop(subtracted_array)[roi.crop(region_on_sensor)]
+                    )
                 )
             )
 
@@ -217,12 +231,16 @@ class HologramFrames(Dataset):
 
         Args:
             levels: The displayed levels, ``(H, W)``.
-            frame: The frame on the set's grid, ``(h, w)``, background subtracted and
-                cropped.
+            frame: The frame on the set's grid, ``(h, w)``, background
+                subtracted and cropped.
         """
-        self._extend(torch.as_tensor(levels)[None], torch.as_tensor(frame)[None])
+        self._extend(
+            torch.as_tensor(levels)[None], torch.as_tensor(frame)[None]
+        )
 
-    def subset(self, indices: Sequence[int] | NDArray[np.int_]) -> HologramFrames:
+    def subset(
+        self, indices: Sequence[int] | NDArray[np.int_]
+    ) -> HologramFrames:
         """The holograms and frames at ``indices``, in their order.
 
         Args:
@@ -244,15 +262,19 @@ class HologramFrames(Dataset):
         subset._frames = self.frames[chosen.to(self.frames.device)]
         return subset
 
-    def _extend(self, levels: NDArray | Tensor, frames: NDArray | Tensor) -> None:
-        """Add holograms ``(N, H, W)`` and their frames ``(N, h, w)``, each frame scaled
-        to mean 1 over the region.
+    def _extend(
+        self, levels: NDArray | Tensor, frames: NDArray | Tensor
+    ) -> None:
+        """Add holograms ``(N, H, W)`` and their frames ``(N, h, w)``, each
+        frame scaled to mean 1 over the region.
         """
         device = self.region.device
         levels = torch.as_tensor(levels, dtype=self.dtype, device=device)
         frames = torch.as_tensor(frames, dtype=self.dtype, device=device)
         region = self.region.to(self.dtype)
-        means = (frames * region).sum(dim=(-2, -1), keepdim=True) / region.sum()
+        means = (frames * region).sum(
+            dim=(-2, -1), keepdim=True
+        ) / region.sum()
         frames = frames / means.clamp_min(torch.finfo(self.dtype).tiny)
         if self._frames is not None:
             levels = torch.cat([self.levels, levels])

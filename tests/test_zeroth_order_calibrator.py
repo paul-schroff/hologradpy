@@ -1,10 +1,10 @@
 """The calibration of the zeroth order on a simulated SLM.
 
-The simulated camera's model carries a reflection, a ``ZerothOrderField`` with a fixed
-kernel, and either the light at the wraps of the wrap rule or a crosstalk model. The
-calibrator's model has the same beam and neither. The pattern can move by a fresh
-translation whenever the SLM shows another hologram, as the beam's pointing moves
-between holograms.
+The simulated camera's model carries a reflection, a ``ZerothOrderField`` with
+a fixed kernel, and either the light at the wraps of the wrap rule or a
+crosstalk model. The calibrator's model has the same beam and neither. The
+pattern can move by a fresh translation whenever the SLM shows another
+hologram, as the beam's pointing moves between holograms.
 """
 
 from __future__ import annotations
@@ -52,11 +52,12 @@ CAMERA_RESOLUTION = (96, 96)
 CAMERA_PITCH = 30e-6
 # The focal waist of the beam, lambda f / (pi w), as a camera mapping fits it.
 FOCAL_WAIST = WAVELENGTH * FOCAL_LENGTH / (math.pi * BEAM_RADIUS)
-# Three gratings of about 770, 1060 and 1280 wrapped edges. Their spots lie at least
-# seven waists outside the disc.
+# Three gratings of about 770, 1060 and 1280 wrapped edges. Their spots lie at
+# least seven waists outside the disc.
 GRATING_TILTS = ((1.0e-3, 0.2e-3), (-1.05e-3, 0.6e-3), (0.9e-3, -1.1e-3))
 WRAP_WEIGHT = -0.4 + 0.15j
-# The peak of the reflection's intensity, as a fraction of the first grating's peak.
+# The peak of the reflection's intensity, as a fraction of the first grating's
+# peak.
 REFLECTION_PEAK = 4e-3
 
 
@@ -69,16 +70,18 @@ def _geometry() -> FieldGeometry:
 
 
 def _beam(added_phase: np.ndarray | None = None) -> ComplexAmplitude:
-    """A Gaussian beam with 0.15 waves of defocus at its radius from the backplane,
-    and ``added_phase`` in radians on top, as a calibration that measured the beam
-    through the SLM's vendor correction holds it.
+    """A Gaussian beam with 0.15 waves of defocus at its radius from the
+    backplane, and ``added_phase`` in radians on top, as a calibration that
+    measured the beam through the SLM's vendor correction holds it.
     """
     geometry = _geometry()
     x, y = geometry.get_spatial_grid()
     radial = (x**2 + y**2) / BEAM_RADIUS**2
     field = torch.exp(-radial) * torch.exp(1j * 2 * math.pi * 0.15 * radial)
     if added_phase is not None:
-        field = field * torch.exp(1j * torch.as_tensor(added_phase, dtype=x.dtype))
+        field = field * torch.exp(
+            1j * torch.as_tensor(added_phase, dtype=x.dtype)
+        )
     return ComplexAmplitude(
         field.to(torch.complex64),
         wavelength=geometry.wavelength,
@@ -120,8 +123,8 @@ def _mapping() -> CameraMapping:
 
 
 def _reflection_kernel() -> torch.Tensor:
-    """A round spot of two kernel pixels' waist, a pixel off the zeroth order, at a
-    phase of 1 rad.
+    """A round spot of two kernel pixels' waist, a pixel off the zeroth order,
+    at a phase of 1 rad.
     """
     rows, columns = torch.meshgrid(
         torch.arange(15) - 7.0, torch.arange(15) - 7.0, indexing="ij"
@@ -131,9 +134,10 @@ def _reflection_kernel() -> torch.Tensor:
 
 
 class _PointingCamera(SimulatedCameraTorch):
-    """A simulated camera. Its pattern moves by a fresh random translation whenever the
-    SLM shows another hologram, as the beam's pointing moves between holograms. Each
-    translation is kept on :attr:`translations`, ``(columns, rows)`` in pixels.
+    """A simulated camera. Its pattern moves by a fresh random translation
+    whenever the SLM shows another hologram, as the beam's pointing moves
+    between holograms. Each translation is kept on :attr:`translations`,
+    ``(columns, rows)`` in pixels.
     """
 
     def __init__(self, model: SLMCZT, jitter: float, **sensor_kwargs) -> None:
@@ -163,14 +167,17 @@ def _bench(
 ) -> tuple[SimulatedSLMTorch, _PointingCamera, SLMCZT]:
     """The simulated SLM and camera, and the camera's model up to the lens.
 
-    The camera's model adds the reflection and, without a crosstalk model, the light
-    at the wraps of the hologram on display. A vendor correction, in gray levels, is
-    loaded on the SLM, and the backplane carries minus its phase, which it cancels.
+    The camera's model adds the reflection and, without a crosstalk model, the
+    light at the wraps of the hologram on display. A vendor correction, in gray
+    levels, is loaded on the SLM, and the backplane carries minus its phase,
+    which it cancels.
     """
     slm = SimulatedSLMTorch(
         input_geometry=_geometry(),
         bitdepth=8,
-        pixel_crosstalk=SuperGaussianCrosstalk(upscale_factor=2) if crosstalk else None,
+        pixel_crosstalk=SuperGaussianCrosstalk(upscale_factor=2)
+        if crosstalk
+        else None,
     )
     backplane = None
     if vendor_correction is not None:
@@ -186,7 +193,9 @@ def _bench(
     zeroth_order.register_forward_pre_hook(
         lambda module, inputs: module.update_wraps(truth)
     )
-    camera = _PointingCamera(truth, jitter=jitter, bitdepth=16, add_noise=False)
+    camera = _PointingCamera(
+        truth, jitter=jitter, bitdepth=16, add_noise=False
+    )
     camera.set_exposure(1e-3)
     truth.build()
     _scale_reflection(slm, truth, zeroth_order)
@@ -196,8 +205,8 @@ def _bench(
 def _field_ahead_of_the_sensor(
     truth: SLMCZT, incident: ComplexAmplitude | None = None
 ) -> torch.Tensor:
-    """The field on the camera's sensor, the output of the camera's model from the
-    centred pointing, ``(N, H, W)``.
+    """The field on the camera's sensor, the output of the camera's model from
+    the centred pointing, ``(N, H, W)``.
     """
     truth.focal_plane_partial_affine.reset()
     return field_on_frames(truth(incident))
@@ -206,8 +215,8 @@ def _field_ahead_of_the_sensor(
 def _scale_reflection(
     slm: SimulatedSLMTorch, truth: SLMCZT, zeroth_order: ZerothOrderField
 ) -> None:
-    """Scale the reflection's kernel so its peak is REFLECTION_PEAK of the first
-    grating's, as the SLM shows the grating.
+    """Scale the reflection's kernel so its peak is REFLECTION_PEAK of the
+    first grating's, as the SLM shows the grating.
     """
     with torch.no_grad(), truth.virtual_slm.preserve_levels():
         slm.set_phase(truth.steering_phase(GRATING_TILTS[0]).numpy())
@@ -225,7 +234,9 @@ def _scale_reflection(
         )
         reflection = _field_ahead_of_the_sensor(truth, dark)
         zeroth_order.wrap_weight.copy_(held_weight)
-        ratio = float(grating.abs().square().max() / reflection.abs().square().max())
+        ratio = float(
+            grating.abs().square().max() / reflection.abs().square().max()
+        )
         zeroth_order.kernel.mul_(math.sqrt(REFLECTION_PEAK * ratio))
 
 
@@ -247,11 +258,12 @@ def _calibrator(
 def _missed_field(
     truth: SLMCZT, calibrator: ZerothOrderCalibrator, phase: torch.Tensor
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """The field the plain model misses for ``phase``, the field the calibrated model
-    predicts for it, both on the box of the disc, and the disc on the box.
+    """The field the plain model misses for ``phase``, the field the calibrated
+    model predicts for it, both on the box of the disc, and the disc on the
+    box.
 
-    The SLM shows the phase with its vendor correction, and the model takes the levels
-    of the phase alone, as the calibration's probes do.
+    The SLM shows the phase with its vendor correction, and the model takes the
+    levels of the phase alone, as the calibration's probes do.
     """
     model = calibrator.slm_camera_model
     slm = calibrator.slm
@@ -277,13 +289,15 @@ def _missed_field(
 def _prediction_error(
     truth: SLMCZT, calibrator: ZerothOrderCalibrator, phase: torch.Tensor
 ) -> float:
-    """The power of the prediction's error in the disc, over the missed power."""
+    """The power of the prediction's error in the disc, over the missed
+    power.
+    """
     missed, predicted, region = _missed_field(truth, calibrator, phase)
     error = (predicted - missed)[region].abs().square().sum()
     return float(error / missed[region].abs().square().sum())
 
 
-# --- The fits ----------------------------------------------------------------------
+# --- The fits ----------------------------------------------------------------
 
 
 def test_the_missed_field_and_the_floor_are_solved_on_every_pixel() -> None:
@@ -302,7 +316,7 @@ def test_the_missed_field_and_the_floor_are_solved_on_every_pixel() -> None:
     torch.testing.assert_close(solved.floor, floor, atol=1e-4, rtol=0)
 
 
-def test_left_out_measurements_change_nothing_and_too_few_leave_a_pixel_out() -> None:
+def test_masked_measurements_change_nothing_and_too_few_drop_a_pixel() -> None:
     generator = torch.Generator().manual_seed(1)
     shape = (8, 4, 4)
     model = torch.randn(shape, dtype=torch.complex64, generator=generator)
@@ -318,16 +332,22 @@ def test_left_out_measurements_change_nothing_and_too_few_leave_a_pixel_out() ->
         frames, model, torch.ones(shape[1:], dtype=torch.bool), valid
     )
 
-    torch.testing.assert_close(solved.field[0, 0], missed[0, 0], atol=1e-4, rtol=0)
+    torch.testing.assert_close(
+        solved.field[0, 0], missed[0, 0], atol=1e-4, rtol=0
+    )
     assert not bool(solved.resolved[1, 1])
     assert int(solved.resolved.sum()) == 15
 
 
-def test_the_kernel_and_the_wrap_weight_are_told_apart_by_the_gratings() -> None:
+def test_the_gratings_tell_the_kernel_and_the_wrap_weight_apart() -> None:
     generator = torch.Generator().manual_seed(2)
-    operator = torch.randn(3 * 40, 9, dtype=torch.complex128, generator=generator)
+    operator = torch.randn(
+        3 * 40, 9, dtype=torch.complex128, generator=generator
+    )
     kernel = torch.randn(3, 3, dtype=torch.complex128, generator=generator)
-    wrap_fields = torch.randn(3, 10, 12, dtype=torch.complex128, generator=generator)
+    wrap_fields = torch.randn(
+        3, 10, 12, dtype=torch.complex128, generator=generator
+    )
 
     def forward(values: torch.Tensor) -> torch.Tensor:
         return (operator @ values.reshape(-1)).reshape(10, 12)
@@ -339,21 +359,27 @@ def test_the_kernel_and_the_wrap_weight_are_told_apart_by_the_gratings() -> None
     measured = forward(kernel)[None] + weight * wrap_fields
     masks = torch.ones(measured.shape, dtype=torch.bool)
 
-    fit = fit_kernel_and_wrap_weight(measured, wrap_fields, masks, forward, adjoint)
+    fit = fit_kernel_and_wrap_weight(
+        measured, wrap_fields, masks, forward, adjoint
+    )
 
     assert fit.wrap_weight == pytest.approx(weight, abs=1e-5)
     torch.testing.assert_close(fit.kernel, kernel, atol=1e-5, rtol=0)
     assert fit.relative_residual < 1e-5
 
 
-# --- The calibration on the simulated SLM ---------------------------------------
+# --- The calibration on the simulated SLM ------------------------------------
 
 
 @pytest.fixture(scope="module")
 def calibrated(tmp_path_factory):
-    """One calibration on the bench with the wrap rule and a pointing jitter."""
+    """One calibration on the bench with the wrap rule and a pointing
+    jitter.
+    """
     slm, camera, truth = _bench(jitter=0.25)
-    calibrator = _calibrator(tmp_path_factory.mktemp("zeroth_order"), slm, camera)
+    calibrator = _calibrator(
+        tmp_path_factory.mktemp("zeroth_order"), slm, camera
+    )
     calibration = calibrator.calibrate(verbose=False)
     return calibrator, calibration, camera, truth
 
@@ -364,8 +390,8 @@ def test_the_calibration_recovers_the_wrap_weight_and_the_reflection(
     calibrator, calibration, _, truth = calibrated
 
     assert calibration.wrap_weight == pytest.approx(WRAP_WEIGHT, rel=0.03)
-    # What is left is the change of the light at the wraps from probe to probe, which
-    # the solve on every pixel takes as one missed field per grating.
+    # What is left is the change of the light at the wraps from probe to probe,
+    # which the solve on every pixel takes as one missed field per grating.
     assert calibration.metadata["relative_residual"] < 0.05
     for tilt in ((0.0, 0.5e-3), (-0.3e-3, -0.6e-3)):
         phase = truth.steering_phase(tilt)
@@ -382,7 +408,9 @@ def test_every_frame_is_registered_on_its_own_translation(calibrated) -> None:
     np.testing.assert_allclose(fitted, applied, atol=0.02)
 
 
-def test_the_scale_is_the_sensor_s_counts_per_unit_of_intensity(calibrated) -> None:
+def test_the_scale_is_the_sensor_s_counts_per_unit_of_intensity(
+    calibrated,
+) -> None:
     calibrator, calibration, camera, _ = calibrated
     sensor = camera.sensor
     photon_energy = 6.62607015e-34 * 299792458.0 / WAVELENGTH
@@ -419,8 +447,8 @@ def test_a_calibration_rebuilds_its_field_in_another_model(calibrated) -> None:
     rebuilt = _system(VirtualSLM.from_slm(calibrator.slm))
     rebuilt.build()
     rebuilt.calibrate_from_mapping(_mapping())
-    # Inserted into the built model, since its light at the wraps needs the edges of a
-    # hologram before its first forward pass.
+    # Inserted into the built model, since its light at the wraps needs the
+    # edges of a hologram before its first forward pass.
     rebuilt.insert_after(
         "virtual_slm",
         ZEROTH_ORDER_LAYER,
@@ -489,8 +517,9 @@ def test_a_crosstalk_model_s_zeroth_order_is_predicted_for_another_hologram(
 
     calibrator.calibrate(verbose=False)
 
-    # On this crosstalk model the rule left 5 to 7 % of the missed power unpredicted on
-    # these gratings, against below 0.02 % on a bench that follows the rule itself.
+    # On this crosstalk model the rule left 5 to 7 % of the missed power
+    # unpredicted on these gratings, against below 0.02 % on a bench that
+    # follows the rule itself.
     for tilt in ((0.0, 0.5e-3), (-0.3e-3, -0.6e-3), (1.2e-3, 0.0)):
         phase = truth.steering_phase(tilt)
         assert _prediction_error(truth, calibrator, phase) < 0.1
@@ -499,13 +528,15 @@ def test_a_crosstalk_model_s_zeroth_order_is_predicted_for_another_hologram(
 def test_a_vendor_correction_adds_its_wraps_to_those_the_calibration_fits(
     tmp_path,
 ) -> None:
-    """The device shows each probe with the correction added, as the light at the wraps
-    of the camera's model sees it. The calibrated beam is the corrected one, as a
-    calibration through the correction measures it.
+    """The device shows each probe with the correction added, as the light at
+    the wraps of the camera's model sees it. The calibrated beam is the
+    corrected one, as a calibration through the correction measures it.
     """
     rows, columns = np.indices(SLM_RESOLUTION)
     radial = ((rows - 31.5) ** 2 + (columns - 31.5) ** 2) / 32.0**2
-    levels = (np.round(256 * 0.6 * radial).astype(np.int64) % 256).astype(np.uint8)
+    levels = (np.round(256 * 0.6 * radial).astype(np.int64) % 256).astype(
+        np.uint8
+    )
     slm, camera, truth = _bench(vendor_correction=levels)
     calibrator = _calibrator(tmp_path, slm, camera)
 
@@ -520,7 +551,7 @@ def test_a_vendor_correction_adds_its_wraps_to_those_the_calibration_fits(
         assert _prediction_error(truth, calibrator, phase) < 1e-3
 
 
-# --- What the calibrator refuses ---------------------------------------------------
+# --- What the calibrator refuses ---------------------------------------------
 
 
 def test_one_grating_is_refused(tmp_path) -> None:
@@ -529,7 +560,12 @@ def test_one_grating_is_refused(tmp_path) -> None:
 
     with pytest.raises(ValueError, match="at least two"):
         ZerothOrderCalibrator(
-            slm, camera, model, _mapping(), tmp_path / "set.asdf", GRATING_TILTS[:1]
+            slm,
+            camera,
+            model,
+            _mapping(),
+            tmp_path / "set.asdf",
+            GRATING_TILTS[:1],
         )
 
 
@@ -555,12 +591,21 @@ def test_a_grating_inside_the_disc_is_refused(tmp_path) -> None:
         )
 
 
-def test_a_model_that_carries_a_zeroth_order_field_is_refused(tmp_path) -> None:
+def test_a_model_that_carries_a_zeroth_order_field_is_refused(
+    tmp_path,
+) -> None:
     slm, camera, _ = _bench()
     model = _system(VirtualSLM.from_slm(slm))
-    model.insert_after("virtual_slm", "earlier", ZerothOrderField(FOCAL_LENGTH))
+    model.insert_after(
+        "virtual_slm", "earlier", ZerothOrderField(FOCAL_LENGTH)
+    )
 
     with pytest.raises(ValueError, match="already carries"):
         ZerothOrderCalibrator(
-            slm, camera, model, _mapping(), tmp_path / "set.asdf", GRATING_TILTS
+            slm,
+            camera,
+            model,
+            _mapping(),
+            tmp_path / "set.asdf",
+            GRATING_TILTS,
         )

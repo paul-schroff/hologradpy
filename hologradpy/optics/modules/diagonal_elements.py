@@ -38,7 +38,8 @@ class DiagonalElement(OpticsModule):
     Subclasses provide the transmission via :meth:`get_transmission`. The
     default returns a static ``transmission`` buffer (set in :meth:`lazy_init`,
     e.g. a fixed lens phase); subclasses whose transmission depends on
-    parameters (e.g. learnable coefficients) override it to recompute each call.
+    parameters (e.g. learnable coefficients) override it to recompute each
+    call.
     """
 
     transmission: Tensor
@@ -69,8 +70,9 @@ class DiagonalElement(OpticsModule):
         self: DiagonalElement, complex_amplitude: ComplexAmplitude
     ) -> ComplexAmplitude:
         """Conjugate transpose of :meth:`forward`."""
-        return self._modulate(complex_amplitude, self.get_transmission().conj())
-
+        return self._modulate(
+            complex_amplitude, self.get_transmission().conj()
+        )
 
 
 class SimpleLens(DiagonalElement):
@@ -89,7 +91,9 @@ class SimpleLens(DiagonalElement):
         self.focal_length: float = focal_length
         self.aperture_radius: float = aperture_radius
 
-    def lazy_init(self: SimpleLens, complex_amplitude: ComplexAmplitude) -> None:
+    def lazy_init(
+        self: SimpleLens, complex_amplitude: ComplexAmplitude
+    ) -> None:
         grid_x, grid_y = get_spatial_grid(
             self.resolution_in,
             tuple(self.pixel_size_in[0].tolist()),
@@ -139,7 +143,8 @@ class DoubletLens(DiagonalElement):
             radius_crown_flint: Radius of curvature of the cemented
                 crown/flint surface [m].
             radius_flint: Radius of curvature of the second flint surface [m].
-            shift: Lateral offset ``(shift_x, shift_y)`` of the lens center [m].
+            shift: Lateral offset ``(shift_x, shift_y)`` of the lens center
+                [m].
         """
         super().__init__()
 
@@ -150,7 +155,9 @@ class DoubletLens(DiagonalElement):
         self.radius_flint: float = radius_flint
         self.shift: tuple[float, float] = shift
 
-    def lazy_init(self: DoubletLens, complex_amplitude: ComplexAmplitude) -> None:
+    def lazy_init(
+        self: DoubletLens, complex_amplitude: ComplexAmplitude
+    ) -> None:
         grid_x, grid_y = get_spatial_grid(
             self.resolution_in,
             tuple(self.pixel_size_in[0].tolist()),
@@ -211,7 +218,9 @@ class ZernikePhase(DiagonalElement):
         self.convention: Conventions = convention
         self.unit_disk_mode: UnitDiskMode = unit_disk_mode
 
-    def lazy_init(self: ZernikePhase, complex_amplitude: ComplexAmplitude) -> None:
+    def lazy_init(
+        self: ZernikePhase, complex_amplitude: ComplexAmplitude
+    ) -> None:
         # Build the (n_coefficients, H, W) Zernike basis for the input
         # resolution and keep it as a buffer.
         zernike = Zernike(

@@ -25,11 +25,11 @@ from .....analysis.error_metrics import (
 from .....analysis.fitting import remove_tilt
 
 
-
 from .....optics.complex_amplitude import ComplexAmplitude
 from .....optics.modules.slm_fields import SLMField
 
 BEAM_MASK_THRESHOLD_DEFAULT = float(np.exp(-4.0))  # ~0.0183
+
 
 class WavefrontSpeckleCalibrator(SpeckleCalibrator, WavefrontCalibratorBase):
     """Recover the SLM-plane beam from captured speckle."""
@@ -39,7 +39,9 @@ class WavefrontSpeckleCalibrator(SpeckleCalibrator, WavefrontCalibratorBase):
     visualization_data_type = SpeckleVisualizationData
 
     def _prepare_model(self) -> None:
-        """Give the model the parameters this calibrator fits, and turn them on."""
+        """Give the model the parameters this calibrator fits, and turn them
+        on.
+        """
         self._prepare_slm_field()
         for parameter in self.slm_camera_model.slm_field.parameters():
             parameter.requires_grad_(True)
@@ -51,16 +53,16 @@ class WavefrontSpeckleCalibrator(SpeckleCalibrator, WavefrontCalibratorBase):
             return
 
         print(
-            f"{type(self).__name__} fits a {self.slm_field_type.__name__}. Replacing "
-            f"the model's {type(slm_field).__name__}."
+            f"{type(self).__name__} fits a {self.slm_field_type.__name__}. "
+            f"Replacing the model's {type(slm_field).__name__}."
         )
 
         self.slm_camera_model.slm_field = self._build_slm_field()
 
     @abstractmethod
     def _build_slm_field(self) -> SLMField:
-        """Build the field from the camera mapping. Called only when the model does not
-        already have one of :attr:`slm_field_type`.
+        """Build the field from the camera mapping. Called only when the model
+        does not already have one of :attr:`slm_field_type`.
         """
 
     def _fit_visualization_extras(self) -> dict:
@@ -81,9 +83,9 @@ class WavefrontSpeckleCalibrator(SpeckleCalibrator, WavefrontCalibratorBase):
     def _comparison_mask(
         self, recovered_mask: np.ndarray, beam_mask_threshold: float
     ) -> np.ndarray:
-        """The region that covers a comparison against the truth which is taken from the
-        injected intensity when available. On real hardware, this falls back to the 
-        recovered mask.
+        """The region that covers a comparison against the truth which is taken
+        from the injected intensity when available. On real hardware, this
+        falls back to the recovered mask.
         """
         injected = self._injected_field()
         if injected is None:
@@ -98,8 +100,9 @@ class WavefrontSpeckleCalibrator(SpeckleCalibrator, WavefrontCalibratorBase):
         beam_mask: np.ndarray,
         metrics: Sequence[WavefrontMetric] | None = None,
     ) -> dict:
-        """How close the recovered wavefront came, when the ground truth is known from
-        simulated hardware. Uses named :class:`WavefrontMetric` callables.
+        """How close the recovered wavefront came, when the ground truth is
+        known from simulated hardware. Uses named :class:`WavefrontMetric`
+        callables.
 
         Args:
             recovered_phase: The wavefront that was recovered.
@@ -108,7 +111,8 @@ class WavefrontSpeckleCalibrator(SpeckleCalibrator, WavefrontCalibratorBase):
                 :data:`~hologradpy.analysis.error_metrics.DEFAULT_WAVEFRONT_METRICS`.
 
         Returns:
-            dict: ``{name: value}``, empty when there is no ground truth to compare to.
+            dict: ``{name: value}``, empty when there is no ground truth to
+            compare to.
         """
         injected = self._injected_field()
         if injected is None:
@@ -126,14 +130,19 @@ class WavefrontSpeckleCalibrator(SpeckleCalibrator, WavefrontCalibratorBase):
     ) -> WavefrontCalibrationData:
         """The recovered SLM-plane field, as a saveable calibration.
 
-        :meth:`fit_beam` fits the calibration's ``beam`` to the field. If that fit
-        fails, the beam is None.
+        :meth:`fit_beam` fits the calibration's ``beam`` to the field. If that
+        fit fails, the beam is None.
 
         Args:
-            beam_mask_threshold: Fraction of the peak intensity above which a pixel
-                counts as illuminated. Default is 1/e^4 (~0.0183).
+            beam_mask_threshold: Fraction of the peak intensity above which a
+                pixel counts as illuminated. Default is 1/e^4 (~0.0183).
         """
-        field = self.slm_camera_model.slm_field.get_wavefront().detach().cpu().numpy()
+        field = (
+            self.slm_camera_model.slm_field.get_wavefront()
+            .detach()
+            .cpu()
+            .numpy()
+        )
 
         intensity = np.abs(field) ** 2
         intensity /= np.max(intensity)
@@ -194,29 +203,35 @@ class WavefrontSpeckleCalibrator(SpeckleCalibrator, WavefrontCalibratorBase):
     ) -> WavefrontCalibrationData:
         """Capture a dataset, fit the model to it, and return the wavefront.
 
-        This is the :class:`WavefrontCalibratorBase` entry point, so a caller can treat
-        this calibrator and :class:`RasterCalibrator` interchangeably. A dataset
-        captured once can be refitted several times with :meth:`fit`.
+        This is the :class:`WavefrontCalibratorBase` entry point, so a caller
+        can treat this calibrator and :class:`RasterCalibrator`
+        interchangeably. A dataset captured once can be refitted several times
+        with :meth:`fit`.
 
         Args:
-            speckle_pattern_extent: Full width ``(y, x)`` of the speckle in the image
-                plane, in metres, setting both the pattern band limit and the region of
-                interest. Defaults to the largest speckle whose image fits on the
-                sensor around the speckle centre, measured through the camera mapping.
-            speckle_pattern_tilt: Image-plane position ``(x, y)`` of the speckle centre
-                in metres, measured from the zeroth order. None steers the speckle to
-                the sensor centre, and ``(0.0, 0.0)`` keeps it on the zeroth order.
-            subset_indices: Fit only these patterns of the dataset. Defaults to all.
+            speckle_pattern_extent: Full width ``(y, x)`` of the speckle in the
+                image plane, in metres, setting both the pattern band limit and
+                the region of interest. Defaults to the largest speckle whose
+                image fits on the sensor around the speckle centre, measured
+                through the camera mapping.
+            speckle_pattern_tilt: Image-plane position ``(x, y)`` of the
+                speckle centre in metres, measured from the zeroth order. None
+                steers the speckle to the sensor centre, and ``(0.0, 0.0)``
+                keeps it on the zeroth order.
+            subset_indices: Fit only these patterns of the dataset. Defaults to
+                all.
             benchmark_calibration: An existing calibration. Its correction, the
-                negative of its phase, is added to every pattern, to measure the
-                residual of a previous fit.
+                negative of its phase, is added to every pattern, to measure
+                the residual of a previous fit.
             seed: Seed for the pattern noise.
             verbose: Print the loss as the fit runs.
-            beam_mask_threshold: Fraction of the peak intensity above which a pixel
-                counts as illuminated, passed to :meth:`generate_slm_beam_calibration`.
-            background: The counts subtracted from every frame before the fit, in any
-                form :meth:`fit` takes. None subtracts nothing.
-            **fit_settings: The settings of the parameterization's fit (:meth:`fit`).
+            beam_mask_threshold: Fraction of the peak intensity above which a
+                pixel counts as illuminated, passed to
+                :meth:`generate_slm_beam_calibration`.
+            background: The counts subtracted from every frame before the fit,
+                in any form :meth:`fit` takes. None subtracts nothing.
+            **fit_settings: The settings of the parameterization's fit
+                (:meth:`fit`).
 
         Returns:
             WavefrontCalibrationData: The fitted SLM-plane complex amplitude.
@@ -247,8 +262,8 @@ class WavefrontSpeckleCalibrator(SpeckleCalibrator, WavefrontCalibratorBase):
         benchmark_calibration: WavefrontCalibrationData | None,
         seed: int | None,
     ) -> SpeckleCaptureData:
-        """Capture a dataset with :attr:`dataset_generator`. The arguments are those of
-        :meth:`calibrate`.
+        """Capture a dataset with :attr:`dataset_generator`. The arguments are
+        those of :meth:`calibrate`.
         """
         return self.dataset_generator.generate_dataset(
             speckle_pattern_extent,

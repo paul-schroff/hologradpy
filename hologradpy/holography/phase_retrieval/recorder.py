@@ -14,8 +14,8 @@ from ...optics.modules.virtual_slms import VirtualSLM
 from ...optics.systems import SLMFourierLensModel
 from ...utils import ProgressBar, as_image, as_resolution, gpu_to_numpy
 
-# The model the steps were taken from. Always stored with them, so the simulated
-# output can be reconstructed.
+# The model the steps were taken from. Always stored with them, so the
+# simulated output can be reconstructed.
 MODEL_CHECKPOINT_NAME = "model_checkpoint.pt"
 
 # The steps themselves, streamed into one file as the retrieval proceeds.
@@ -34,15 +34,16 @@ class RetrievalStepWriter:
         """
         Args:
             stride: Record every nth optimizer iteration.
-            directory: Where to save the file and the checkpoint. Created if it does not
-                exist.
-            model: The model whose parameter is recorded, checked here so a retrieval
-                that could not be replayed fails before it starts rather than after.
+            directory: Where to save the file and the checkpoint. Created if it
+                does not exist.
+            model: The model whose parameter is recorded, checked here so a
+                retrieval that could not be replayed fails before it starts
+                rather than after.
 
         Raises:
-            ValueError: The stride is below one, no directory was given, or the model
-                draws randomness on every forward pass (output is not deterministic and
-                cannot be reconstructed).
+            ValueError: The stride is below one, no directory was given, or the
+                model draws randomness on every forward pass (output is not
+                deterministic and cannot be reconstructed).
         """
         if stride < 1:
             raise ValueError(f"step_stride must be at least 1, got {stride}.")
@@ -55,11 +56,12 @@ class RetrievalStepWriter:
         stochastic = model.stochastic_modules()
         if stochastic:
             raise ValueError(
-                "A step records the parameter alone and rebuilds the predicted image "
-                "from it, which a model that draws randomness per forward pass cannot "
-                f"support. {type(model).__name__} carries {', '.join(stochastic)}. "
-                "Those belong in a simulated bench rather than in the model a "
-                "retrieval optimizes."
+                "A step records the parameter alone and rebuilds the "
+                "predicted image from it, which a model that draws randomness "
+                f"per forward pass cannot support. {type(model).__name__} "
+                f"carries {', '.join(stochastic)}. Those belong in a "
+                "simulated bench rather than in the model a retrieval "
+                "optimizes."
             )
 
         self.stride: int = int(stride)
@@ -86,7 +88,9 @@ class RetrievalStepWriter:
     def save_checkpoint(
         self, model: SLMFourierLensModel, filename: str | None = None
     ) -> str:
-        """Write the model beside the steps, and return the filename to record."""
+        """Write the model beside the steps, and return the filename to
+        record.
+        """
         filename = filename or MODEL_CHECKPOINT_NAME
         model.save(str(self.directory / filename))
         return filename
@@ -105,12 +109,14 @@ class RetrievalRun:
     ) -> None:
         """
         Args:
-            steps: Where the per-iteration parameter goes, or None to record none.
-            progress_bar: A bar to advance, or None. Attached by whoever owns the bar,
-                since it may be borrowed for several retrievals in a row.
-            metrics: Measured against the field each time the objective is evaluated. 
-                Needs ``signal_region`` and ``target`` to have anything to compare
-                against.
+            steps: Where the per-iteration parameter goes, or None to record
+                none.
+            progress_bar: A bar to advance, or None. Attached by whoever owns
+                the bar, since it may be borrowed for several retrievals in a
+                row.
+            metrics: Measured against the field each time the objective is
+                evaluated. Needs ``signal_region`` and ``target`` to have
+                anything to compare against.
             signal_region: The region the metrics are evaluated over.
             target: The intensity the metrics compare against.
         """
@@ -123,13 +129,16 @@ class RetrievalRun:
         self._signal_region = signal_region
         self._target = target
 
-    def record_loss(self, loss: float, field: ComplexAmplitude | None = None) -> None:
-        """Note one objective evaluation, and evaluate it using the field it was taken
-        from.
+    def record_loss(
+        self, loss: float, field: ComplexAmplitude | None = None
+    ) -> None:
+        """Note one objective evaluation, and evaluate it using the field it
+        was taken from.
 
         Args:
             loss: The objective value.
-            field: The field it was evaluated on, or None to record the loss alone.
+            field: The field it was evaluated on, or None to record the loss
+                alone.
         """
         self.loss_history.append(float(loss))
 
@@ -146,7 +155,9 @@ class RetrievalRun:
                 history=self.metric_history,
             )
 
-    def record_iteration(self, iteration: int, model: SLMFourierLensModel) -> None:
+    def record_iteration(
+        self, iteration: int, model: SLMFourierLensModel
+    ) -> None:
         """Note one completed optimizer iteration."""
         if self.steps is not None:
             self.steps.record(iteration, model)
@@ -155,7 +166,9 @@ class RetrievalRun:
 
     @property
     def latest_loss(self) -> float:
-        """The most recent objective value, or zero before the first evaluation."""
+        """The most recent objective value, or zero before the first
+        evaluation.
+        """
         return self.loss_history[-1] if self.loss_history else 0.0
 
     @property

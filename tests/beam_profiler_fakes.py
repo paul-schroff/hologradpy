@@ -8,11 +8,12 @@ from collections.abc import Callable
 
 # Before the Qt application starts, so no window ever appears on screen.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-# Offscreen Qt on Windows finds no fonts unless it is told their folder. Without fonts,
-# the colorbar draws only its first label.
+# Offscreen Qt on Windows finds no fonts unless it is told their folder.
+# Without fonts, the colorbar draws only its first label.
 if sys.platform == "win32":
     os.environ.setdefault(
-        "QT_QPA_FONTDIR", os.path.join(os.environ.get("WINDIR", "C:\\Windows"), "Fonts")
+        "QT_QPA_FONTDIR",
+        os.path.join(os.environ.get("WINDIR", "C:\\Windows"), "Fonts"),
     )
 
 import numpy as np
@@ -34,7 +35,8 @@ SECOND_SPOT = (30.4, 25.7)
 ZELUX = (1080, 1440)
 PIXEL = 3.45e-6
 ZELUX_PITCH = (PIXEL, PIXEL)
-# rydberg_1039's first order lies (-234, +156) um from the zeroth order, 81 px away.
+# rydberg_1039's first order lies (-234, +156) um from the zeroth order, 81 px
+# away.
 FIRST_ORDER = GaussianBeam(12e-6, 10e-6, -184e-6, 186e-6, 800.0, 0.0, 10.0)
 ZEROTH_ORDER = GaussianBeam(15e-6, 15e-6, 50e-6, 30e-6, 300.0)
 # The plateau width and the centre of the top hats and the lines.
@@ -49,16 +51,18 @@ class CameraFailure(Exception):
 class SpotCamera(CroppingCamera):
     """A camera that sees a round Gaussian spot, and a second one if asked.
 
-    The spot's peak is ``counts_per_second`` times the equivalent exposure, capped at
-    full scale. Its 1/e^2 radius is 8 px. The second spot, at :data:`SECOND_SPOT`, has
-    a radius of 5 px and ``second_spot`` times the first spot's peak.
+    The spot's peak is ``counts_per_second`` times the equivalent exposure,
+    capped at full scale. Its 1/e^2 radius is 8 px. The second spot, at
+    :data:`SECOND_SPOT`, has a radius of 5 px and ``second_spot`` times the
+    first spot's peak.
 
-    After its n-th frame, the camera runs ``actions[n]``, once the update that captured
-    the frame has finished. Its ``fail_at``-th frame raises :class:`CameraFailure`.
-    Each frame records the exposure and the region of interest it was taken with.
-    ``closes`` counts the calls of ``close()``. The sensor has :data:`SENSOR` pixels,
-    or ``sensor``, and the spot stays at the same pixel. ``options``, such as
-    ``gain_bounds``, go to :class:`CroppingCamera`.
+    After its n-th frame, the camera runs ``actions[n]``, once the update that
+    captured the frame has finished. Its ``fail_at``-th frame raises
+    :class:`CameraFailure`. Each frame records the exposure and the region of
+    interest it was taken with. ``closes`` counts the calls of ``close()``. The
+    sensor has :data:`SENSOR` pixels, or ``sensor``, and the spot stays at the
+    same pixel. ``options``, such as ``gain_bounds``, go to
+    :class:`CroppingCamera`.
     """
 
     def __init__(
@@ -80,7 +84,9 @@ class SpotCamera(CroppingCamera):
         self._spot = np.exp(
             -2 * ((columns - 80.3) ** 2 + (rows - 60.6) ** 2) / 8.0**2
         ) + second_spot * np.exp(
-            -2 * ((columns - second_column) ** 2 + (rows - second_row) ** 2) / 5.0**2
+            -2
+            * ((columns - second_column) ** 2 + (rows - second_row) ** 2)
+            / 5.0**2
         )
         self.exposures: list[float] = []
         self.regions: list[ROI] = []
@@ -94,7 +100,11 @@ class SpotCamera(CroppingCamera):
             QtCore.QTimer.singleShot(0, action)
         self.exposures.append(self.get_exposure())
         self.regions.append(self.roi)
-        counts = self._counts_per_second * self.get_equivalent_exposure() * self._spot
+        counts = (
+            self._counts_per_second
+            * self.get_equivalent_exposure()
+            * self._spot
+        )
         return np.clip(np.rint(counts), 0, FULL_SCALE).astype(np.uint16)
 
     def close(self) -> None:
@@ -104,8 +114,8 @@ class SpotCamera(CroppingCamera):
 class TopHatCamera(SpotCamera):
     """A camera that sees a square top hat at the sensor's centre.
 
-    The top hat is 40 um wide, with 3 um shoulders, and turned by 10 degrees. Its
-    plateau is ``counts_per_second`` times the equivalent exposure.
+    The top hat is 40 um wide, with 3 um shoulders, and turned by 10 degrees.
+    Its plateau is ``counts_per_second`` times the equivalent exposure.
     """
 
     def __init__(self, **kwargs) -> None:
@@ -118,9 +128,9 @@ class TopHatCamera(SpotCamera):
 class RingCamera(SpotCamera):
     """A camera that sees a ring at the sensor's centre.
 
-    The ring's crest has a radius of 30 um, and the ring falls to 1/e^2 of the crest
-    8 um either side of it. Its crest is ``counts_per_second`` times the equivalent
-    exposure.
+    The ring's crest has a radius of 30 um, and the ring falls to 1/e^2 of the
+    crest 8 um either side of it. Its crest is ``counts_per_second`` times the
+    equivalent exposure.
     """
 
     def __init__(self, **kwargs) -> None:
@@ -131,8 +141,8 @@ class RingCamera(SpotCamera):
 
 
 class TurningCamera(SpotCamera):
-    """A :class:`SpotCamera` that can be reoriented, as a ThorlabsCamera can. Each frame
-    is the raw frame in the orientation set.
+    """A :class:`SpotCamera` that can be reoriented, as a ThorlabsCamera can.
+    Each frame is the raw frame in the orientation set.
     """
 
     def _set_orientation(
@@ -147,9 +157,12 @@ class TurningCamera(SpotCamera):
 
 
 def _grid(
-    shape: tuple[int, int] = ZELUX, pixel_size: tuple[float, float] = ZELUX_PITCH
+    shape: tuple[int, int] = ZELUX,
+    pixel_size: tuple[float, float] = ZELUX_PITCH,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """The ``(x, y)`` of each pixel in metres, as the sensor grid places them."""
+    """The ``(x, y)`` of each pixel in metres, as the sensor grid places
+    them.
+    """
     x, _ = pixel_to_metres((np.arange(shape[1]), 0), pixel_size, shape)
     _, y = pixel_to_metres((0, np.arange(shape[0])), pixel_size, shape)
     return np.meshgrid(x, y)
@@ -158,17 +171,25 @@ def _grid(
 def _square(
     width: float = PLATEAU, angle: float = 0.0, background: float = 20.0
 ) -> _TopHat:
-    """A square top hat ``width`` wide at :data:`TOP_HAT_CENTRE`, turned by ``angle``
-    degrees, with 10 um shoulders and an 800-count plateau.
+    """A square top hat ``width`` wide at :data:`TOP_HAT_CENTRE`, turned by
+    ``angle`` degrees, with 10 um shoulders and an 800-count plateau.
     """
     shoulder = 10e-6
     return _TopHat(
-        *TOP_HAT_CENTRE, width, width, shoulder, shoulder, 800.0, background, angle
+        *TOP_HAT_CENTRE,
+        width,
+        width,
+        shoulder,
+        shoulder,
+        800.0,
+        background,
+        angle,
     )
 
 
 def _line(angle: float) -> _Line:
-    """A :data:`PLATEAU` long line at :data:`TOP_HAT_CENTRE`, at ``angle`` degrees from
-    x, with 10 um shoulders, an 8 um radius across and an 800-count plateau.
+    """A :data:`PLATEAU` long line at :data:`TOP_HAT_CENTRE`, at ``angle``
+    degrees from x, with 10 um shoulders, an 8 um radius across and an
+    800-count plateau.
     """
     return _Line(*TOP_HAT_CENTRE, PLATEAU, 10e-6, 8e-6, 800.0, 20.0, angle)

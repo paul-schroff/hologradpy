@@ -16,20 +16,21 @@ from ..serialization import SaveableRecord, record_type
 @dataclass(frozen=True, eq=False)
 class BeamCapture(SaveableRecord):
     """A frame that Capture image saved in
-    :func:`~hologradpy.beam_profiler.window.profile_beam`, with its fit and the window's
-    settings.
+    :func:`~hologradpy.beam_profiler.window.profile_beam`, with its fit and the
+    window's settings.
 
-    The file holds the whole sensor's frame in counts beside the record. ``values`` and
-    ``errors`` hold the numbers that
-    :class:`~hologradpy.beam_profiler.timed_series.TimedSeries` lists for the fit, or
-    NaN without a beam. The settings are the window's when Capture image was pressed.
+    The file holds the whole sensor's frame in counts beside the record.
+    ``values`` and ``errors`` hold the numbers that
+    :class:`~hologradpy.beam_profiler.timed_series.TimedSeries` lists for the
+    fit, or NaN without a beam. The settings are the window's when Capture
+    image was pressed.
 
     Attributes:
         time: When the frame was taken.
         fit: "Gaussian", "Top hat", "Line" or the name of a fit of the user's.
         values: Each number of the fit, by its key.
-        errors: Each number's standard deviation from the fit, by its key. ``power``,
-            ``rms_error`` and held numbers have NaN.
+        errors: Each number's standard deviation from the fit, by its key.
+            ``power``, ``rms_error`` and held numbers have NaN.
         box: The part of the sensor that the fit searched.
         background: The frame's background in counts.
         camera: The camera's name in the Camera box.
@@ -37,12 +38,13 @@ class BeamCapture(SaveableRecord):
         frames_averaged: The number of frames the frame averages.
         continuous_autoexposure: Whether Continuous autoexposure was ticked.
         autoexpose_fraction: Autoexpose to, as a fraction of full scale.
-        turn: The Turn box and the flip boxes, from the camera's opening orientation.
+        turn: The Turn box and the flip boxes, from the camera's opening
+            orientation.
         peak_fraction: No beam below, as a fraction of full scale.
         box_radii: The Gaussian box, in the beam's radii.
         fit_beam: Whether Fit beam was ticked.
-        rms_width: The width of the plateau the RMS error covered, in metres, or None
-            for the fitted plateau.
+        rms_width: The width of the plateau the RMS error covered, in metres,
+            or None for the fitted plateau.
         diameters: Whether Diameters was ticked.
         residual: Whether Residual was ticked.
         colormap: The colormap that the Colormap box chose.
@@ -50,13 +52,16 @@ class BeamCapture(SaveableRecord):
         log_colours: Whether Log was ticked in the Colour range row.
         follow_beam: Whether Follow beam was ticked.
         view: The part of the sensor that the image showed.
-        profile_lines: Where the profile lines crossed, as ``(x, y)`` in metres, or
+        profile_lines: Where the profile lines crossed, as ``(x, y)`` in
+            metres, or None.
+        markers: The markers, each a dict of ``description``, ``x`` and ``y``
+            in metres, ``shown``, and ``time``, when the marker was placed, or
             None.
-        markers: The markers, each a dict of ``description``, ``x`` and ``y`` in metres,
-            ``shown``, and ``time``, when the marker was placed, or None.
         markers_shown: Whether Show markers was ticked.
-        offset_from: The index in ``markers`` of the Offset from box's marker, or None.
-        fixed: The value of each parameter that the Parameters table held, by its key.
+        offset_from: The index in ``markers`` of the Offset from box's marker,
+            or None.
+        fixed: The value of each parameter that the Parameters table held, by
+            its key.
         ellipse_shown: Whether Show ellipse was ticked.
     """
 

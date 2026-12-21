@@ -23,8 +23,8 @@ class _Marker:
         description: The marker's description.
         x: The marker's x in metres from the sensor's centre.
         y: The marker's y in metres from the sensor's centre, with y up.
-        shown: Whether the marker's box in the table is ticked. The window draws a
-            marker only while its box is ticked.
+        shown: Whether the marker's box in the table is ticked. The window
+            draws a marker only while its box is ticked.
         time: When the marker was placed, to the second, or None.
     """
 
@@ -36,16 +36,17 @@ class _Marker:
 
 
 class _MarkerList:
-    """The markers of the profiler's window: the open camera's, those of each camera
-    that was open before, and the marker that the beam's offset is measured from.
+    """The markers of the profiler's window: the open camera's, those of each
+    camera that was open before, and the marker that the beam's offset is
+    measured from.
 
     Attributes:
         markers: The open camera's markers, in the table's order.
-        by_camera: The markers of each camera that was open before, by the camera's
-            name, where they show with the Turn box at 0 degrees and the flips
-            unticked.
-        offset_row: The row of the marker that the beam's offset is measured from, or
-            None.
+        by_camera: The markers of each camera that was open before, by the
+            camera's name, where they show with the Turn box at 0 degrees and
+            the flips unticked.
+        offset_row: The row of the marker that the beam's offset is measured
+            from, or None.
     """
 
     def __init__(self) -> None:
@@ -63,7 +64,9 @@ class _MarkerList:
 
     @property
     def default_description(self) -> str:
-        """The first "Beam N" that no marker holds, for the New marker dialog."""
+        """The first "Beam N" that no marker holds, for the New marker
+        dialog.
+        """
         taken = {marker.description for marker in self.markers}
         number = 1
         while f"Beam {number}" in taken:
@@ -88,38 +91,45 @@ class _MarkerList:
             above = sum(row < chosen for row in rows)
             self.offset_row = None if chosen in rows else chosen - above
         self.markers = [
-            marker for row, marker in enumerate(self.markers) if row not in rows
+            marker
+            for row, marker in enumerate(self.markers)
+            if row not in rows
         ]
 
     def load(self, markers: list[_Marker]) -> None:
-        """Replace the markers with ``markers``, and measure the offset from none."""
+        """Replace the markers with ``markers``, and measure the offset from
+        none.
+        """
         self.markers = markers
         self.offset_row = None
 
     def keep(self, name: str, markers: list[_Marker]) -> None:
-        """Keep ``markers`` for the camera called ``name``, where they show with the
-        Turn box at 0 degrees and the flips unticked.
+        """Keep ``markers`` for the camera called ``name``, where they show
+        with the Turn box at 0 degrees and the flips unticked.
         """
         self.by_camera[name] = markers
 
     def take(self, name: str) -> None:
-        """Take the markers kept for the camera called ``name``, or none, and measure
-        the offset from none.
+        """Take the markers kept for the camera called ``name``, or none, and
+        measure the offset from none.
         """
         self.load(self.by_camera.get(name, []))
 
     def reorient(
-        self, camera: Camera, before: CameraOrientation, after: CameraOrientation
+        self,
+        camera: Camera,
+        before: CameraOrientation,
+        after: CameraOrientation,
     ) -> None:
-        """Move the markers from where their points of ``camera``'s sensor show in
-        orientation ``before`` to where they show in ``after``.
+        """Move the markers from where their points of ``camera``'s sensor show
+        in orientation ``before`` to where they show in ``after``.
         """
         self.markers = _reoriented(self.markers, camera, before, after)
 
 
 def _markers_json(markers: list[_Marker]) -> str:
-    """Return the content of a markers file: each of ``markers`` with its description,
-    its position in micrometres, its box and its time.
+    """Return the content of a markers file: each of ``markers`` with its
+    description, its position in micrometres, its box and its time.
     """
     data = {
         "markers": [
@@ -128,7 +138,9 @@ def _markers_json(markers: list[_Marker]) -> str:
                 "x_micrometres": marker.x / 1e-6,
                 "y_micrometres": marker.y / 1e-6,
                 "shown": marker.shown,
-                "time": None if marker.time is None else marker.time.isoformat(),
+                "time": None
+                if marker.time is None
+                else marker.time.isoformat(),
             }
             for marker in markers
         ]
@@ -144,11 +156,12 @@ def _read_markers(path: Path) -> list[_Marker]:
 
     Raises:
         OSError: The file can't be read.
-        ValueError: The file isn't JSON, or a position isn't a finite number, or a time
-            isn't in ISO format.
-        KeyError: The file lacks its markers, or a marker lacks a description or a
-            coordinate of its position.
-        TypeError: A marker isn't a JSON object, or a value can't be read as its type.
+        ValueError: The file isn't JSON, or a position isn't a finite number,
+            or a time isn't in ISO format.
+        KeyError: The file lacks its markers, or a marker lacks a description
+            or a coordinate of its position.
+        TypeError: A marker isn't a JSON object, or a value can't be read as
+            its type.
         OverflowError: A number is too large for its type.
     """
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -176,13 +189,16 @@ def _reoriented(
     before: CameraOrientation,
     after: CameraOrientation,
 ) -> list[_Marker]:
-    """Return ``markers``, each moved from where its point of ``camera``'s sensor shows
-    in frames in orientation ``before`` to where it shows in frames in ``after``.
+    """Return ``markers``, each moved from where its point of ``camera``'s
+    sensor shows in frames in orientation ``before`` to where it shows in
+    frames in ``after``.
     """
     points = _reoriented_points(
         [(marker.x, marker.y) for marker in markers], camera, before, after
     )
-    return [replace(marker, x=x, y=y) for marker, (x, y) in zip(markers, points)]
+    return [
+        replace(marker, x=x, y=y) for marker, (x, y) in zip(markers, points)
+    ]
 
 
 def _reoriented_points(
@@ -191,16 +207,18 @@ def _reoriented_points(
     before: CameraOrientation,
     after: CameraOrientation,
 ) -> list[tuple[float, float]]:
-    """Return the ``(x, y)`` ``points`` in metres, each moved from where its point of
-    ``camera``'s sensor shows in frames in orientation ``before`` to where it shows in
-    frames in ``after``.
+    """Return the ``(x, y)`` ``points`` in metres, each moved from where its
+    point of ``camera``'s sensor shows in frames in orientation ``before`` to
+    where it shows in frames in ``after``.
 
     Raises:
         NotImplementedError: ``camera`` reports no orientation.
     """
     mounted = camera.orientation
     if mounted is None:
-        raise NotImplementedError(f"{type(camera).__name__} reports no orientation.")
+        raise NotImplementedError(
+            f"{type(camera).__name__} reports no orientation."
+        )
     height, width = camera.sensor_resolution
     pitch = camera.pixel_size
     # The raw sensor's (height, width), and its pitch (y, x).
@@ -212,14 +230,19 @@ def _reoriented_points(
     def frames(
         orientation: CameraOrientation,
     ) -> tuple[tuple[float, float], tuple[int, int]]:
-        """Return the pitch and the (height, width) of frames in ``orientation``."""
+        """Return the pitch and the (height, width) of frames in
+        ``orientation``.
+        """
         if orientation.swaps_axes():
             return raw_pitch[::-1], raw_shape[::-1]
         return raw_pitch, raw_shape
 
-    # Each matrix takes the (column, row, 1) of a pixel of the raw sensor to its
-    # (column, row) in the frames.
-    shown_before, shown_after = before.matrix(raw_shape), after.matrix(raw_shape)
+    # Each matrix takes the (column, row, 1) of a pixel of the raw sensor to
+    # its (column, row) in the frames.
+    shown_before, shown_after = (
+        before.matrix(raw_shape),
+        after.matrix(raw_shape),
+    )
     pitch_before, shape_before = frames(before)
     pitch_after, shape_after = frames(after)
     moved = []

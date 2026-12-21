@@ -1,4 +1,6 @@
-"""Fit an SLM-plane field to a captured dataset of phase patterns and camera frames."""
+"""Fit an SLM-plane field to a captured dataset of phase patterns and camera
+frames.
+"""
 
 from __future__ import annotations
 
@@ -15,9 +17,9 @@ class WavefrontFitter(ModelFitter):
     description = "Fitting wavefront"
 
     def trainable_parameters(self) -> list[torch.nn.Parameter]:
-        """The SLM-plane field and the parameters already enabled on the model, except
-        the focal-plane partial affine. The affine is frozen, so it keeps the values
-        calibrated from the camera mapping.
+        """The SLM-plane field and the parameters already enabled on the model,
+        except the focal-plane partial affine. The affine is frozen, so it
+        keeps the values calibrated from the camera mapping.
         """
         for parameter in self.slm_camera_model.slm_field.parameters():
             parameter.requires_grad_(True)
@@ -29,7 +31,8 @@ class WavefrontFitter(ModelFitter):
     def get_wavefront(self) -> torch.Tensor:
         """The recovered SLM-plane complex field, whatever parameterized it.
 
-        Delegated to the field module, which is the thing that knows: stored directly by
-        a ``PixelwiseSLMField``, mapped from the fitted kernel by a ``PSFSLMField``.
+        Delegated to the field module, which is the thing that knows: stored
+        directly by a ``PixelwiseSLMField``, mapped from the fitted kernel by a
+        ``PSFSLMField``.
         """
         return self.slm_camera_model.slm_field.get_wavefront()

@@ -48,8 +48,8 @@ pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 
 DEVICE = torch.device("cpu")
 
-# How far the sensor centre of the off-axis camera lies from the zeroth order, along x,
-# in its pixels: 0.6 sensor widths.
+# How far the sensor centre of the off-axis camera lies from the zeroth order,
+# along x, in its pixels: 0.6 sensor widths.
 OFF_AXIS_SHIFT_PX = 192.0
 
 
@@ -74,7 +74,8 @@ def _slm_and_beam():
 
 
 def _build_setup(
-    camera_angle: float = 0.0, model_padded_resolution: tuple[int, int] = (512, 512)
+    camera_angle: float = 0.0,
+    model_padded_resolution: tuple[int, int] = (512, 512),
 ):
     """A small simulated SLM + camera + hologram model."""
     slm_geometry, slm, gaussian_beam = _slm_and_beam()
@@ -106,13 +107,13 @@ def _build_setup(
 
 
 def _build_off_axis_setup():
-    """A camera whose sensor centre lies ``OFF_AXIS_SHIFT_PX`` along x from the zeroth
-    order, and a model whose output plane is a window the sensor's size on the zeroth
-    order.
+    """A camera whose sensor centre lies ``OFF_AXIS_SHIFT_PX`` along x from the
+    zeroth order, and a model whose output plane is a window the sensor's size
+    on the zeroth order.
 
-    The zeroth order lies just off the sensor, as on a setup that images the first
-    order. A window centred on the zeroth order covers 40 % of the sensor. The whole
-    sensor lies inside the field the SLM addresses.
+    The zeroth order lies just off the sensor, as on a setup that images the
+    first order. A window centred on the zeroth order covers 40 % of the
+    sensor. The whole sensor lies inside the field the SLM addresses.
     """
     slm_geometry, slm, gaussian_beam = _slm_and_beam()
     camera_resolution = (240, 320)
@@ -160,14 +161,16 @@ def spot_array_mapping(mapper):
     return mapper.map_camera(number_of_spots=8, seed=1)
 
 
-# --- _sample_positions --------------------------------------------------------
+# --- _sample_positions -------------------------------------------------------
 
 
 def test_sample_positions_inside_extent_and_separated(mapper):
     extent = (200.0, 100.0)
     minimum_separation = 10.0
     generator = torch.Generator(device=DEVICE).manual_seed(7)
-    positions = mapper._sample_positions(12, extent, minimum_separation, generator)
+    positions = mapper._sample_positions(
+        12, extent, minimum_separation, generator
+    )
 
     assert positions.shape == (12, 2)
     xs = positions[:, 0].abs()
@@ -193,8 +196,8 @@ def test_sample_positions_is_reproducible(mapper):
 
 
 def test_sample_positions_returns_the_points_that_fit(mapper):
-    """100 points 40 px apart cannot fit in a 100 x 100 px box, so it returns fewer, all
-    still separated.
+    """100 points 40 px apart cannot fit in a 100 x 100 px box, so it returns
+    fewer, all still separated.
     """
     generator = torch.Generator(device=DEVICE).manual_seed(0)
 
@@ -207,13 +210,15 @@ def test_sample_positions_returns_the_points_that_fit(mapper):
 
 
 def test_a_mapping_with_more_spots_than_fit_warns_and_uses_those_that_fit():
-    """30 spots 3 mm apart don't fit on the 9.6 x 7.2 mm sensor. The mapping says how
-    many it placed, and fits the ones it placed.
+    """30 spots 3 mm apart don't fit on the 9.6 x 7.2 mm sensor. The mapping
+    says how many it placed, and fits the ones it placed.
     """
     slm, camera, model = _build_setup()
     coarse = CoarseMapper(slm, camera, model).map_camera()
 
-    with pytest.warns(UserWarning, match=r"Placed \d+ of 30 spots 100\.0 px apart"):
+    with pytest.warns(
+        UserWarning, match=r"Placed \d+ of 30 spots 100\.0 px apart"
+    ):
         mapping = SpotArrayMapper(slm, camera, model).map_camera(
             number_of_spots=30,
             minimum_separation=3e-3,
@@ -225,12 +230,14 @@ def test_a_mapping_with_more_spots_than_fit_warns_and_uses_those_that_fit():
     assert mapping.fit.reprojection_rms < 1.0
 
 
-# --- LinearSuperpositionPhaseRetriever (default-argument regression) ----------
+# --- LinearSuperpositionPhaseRetriever (default-argument regression) ---------
 
 
 def test_retriever_default_intensities_and_phases(simulated_setup):
     _, _, slm_camera_model = simulated_setup
-    spot_array = SpotArray([[5.0e-4, 3.0e-4], [-2.0e-4, 1.0e-4], [0.0, -4.0e-4]])
+    spot_array = SpotArray(
+        [[5.0e-4, 3.0e-4], [-2.0e-4, 1.0e-4], [0.0, -4.0e-4]]
+    )
     # Equal intensities and no target phases, so both defaults are used.
     phase = LinearSuperpositionPhaseRetriever(
         slm_camera_model, spot_array
@@ -242,7 +249,9 @@ def test_retriever_default_intensities_and_phases(simulated_setup):
 
 def test_retriever_seeds_random_phases(simulated_setup):
     _, _, slm_camera_model = simulated_setup
-    spot_array = SpotArray([[5.0e-4, 3.0e-4], [-2.0e-4, 1.0e-4], [0.0, -4.0e-4]])
+    spot_array = SpotArray(
+        [[5.0e-4, 3.0e-4], [-2.0e-4, 1.0e-4], [0.0, -4.0e-4]]
+    )
 
     def retrieve(**options):
         return LinearSuperpositionPhaseRetriever(
@@ -269,14 +278,15 @@ def test_retriever_refuses_a_spot_array_of_another_size(simulated_setup):
 
 
 @pytest.mark.parametrize(
-    ("intensities", "low", "high"), [([1.0, 1.0], 0.9, 1.1), ([1.0, 4.0], 4.0, 50.0)]
+    ("intensities", "low", "high"),
+    [([1.0, 1.0], 0.9, 1.1), ([1.0, 4.0], 4.0, 50.0)],
 )
 def test_retriever_shares_light_by_the_target_intensities(
     simulated_setup, intensities, low, high
 ):
-    """Each grating's amplitude is the square root of its intensity. Keeping only the
-    phase of the superposition exaggerates unequal intensities, so asking for 1:4 gives
-    about 1:13.
+    """Each grating's amplitude is the square root of its intensity. Keeping
+    only the phase of the superposition exaggerates unequal intensities, so
+    asking for 1:4 gives about 1:13.
     """
     _, _, slm_camera_model = simulated_setup
     positions = np.array([[4.0e-4, 0.0], [-4.0e-4, 0.0]])
@@ -292,32 +302,35 @@ def test_retriever_shares_light_by_the_target_intensities(
     assert low < float(second / first) < high
 
 
-# --- inverse-variance waist average -------------------------------------------
+# --- inverse-variance waist average ------------------------------------------
 
 
 def test_weighted_average_matches_hand_computed():
     values = np.array([2.0, 4.0])
     variances = np.array([1.0, 3.0])
     mean, uncertainty = SpotArrayMapper._weighted_average(values, variances)
-    # weights = [1, 1/3]; mean = (2 + 4/3) / (4/3) = 2.5; sigma = sqrt(1 / (4/3)).
+    # weights = [1, 1/3]; mean = (2 + 4/3) / (4/3) = 2.5;
+    # sigma = sqrt(1 / (4/3)).
     assert mean == pytest.approx(2.5)
     assert uncertainty == pytest.approx(np.sqrt(3.0 / 4.0))
 
 
-# --- end-to-end smoke test ----------------------------------------------------
+# --- end-to-end smoke test ---------------------------------------------------
 
 
 def test_the_mapping_records_the_camera_and_the_output_plane(
     simulated_setup, spot_array_mapping
 ):
-    """The mapping records the whole sensor it was measured on and the output plane of
-    its model.
+    """The mapping records the whole sensor it was measured on and the output
+    plane of its model.
     """
     _, camera, slm_camera_model = simulated_setup
     output = slm_camera_model[-1]
     mapping = spot_array_mapping
 
-    assert mapping.camera_data.sensor_resolution == tuple(camera.sensor_resolution)
+    assert mapping.camera_data.sensor_resolution == tuple(
+        camera.sensor_resolution
+    )
     assert mapping.camera_data.resolution == tuple(camera.sensor_resolution)
     assert mapping.output_pixel_size == pytest.approx(
         tuple(output.pixel_size_out.tolist()[0])
@@ -349,14 +362,14 @@ def test_map_camera_returns_populated_mapping(spot_array_mapping):
 
     # The calculated points sit on the bright spots of the simulated image as
     # actually rendered (regression: they used to be analytic positions that
-    # ignored the model's phase-convention mirror and landed on the ghost). The image
-    # was rendered in a window moved by simulated_image_offset.
+    # ignored the model's phase-convention mirror and landed on the ghost). The
+    # image was rendered in a window moved by simulated_image_offset.
     simulated = np.asarray(frames.simulated_image)
     column_offset, row_offset = frames.simulated_image_offset
     threshold = 0.1 * simulated.max()
     for x, y in calculated:
         xi, yi = int(round(x - column_offset)), int(round(y - row_offset))
-        assert simulated[yi - 3:yi + 4, xi - 3:xi + 4].max() > threshold
+        assert simulated[yi - 3 : yi + 4, xi - 3 : xi + 4].max() > threshold
 
     # The fitted affine maps detected (camera) points onto the analytic
     # (simulated-plane) points within a fraction of a pixel.
@@ -393,7 +406,8 @@ def test_map_camera_recovers_rotated_camera():
     # The camera view is rotated by +10 deg, so the camera->simulated transform
     # carries the inverse rotation. No 180-degree component: hardware and model
     # paths share the same (desired-phase) sign convention. The transform maps
-    # pixels, so its angle is converted to the physical frame of the camera angle.
+    # pixels, so its angle is converted to the physical frame of the camera
+    # angle.
     angle = np.degrees(np.arctan2(transform[1, 0], transform[0, 0]))
     assert pixel_frame_angle(angle) == pytest.approx(-10.0, abs=0.5)
 
@@ -403,9 +417,9 @@ def test_map_camera_recovers_rotated_camera():
 
 
 def test_the_simulated_spots_fit_round_on_a_plane_with_unequal_pitches():
-    """A model plane padded to 512 x 384 has a larger pitch along x than along y. Its
-    focal spots are round in metres. The simulated image is fitted with the plane's
-    (y, x) pitch, so its spots fit round.
+    """A model plane padded to 512 x 384 has a larger pitch along x than along
+    y. Its focal spots are round in metres. The simulated image is fitted with
+    the plane's (y, x) pitch, so its spots fit round.
     """
     slm, camera, model = _build_setup(model_padded_resolution=(512, 384))
     mapper = SpotArrayMapper(slm, camera, model)
@@ -426,12 +440,14 @@ def test_the_simulated_spots_fit_round_on_a_plane_with_unequal_pitches():
     simulated_fits = fits_by_shape[resolution_out]
     assert len(simulated_fits) >= 3
     for fit in simulated_fits:
-        assert fit.beam.beam_radius_x == pytest.approx(fit.beam.beam_radius_y, rel=0.1)
+        assert fit.beam.beam_radius_x == pytest.approx(
+            fit.beam.beam_radius_y, rel=0.1
+        )
 
 
 def test_map_camera_fills_sensor_and_respects_border():
-    """With no coarse mapping supplied, the mapper builds one internally and the
-    detected spots fill the (rotated) sensor while keeping a border.
+    """With no coarse mapping supplied, the mapper builds one internally and
+    the detected spots fill the (rotated) sensor while keeping a border.
     """
     slm, camera, model = _build_setup(camera_angle=10.0)
     mapping = SpotArrayMapper(slm, camera, model).map_camera(
@@ -442,16 +458,22 @@ def test_map_camera_fills_sensor_and_respects_border():
     # Spots span most of each axis (fill the sensor) ...
     assert detected[:, 0].max() - detected[:, 0].min() > 0.5 * width
     assert detected[:, 1].max() - detected[:, 1].min() > 0.5 * height
-    # ... and stay inside the border of 3 focal-spot radii, less a pixel for the fit.
+    # ... and stay inside the border of 3 focal-spot radii, less a pixel for
+    # the fit.
     border = 3.0 * mapping.spot_fit.waist / camera.pixel_size[0] - 1.0
-    assert detected[:, 0].min() > border and detected[:, 0].max() < width - border
-    assert detected[:, 1].min() > border and detected[:, 1].max() < height - border
+    assert (
+        detected[:, 0].min() > border and detected[:, 0].max() < width - border
+    )
+    assert (
+        detected[:, 1].min() > border
+        and detected[:, 1].max() < height - border
+    )
 
 
 def test_a_large_spot_leaves_room_for_the_array():
-    """The targets keep 3 focal-spot radii from the sensor edges. At a 150 um radius,
-    5 px, a border of 12 radii would leave a 200 x 120 px box, too small for 100 spots
-    15 px apart.
+    """The targets keep 3 focal-spot radii from the sensor edges. At a 150 um
+    radius, 5 px, a border of 12 radii would leave a 200 x 120 px box, too
+    small for 100 spots 15 px apart.
     """
     slm, camera, model = _build_setup()
     coarse = CoarseMapper(slm, camera, model).map_camera()
@@ -471,10 +493,10 @@ def test_a_large_spot_leaves_room_for_the_array():
 
 
 def test_map_camera_pairs_the_spots_of_a_camera_off_the_zeroth_order():
-    """The model renders the array in a window centred on the sensor, so every spot
-    pairs. A window on the zeroth order would cover only 40 % of the sensor. The
-    mapping and the calculated points stay in the plane's own frame, centred on the
-    zeroth order.
+    """The model renders the array in a window centred on the sensor, so every
+    spot pairs. A window on the zeroth order would cover only 40 % of the
+    sensor. The mapping and the calculated points stay in the plane's own
+    frame, centred on the zeroth order.
     """
     slm, camera, model = _build_off_axis_setup()
     mapping = SpotArrayMapper(slm, camera, model).map_camera(
@@ -482,27 +504,34 @@ def test_map_camera_pairs_the_spots_of_a_camera_off_the_zeroth_order():
     )
 
     assert len(mapping.detected_points) == 20
-    # The model and the camera share a pitch, so the camera's columns map onto the
-    # model's shifted by the sensor centre's distance from the zeroth order.
+    # The model and the camera share a pitch, so the camera's columns map onto
+    # the model's shifted by the sensor centre's distance from the zeroth
+    # order.
     transform = np.asarray(mapping.transform, dtype=float)
     np.testing.assert_allclose(transform[:, :2], np.eye(2), atol=0.01)
-    np.testing.assert_allclose(transform[:, 2], (OFF_AXIS_SHIFT_PX, 0.0), atol=0.5)
+    np.testing.assert_allclose(
+        transform[:, 2], (OFF_AXIS_SHIFT_PX, 0.0), atol=0.5
+    )
 
     frames = mapping.visualization_data
     column_offset, row_offset = frames.simulated_image_offset
     assert column_offset == pytest.approx(OFF_AXIS_SHIFT_PX, abs=0.5)
     assert row_offset == pytest.approx(0.0, abs=0.5)
-    # The calculated points, less the offset, sit on the spots of the simulated image.
+    # The calculated points, less the offset, sit on the spots of the simulated
+    # image.
     simulated = np.asarray(frames.simulated_image)
     for x, y in np.asarray(mapping.calculated_points, dtype=float):
         xi, yi = int(round(x - column_offset)), int(round(y - row_offset))
-        assert simulated[yi - 3:yi + 4, xi - 3:xi + 4].max() > 0.1 * simulated.max()
+        assert (
+            simulated[yi - 3 : yi + 4, xi - 3 : xi + 4].max()
+            > 0.1 * simulated.max()
+        )
 
 
 def test_map_camera_with_a_window_left_on_the_camera():
-    """The array is placed, exposed and detected on the whole sensor for any window
-    held by the camera. The mapping therefore comes out the same, and the window is
-    put back.
+    """The array is placed, exposed and detected on the whole sensor for any
+    window held by the camera. The mapping therefore comes out the same, and
+    the window is put back.
     """
     slm, camera, model = _build_setup(camera_angle=10.0)
     coarse = CoarseMapper(slm, camera, model).map_camera()
@@ -518,13 +547,17 @@ def test_map_camera_with_a_window_left_on_the_camera():
         number_of_spots=8, seed=1, coarse_mapping=coarse
     )
 
-    np.testing.assert_allclose(mapping.transform, expected.transform, rtol=1e-6)
+    np.testing.assert_allclose(
+        mapping.transform, expected.transform, rtol=1e-6
+    )
     assert camera.roi == window
     assert camera.get_exposure() == exposure
 
 
 def test_map_camera_accepts_explicit_coarse_mapping():
-    """A supplied coarse mapping is used directly (no internal coarse build)."""
+    """A supplied coarse mapping is used directly (no internal coarse
+    build).
+    """
     slm, camera, model = _build_setup(camera_angle=10.0)
     coarse = CoarseMapper(slm, camera, model).map_camera()
     mapping = SpotArrayMapper(slm, camera, model).map_camera(
@@ -535,8 +568,9 @@ def test_map_camera_accepts_explicit_coarse_mapping():
 
 
 def test_the_output_plane_is_the_output_layer_geometry(simulated_setup):
-    """On a model with a separate warp, the mappers map against the warp's camera grid.
-    The Fourier lens before the warp samples the padded focal plane.
+    """On a model with a separate warp, the mappers map against the warp's
+    camera grid. The Fourier lens before the warp samples the padded focal
+    plane.
     """
     slm, _, _ = simulated_setup
     model = SLMFFTAffine(
@@ -567,7 +601,7 @@ def test_disc_mask_membership():
     assert not mask[0, 0]
 
 
-# --- _detect_peaks --------------------------------------------------------------
+# --- _detect_peaks -----------------------------------------------------------
 
 
 def test_detect_peaks_finds_spots_brightest_first():
@@ -575,7 +609,9 @@ def test_detect_peaks_finds_spots_brightest_first():
     spots = [((20.0, 15.0), 100.0), ((60.0, 40.0), 80.0), ((10.0, 50.0), 60.0)]
     ys, xs = np.indices(image.shape)
     for (x, y), amplitude in spots:
-        image += amplitude * np.exp(-((xs - x) ** 2 + (ys - y) ** 2) / (2 * 1.5**2))
+        image += amplitude * np.exp(
+            -((xs - x) ** 2 + (ys - y) ** 2) / (2 * 1.5**2)
+        )
 
     peaks = SpotArrayMapper._detect_peaks(
         image, number_of_peaks=5, blank_radius=6, threshold=10.0
@@ -586,13 +622,14 @@ def test_detect_peaks_finds_spots_brightest_first():
         assert peak[1] == pytest.approx(y, abs=1.0)
 
 
-# --- CameraMapperVisualizer ---------------------------------------------------
+# --- CameraMapperVisualizer --------------------------------------------------
 
 
 def test_visualizer_renders_spot_array_mapping(spot_array_mapping):
     figure = CameraMapperVisualizer(spot_array_mapping).render()
     titles = [axes.get_title() for axes in figure.axes]
-    # The spot-array mapping carries fits, so the per-spot waist panel is drawn.
+    # The spot-array mapping carries fits, so the per-spot waist panel is
+    # drawn.
     assert any("waist" in title.lower() for title in titles)
     plt.close(figure)
 
@@ -617,9 +654,9 @@ def test_visualizer_marks_excluded_detections(spot_array_mapping):
 
 
 def test_a_coarse_mapping_records_the_window_of_its_simulated_image():
-    """The coarse mapper renders its probes in a window centred on the sensor. Its
-    mapping records the window's offset, so the visualizer draws the calculated points
-    on the probes of the simulated image.
+    """The coarse mapper renders its probes in a window centred on the sensor.
+    Its mapping records the window's offset, so the visualizer draws the
+    calculated points on the probes of the simulated image.
     """
     slm, camera, model = _build_off_axis_setup()
     coarse = CoarseMapper(slm, camera, model).map_camera()
@@ -632,7 +669,10 @@ def test_a_coarse_mapping_records_the_window_of_its_simulated_image():
     simulated = np.asarray(frames.simulated_image)
     for x, y in np.asarray(coarse.calculated_points, dtype=float):
         xi, yi = int(round(x - column_offset)), int(round(y - row_offset))
-        assert simulated[yi - 3:yi + 4, xi - 3:xi + 4].max() > 0.1 * simulated.max()
+        assert (
+            simulated[yi - 3 : yi + 4, xi - 3 : xi + 4].max()
+            > 0.1 * simulated.max()
+        )
     plt.close(CameraMapperVisualizer(coarse).render())
 
 

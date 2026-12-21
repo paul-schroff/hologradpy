@@ -19,11 +19,12 @@ from ...utils import ProgressBar
 class LinearSuperpositionPhaseRetriever(PhaseRetrieverBase):
     """Superposes one blazed grating per focal spot, without iterating.
 
-    Each grating sends light to one position, with the amplitude for its intensity and
-    its own phase. The superposition is the field that the spots send back to the SLM
-    (:func:`~hologradpy.fourier_optics.focal_field_adjoint`). Gratings to a regular
-    array with equal phases add up symmetrically and make ghost spots. Random phases
-    prevent them.
+    Each grating sends light to one position, with the amplitude for its
+    intensity and its own phase. The superposition is the field that the spots
+    send back to the SLM
+    (:func:`~hologradpy.fourier_optics.focal_field_adjoint`). Gratings to a
+    regular array with equal phases add up symmetrically and make ghost spots.
+    Random phases prevent them.
     """
 
     def __init__(
@@ -36,14 +37,16 @@ class LinearSuperpositionPhaseRetriever(PhaseRetrieverBase):
         """
         Args:
             slm_camera_model: The model whose virtual SLM is set.
-            spot_array: The positions and the relative intensities of the spots.
-            target_phases: ``(N,)`` phases in radians, or ``"random"`` for uniformly
-                random ones drawn with ``seed``. Defaults to zero.
-            seed: Seeds the random phases, so the same call gives the same hologram.
+            spot_array: The positions and the relative intensities of the
+                spots.
+            target_phases: ``(N,)`` phases in radians, or ``"random"`` for
+                uniformly random ones drawn with ``seed``. Defaults to zero.
+            seed: Seeds the random phases, so the same call gives the same
+                hologram.
 
         Raises:
-            ValueError: ``target_phases`` is a string other than ``"random"``, or
-                holds a number of phases other than one per spot.
+            ValueError: ``target_phases`` is a string other than ``"random"``,
+                or holds a number of phases other than one per spot.
         """
         super().__init__(slm_camera_model)
 
@@ -53,12 +56,17 @@ class LinearSuperpositionPhaseRetriever(PhaseRetrieverBase):
         elif isinstance(target_phases, str):
             if target_phases != "random":
                 raise ValueError(
-                    f'target_phases is phases or "random", got "{target_phases}".'
+                    f'target_phases is phases or "random", got '
+                    f'"{target_phases}".'
                 )
-            target_phases = 2 * torch.pi * torch.rand(
-                number_of_spots,
-                dtype=torch.float64,
-                generator=torch.Generator().manual_seed(seed),
+            target_phases = (
+                2
+                * torch.pi
+                * torch.rand(
+                    number_of_spots,
+                    dtype=torch.float64,
+                    generator=torch.Generator().manual_seed(seed),
+                )
             )
         self.target_phases: torch.Tensor = torch.as_tensor(
             target_phases, dtype=torch.float64, device=self.device
@@ -70,8 +78,8 @@ class LinearSuperpositionPhaseRetriever(PhaseRetrieverBase):
         """The positions and the relative intensities of the spots.
 
         Raises:
-            ValueError: On setting, the spot array holds a number of spots other than
-                one per phase of ``target_phases``.
+            ValueError: On setting, the spot array holds a number of spots
+                other than one per phase of ``target_phases``.
         """
         return self._spot_array
 
@@ -89,14 +97,15 @@ class LinearSuperpositionPhaseRetriever(PhaseRetrieverBase):
         target: torch.Tensor,
         signal_region: torch.Tensor | None = None,
     ) -> None:
-        """Not available, since this retriever has no intensity target to replace.
+        """Not available, since this retriever has no intensity target to
+        replace.
 
         It superposes blazed gratings to the spots of :attr:`spot_array`.
         """
         raise NotImplementedError(
-            "LinearSuperpositionPhaseRetriever superposes gratings to the spots of its "
-            "spot_array, with its target_phases, so it takes no intensity pattern. Set "
-            "those attributes to change the hologram."
+            "LinearSuperpositionPhaseRetriever superposes gratings to the "
+            "spots of its spot_array, with its target_phases, so it takes no "
+            "intensity pattern. Set those attributes to change the hologram."
         )
 
     # TODO: Liskov is sad.
@@ -112,9 +121,9 @@ class LinearSuperpositionPhaseRetriever(PhaseRetrieverBase):
         """Superpose the gratings and set the model with the resulting phase.
 
         Args:
-            number_of_iterations: Unused, and only accepted so this retriever can be
-                driven like any other, and so :meth:`~PhaseRetrieverBase.retrieve` works
-                on it.
+            number_of_iterations: Unused, and only accepted so this retriever
+                can be driven like any other, and so
+                :meth:`~PhaseRetrieverBase.retrieve` works on it.
             run: The run to record into. A new one is made when none is given.
             verbose: Unused, accepted for the same reason.
             progress_bar: Unused, accepted for the same reason.
@@ -135,7 +144,9 @@ class LinearSuperpositionPhaseRetriever(PhaseRetrieverBase):
             self.spot_array.positions, dtype=torch.float64, device=self.device
         )
         intensities = torch.as_tensor(
-            self.spot_array.intensities, dtype=torch.float64, device=self.device
+            self.spot_array.intensities,
+            dtype=torch.float64,
+            device=self.device,
         )
         spot_field = intensities.sqrt() * torch.exp(1j * self.target_phases)
         field_superposition = focal_field_adjoint(

@@ -1,10 +1,10 @@
 """Tests for the PSF-parameterized SLM-plane field and its trainer.
 
-The camera field for a phase pattern is ``FT(A * exp(i * phase))``, which by the
-convolution theorem is ``FT(A)`` convolved with ``FT(exp(i * phase))``, so the
-camera-plane point spread function ``FT(A)`` fixes the SLM-plane beam ``A``.
-:class:`PSFSLMField` carries that PSF as a compact kernel and maps it to the SLM
-grid, and :class:`WavefrontFitter` fits it against captured speckle.
+The camera field for a phase pattern is ``FT(A * exp(i * phase))``, which by
+the convolution theorem is ``FT(A)`` convolved with ``FT(exp(i * phase))``, so
+the camera-plane point spread function ``FT(A)`` fixes the SLM-plane beam
+``A``. :class:`PSFSLMField` carries that PSF as a compact kernel and maps it to
+the SLM grid, and :class:`WavefrontFitter` fits it against captured speckle.
 """
 
 from __future__ import annotations
@@ -44,11 +44,15 @@ SLM_PIXEL_SIZE = 12.5e-6
 WAVELENGTH = 630e-9
 FOCAL_LENGTH = 0.25
 # The kernel's pitch, the intensity Nyquist pitch of the square SLM.
-KERNEL_PITCH = WAVELENGTH * FOCAL_LENGTH / (2 * SLM_RESOLUTION[1] * SLM_PIXEL_SIZE)
+KERNEL_PITCH = (
+    WAVELENGTH * FOCAL_LENGTH / (2 * SLM_RESOLUTION[1] * SLM_PIXEL_SIZE)
+)
 
 
 def _extent_of(samples: int) -> float:
-    """The image-plane extent of a kernel with an odd number of ``samples`` per axis."""
+    """The image-plane extent of a kernel with an odd number of ``samples`` per
+    axis.
+    """
     return (samples - 0.5) * KERNEL_PITCH
 
 
@@ -67,12 +71,13 @@ def _uniform_field(resolution=SLM_RESOLUTION) -> ComplexAmplitude:
 
 @pytest.mark.parametrize("psf_waist", [40e-6, 60e-6, 90e-6])
 def test_gaussian_psf_maps_to_the_conjugate_gaussian_beam(psf_waist) -> None:
-    """A Gaussian PSF of waist w must give an SLM beam of waist lambda*F/(pi*w).
+    """A Gaussian PSF of waist w must give an SLM beam of waist
+    lambda*F/(pi*w).
 
-    This is the Fourier pair the whole parameterization rests on, so it pins the
-    kernel to SLM magnification. A wrong magnification would still look like a
-    plausible beam, just the wrong size, and nothing else in the fit would catch
-    it.
+    This is the Fourier pair the whole parameterization rests on, so it pins
+    the kernel to SLM magnification. A wrong magnification would still look
+    like a plausible beam, just the wrong size, and nothing else in the fit
+    would catch it.
     """
     module = PSFSLMField(
         focal_length=FOCAL_LENGTH,
@@ -80,15 +85,24 @@ def test_gaussian_psf_maps_to_the_conjugate_gaussian_beam(psf_waist) -> None:
         psf_gaussian_waist=psf_waist,
     )
     amplitude = (
-        module(_uniform_field()).as_tensor().detach().abs().squeeze().to(torch.float64)
+        module(_uniform_field())
+        .as_tensor()
+        .detach()
+        .abs()
+        .squeeze()
+        .to(torch.float64)
     )
 
     # Waist from the intensity second moment: for amplitude exp(-r^2 / w^2) the
     # per-axis variance is w^2 / 4, so w = 2 * sqrt(variance).
-    axis_y = (torch.arange(SLM_RESOLUTION[0], dtype=torch.float64)
-              - (SLM_RESOLUTION[0] - 1) / 2) * SLM_PIXEL_SIZE
-    axis_x = (torch.arange(SLM_RESOLUTION[1], dtype=torch.float64)
-              - (SLM_RESOLUTION[1] - 1) / 2) * SLM_PIXEL_SIZE
+    axis_y = (
+        torch.arange(SLM_RESOLUTION[0], dtype=torch.float64)
+        - (SLM_RESOLUTION[0] - 1) / 2
+    ) * SLM_PIXEL_SIZE
+    axis_x = (
+        torch.arange(SLM_RESOLUTION[1], dtype=torch.float64)
+        - (SLM_RESOLUTION[1] - 1) / 2
+    ) * SLM_PIXEL_SIZE
     grid_y, grid_x = torch.meshgrid(axis_y, axis_x, indexing="ij")
     intensity = amplitude**2
     intensity = intensity / intensity.sum()
@@ -104,9 +118,9 @@ def test_the_kernel_is_a_single_complex_parameter() -> None:
 
     Real and imaginary parts were carried separately at first, to stay clear of
     complex autograd after a dropped conjugation was found in the
-    ComplexAmplitude dispatch. Adam views a complex parameter as two independent
-    reals, so the two are the same optimization to the bit, and one parameter is
-    the simpler interface.
+    ComplexAmplitude dispatch. Adam views a complex parameter as two
+    independent reals, so the two are the same optimization to the bit, and one
+    parameter is the simpler interface.
     """
     module = PSFSLMField(focal_length=FOCAL_LENGTH, psf_extent=_extent_of(15))
     module(_uniform_field())
@@ -150,8 +164,8 @@ def test_multiple_wavelengths_are_refused_clearly() -> None:
 
 
 def test_the_sample_count_tracks_the_extent() -> None:
-    """A wider extent takes more samples, always an odd number of at least 3, so the
-    grid has a centre sample.
+    """A wider extent takes more samples, always an odd number of at least 3,
+    so the grid has a centre sample.
     """
     small = odd_sample_count(10 * 5e-6, 3.45e-6)
     large = odd_sample_count(10 * 15e-6, 3.45e-6)
@@ -177,19 +191,22 @@ def test_a_static_field_model_is_not_treated_as_a_psf_one(tmp_path) -> None:
         camera=camera,
         camera_mapping=_synthetic_mapping(),
         slm_camera_model=_build_model(
-            slm, camera, SMALL_FOCAL_LENGTH,
+            slm,
+            camera,
+            SMALL_FOCAL_LENGTH,
         ),
         dataset_path=tmp_path / "dataset.asdf",
         number_of_random_patterns=3,
     )
 
     field = calibrator.slm_camera_model.slm_field
-    # Nothing seeded it, since only a PSF kernel is measured from the camera, and there
-    # is no kernel to reach for.
+    # Nothing seeded it, since only a PSF kernel is measured from the camera,
+    # and there is no kernel to reach for.
     assert not isinstance(field, PSFSLMField)
     assert not hasattr(field, "get_psf_kernel")
 
-    # It gets the unconstrained field's Adam fit, prior included, not the PSF's.
+    # It gets the unconstrained field's Adam fit, prior included, not the
+    # PSF's.
     settings: dict = {}
 
     def adam(fitter, loss, learning_rate, *arguments):
@@ -206,7 +223,9 @@ def test_a_static_field_model_is_not_treated_as_a_psf_one(tmp_path) -> None:
 
 
 def test_psf_calibration_runs_end_to_end() -> None:
-    """The PSF path returns a valid calibration and fits far fewer parameters."""
+    """The PSF path returns a valid calibration and fits far fewer
+    parameters.
+    """
     from .test_speckle_calibrator import (
         FOCAL_LENGTH as SMALL_FOCAL_LENGTH,
         SLM_RESOLUTION as SMALL_SLM_RESOLUTION,
@@ -221,7 +240,9 @@ def test_psf_calibration_runs_end_to_end() -> None:
         camera=camera,
         camera_mapping=_synthetic_mapping(),
         slm_camera_model=_build_model(
-            slm, camera, SMALL_FOCAL_LENGTH,
+            slm,
+            camera,
+            SMALL_FOCAL_LENGTH,
             slm_field=PSFSLMField.from_camera_mapping(
                 _synthetic_mapping(), focal_length=SMALL_FOCAL_LENGTH
             ),
@@ -258,11 +279,11 @@ def test_psf_calibration_runs_end_to_end() -> None:
 
 
 def _implied_focal_shift(field: torch.Tensor) -> tuple[float, float]:
-    """The focal-plane displacement ``(x, y)``, in kernel samples, implied by the beam
-    tilt.
+    """The focal-plane displacement ``(x, y)``, in kernel samples, implied by
+    the beam tilt.
 
-    A linear phase across the SLM shifts the whole focal pattern, so the fitted tilt
-    fixes where a mapping has put the beam.
+    A linear phase across the SLM shifts the whole focal pattern, so the fitted
+    tilt fixes where a mapping has put the beam.
     """
     phase = np.angle(field.detach().cpu().numpy())
     unwrapped = np.unwrap(np.unwrap(phase, axis=0), axis=1).ravel()
@@ -280,7 +301,9 @@ def _implied_focal_shift(field: torch.Tensor) -> tuple[float, float]:
 
 
 def _delta_kernel_field(kernel_size: int, shift_pixels: int) -> torch.Tensor:
-    module = PSFSLMField(focal_length=FOCAL_LENGTH, psf_extent=_extent_of(kernel_size))
+    module = PSFSLMField(
+        focal_length=FOCAL_LENGTH, psf_extent=_extent_of(kernel_size)
+    )
     module(_uniform_field())
     center = kernel_size // 2
     seed = torch.zeros(kernel_size, kernel_size)
@@ -308,12 +331,15 @@ def test_a_centered_kernel_puts_no_tilt_on_the_beam() -> None:
 
 
 @pytest.mark.parametrize("shift_pixels", [1, 2, 3])
-def test_a_shifted_kernel_tilts_the_beam_by_the_matching_amount(shift_pixels) -> None:
-    """Shifting the kernel by n samples along +x must tilt the beam by the linear phase
-    that moves a spot n samples of the kernel's pitch along +x.
+def test_a_shifted_kernel_tilts_the_beam_by_the_matching_amount(
+    shift_pixels,
+) -> None:
+    """Shifting the kernel by n samples along +x must tilt the beam by the
+    linear phase that moves a spot n samples of the kernel's pitch along +x.
 
-    Pins the origin convention and the direction in a way the amplitude cannot hide.
-    The phase rises along the SLM's columns, by the predicted step per column.
+    Pins the origin convention and the direction in a way the amplitude cannot
+    hide. The phase rises along the SLM's columns, by the predicted step per
+    column.
     """
     reference = _delta_kernel_field(33, 0)
     shifted = _delta_kernel_field(33, shift_pixels)
@@ -333,11 +359,11 @@ def test_a_shifted_kernel_tilts_the_beam_by_the_matching_amount(shift_pixels) ->
     assert step == pytest.approx(predicted, rel=1e-3)
 
 
-def test_an_off_centre_kernel_moves_the_camera_image_the_way_it_points() -> None:
-    """The kernel is the point spread function on the camera. Its one sample sits 3
-    columns right of its centre and 2 rows above it. On a camera sampled at the
-    kernel's pitch, the image of a flat phase then sits 3 columns right of the
-    camera's centre and 2 rows above it.
+def test_an_off_centre_kernel_moves_the_camera_image_by_its_offset() -> None:
+    """The kernel is the point spread function on the camera. Its one sample
+    sits 3 columns right of its centre and 2 rows above it. On a camera sampled
+    at the kernel's pitch, the image of a flat phase then sits 3 columns right
+    of the camera's centre and 2 rows above it.
     """
     kernel_size = 15
     center = kernel_size // 2
@@ -368,15 +394,20 @@ def test_an_off_centre_kernel_moves_the_camera_image_the_way_it_points() -> None
 
 
 @pytest.mark.parametrize("kernel_size", [9, 11, 15], ids=["9", "11", "15"])
-def test_the_gaussian_seed_is_centred_on_the_sample_the_lens_uses(kernel_size) -> None:
+def test_the_gaussian_seed_is_centred_on_the_sample_the_lens_uses(
+    kernel_size,
+) -> None:
     """An off-centre kernel is a linear phase across the SLM plane.
 
-    ``odd_sample_count`` always returns an odd size, so the kernel has a centre sample.
-    The chirp-z that maps the kernel to the SLM plane centres it at ``size // 2``. The
-    seed is built on ``get_spatial_grid``, which has to centre it on the same sample. A
-    freshly built model then starts without a tilt.
+    ``odd_sample_count`` always returns an odd size, so the kernel has a centre
+    sample. The chirp-z that maps the kernel to the SLM plane centres it at
+    ``size // 2``. The seed is built on ``get_spatial_grid``, which has to
+    centre it on the same sample. A freshly built model then starts without a
+    tilt.
     """
-    module = PSFSLMField(focal_length=FOCAL_LENGTH, psf_extent=_extent_of(kernel_size))
+    module = PSFSLMField(
+        focal_length=FOCAL_LENGTH, psf_extent=_extent_of(kernel_size)
+    )
     module(_uniform_field())
 
     kernel = module.get_psf_kernel().detach().abs()
@@ -384,16 +415,18 @@ def test_the_gaussian_seed_is_centred_on_the_sample_the_lens_uses(kernel_size) -
 
     assert peak == (kernel_size // 2, kernel_size // 2)
     # Symmetric to the bit, so the kernel carries no tilt of its own.
-    assert float((kernel - torch.flip(kernel, dims=(-2, -1))).abs().max()) == 0.0
+    assert (
+        float((kernel - torch.flip(kernel, dims=(-2, -1))).abs().max()) == 0.0
+    )
 
 
 @pytest.mark.parametrize("camera_pitch", [10e-6, 20e-6], ids=["10um", "20um"])
 def test_the_kernel_is_sampled_at_the_intensity_nyquist_pitch_of_the_slm(
     camera_pitch,
 ) -> None:
-    """The pitch is ``lambda f / (2 L)`` along each axis, whatever the camera pitch of
-    the seed. The side is the odd number of samples that covers the extent. The SLM is
-    not square, so the two axes differ.
+    """The pitch is ``lambda f / (2 L)`` along each axis, whatever the camera
+    pitch of the seed. The side is the odd number of samples that covers the
+    extent. The SLM is not square, so the two axes differ.
     """
     resolution = (192, 256)
     waist = 60e-6
@@ -407,16 +440,20 @@ def test_the_kernel_is_sampled_at_the_intensity_nyquist_pitch_of_the_slm(
     module(_uniform_field(resolution))
 
     pitch = tuple(
-        WAVELENGTH * FOCAL_LENGTH / (2 * count * SLM_PIXEL_SIZE) for count in resolution
+        WAVELENGTH * FOCAL_LENGTH / (2 * count * SLM_PIXEL_SIZE)
+        for count in resolution
     )
     assert module.psf_pixel_size == pytest.approx(pitch, rel=1e-6)
-    # 600 um over pitches of 32.8 and 24.6 um, 18.3 and 24.4 samples, rounded up to odd.
+    # 600 um over pitches of 32.8 and 24.6 um, 18.3 and 24.4 samples, rounded
+    # up to odd.
     assert module.psf_kernel_size == (19, 25)
     assert tuple(module.get_psf_kernel().shape) == (19, 25)
 
 
 def _gaussian_spot(waist: float, pitch: float) -> torch.Tensor:
-    """The amplitude of a focal spot of ``waist`` on a camera crop of ten waists."""
+    """The amplitude of a focal spot of ``waist`` on a camera crop of ten
+    waists.
+    """
     side = odd_sample_count(10 * waist, pitch)
     axis = (torch.arange(side, dtype=torch.float64) - side // 2) * pitch
     grid_y, grid_x = torch.meshgrid(axis, axis, indexing="ij")
@@ -424,9 +461,11 @@ def _gaussian_spot(waist: float, pitch: float) -> torch.Tensor:
 
 
 @pytest.mark.parametrize("camera_pitch", [10e-6, 20e-6], ids=["10um", "20um"])
-def test_a_spot_at_the_camera_pitch_seeds_the_field_it_makes(camera_pitch) -> None:
-    """The spot is Gaussian, so its field is the conjugate Gaussian beam made by a
-    Gaussian kernel of the same waist.
+def test_a_spot_at_the_camera_pitch_seeds_the_field_it_makes(
+    camera_pitch,
+) -> None:
+    """The spot is Gaussian, so its field is the conjugate Gaussian beam made
+    by a Gaussian kernel of the same waist.
     """
     waist = 60e-6
     seeded = PSFSLMField(
@@ -436,7 +475,9 @@ def test_a_spot_at_the_camera_pitch_seeds_the_field_it_makes(camera_pitch) -> No
         init_psf_kernel_pixel_size=(camera_pitch, camera_pitch),
     )
     gaussian = PSFSLMField(
-        focal_length=FOCAL_LENGTH, psf_extent=10 * waist, psf_gaussian_waist=waist
+        focal_length=FOCAL_LENGTH,
+        psf_extent=10 * waist,
+        psf_gaussian_waist=waist,
     )
     seeded(_uniform_field())
     gaussian(_uniform_field())

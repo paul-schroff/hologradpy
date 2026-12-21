@@ -13,27 +13,27 @@ from hologradpy.utils import gpu_to_numpy
 
 
 class CroppingCamera(Camera):
-    """A native camera that renders whole sensor frames and crops them to its region
-    of interest.
+    """A native camera that renders whole sensor frames and crops them to its
+    region of interest.
 
-    A subclass implements :meth:`render_sensor_frame`. :meth:`get_image` renders and
-    crops one sensor frame per averaged frame, as on a real camera.
+    A subclass implements :meth:`render_sensor_frame`. :meth:`get_image`
+    renders and crops one sensor frame per averaged frame, as on a real camera.
 
-    A camera built with ``gain_bounds`` sets its gain. Every gain applied is recorded
-    in :attr:`requested_gains`. A subclass renders its counts from
+    A camera built with ``gain_bounds`` sets its gain. Every gain applied is
+    recorded in :attr:`requested_gains`. A subclass renders its counts from
     :meth:`get_equivalent_exposure`, so the gain scales them.
 
     Args:
         sensor_resolution: The ``(height, width)`` of the sensor.
         max_pixel_value: The largest count a pixel reports.
-        exposure_bounds: The ``(min, max)`` exposure in seconds, or None for a camera
-            that states no bounds.
+        exposure_bounds: The ``(min, max)`` exposure in seconds, or None for a
+            camera that states no bounds.
         exposure_s: The starting exposure in seconds.
-        gain_bounds: The ``(min, max)`` gain in dB, or None for a camera whose gain
-            cannot be set.
+        gain_bounds: The ``(min, max)`` gain in dB, or None for a camera whose
+            gain cannot be set.
         gain: The starting gain in dB.
-        gain_step: The step in dB that every gain is rounded to, or None to apply each
-            gain as asked.
+        gain_step: The step in dB that every gain is rounded to, or None to
+            apply each gain as asked.
     """
 
     def __init__(
@@ -47,7 +47,10 @@ class CroppingCamera(Camera):
         gain: float = 0.0,
         gain_step: float | None = None,
     ) -> None:
-        self._sensor_resolution = (int(sensor_resolution[0]), int(sensor_resolution[1]))
+        self._sensor_resolution = (
+            int(sensor_resolution[0]),
+            int(sensor_resolution[1]),
+        )
         self._max_pixel_value = int(max_pixel_value)
         self._exposure_bounds = (
             None
@@ -82,7 +85,9 @@ class CroppingCamera(Camera):
 
     @property
     def exposure_bounds(self) -> tuple[float, float] | None:
-        """The ``(min, max)`` exposure in seconds, or None if the camera states none."""
+        """The ``(min, max)`` exposure in seconds, or None if the camera states
+        none.
+        """
         return self._exposure_bounds
 
     @property
@@ -104,13 +109,15 @@ class CroppingCamera(Camera):
         return self._exposure_s
 
     def _set_exposure(self, exposure: float) -> None:
-        """Apply the exposure in seconds, which the camera base keeps in the bounds."""
+        """Apply the exposure in seconds, which the camera base keeps in the
+        bounds.
+        """
         self._exposure_s = float(exposure)
 
     @property
     def gain_bounds(self) -> tuple[float, float] | None:
-        """The ``(min, max)`` gain in dB, or None for a camera whose gain cannot be
-        set.
+        """The ``(min, max)`` gain in dB, or None for a camera whose gain
+        cannot be set.
         """
         return self._gain_bounds
 
@@ -151,10 +158,12 @@ class CroppingCamera(Camera):
 class StrictSimulatedCamera(SimulatedCameraTorch):
     """The simulated camera, held to the camera contract.
 
-    It adds two rules to :class:`~hologradpy.hardware.camera.SimulatedCameraTorch`.
+    It adds two rules to
+    :class:`~hologradpy.hardware.camera.SimulatedCameraTorch`.
 
     - An exposure outside :attr:`exposure_search_bounds` raises ``ValueError``.
-    - :meth:`get_image` rounds and clips each frame to integer counts in ``uint16``.
+    - :meth:`get_image` rounds and clips each frame to integer counts in
+      ``uint16``.
 
     Args:
         *args: Passed on to :class:`SimulatedCameraTorch`.
@@ -186,7 +195,8 @@ class StrictSimulatedCamera(SimulatedCameraTorch):
         super().set_exposure(exposure)
 
     def _get_image(self) -> NDArray:
-        """Capture one frame of integer counts, reoriented and cropped to the region.
+        """Capture one frame of integer counts, reoriented and cropped to the
+        region.
 
         Returns:
             NDArray: The ``uint16`` frame.
@@ -196,4 +206,6 @@ class StrictSimulatedCamera(SimulatedCameraTorch):
     def _capture_counts(self) -> NDArray[np.uint16]:
         """Capture one raw frame, rounded and clipped to integer counts."""
         counts = gpu_to_numpy(self._capture_frame())
-        return np.clip(np.rint(counts), 0, self.max_pixel_value).astype(np.uint16)
+        return np.clip(np.rint(counts), 0, self.max_pixel_value).astype(
+            np.uint16
+        )

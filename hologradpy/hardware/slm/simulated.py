@@ -22,17 +22,18 @@ class SimulatedSLMTorch(SLM):
     """A native HoloGradPy SLM backed by a differentiable :class:`VirtualSLM`.
 
     Implements the :class:`~hologradpy.hardware.slm.SLM` interface directly (no
-    slmsuite base). ``set_phase`` converts the desired optical phase to whole gray
-    levels through the phase response, as for a hardware SLM. The virtual SLM then
-    shows those levels, so the simulation sees the same discretized pattern as the
-    hardware. The simulated SLM shows each pattern at once, and ``settle_time`` is
-    only recorded for ``SLMData``. The phase response is a straight line reaching one
-    cycle at full scale, until :meth:`load_phase_response` takes another.
+    slmsuite base). ``set_phase`` converts the desired optical phase to whole
+    gray levels through the phase response, as for a hardware SLM. The virtual
+    SLM then shows those levels, so the simulation sees the same discretized
+    pattern as the hardware. The simulated SLM shows each pattern at once, and
+    ``settle_time`` is only recorded for ``SLMData``. The phase response is a
+    straight line reaching one cycle at full scale, until
+    :meth:`load_phase_response` takes another.
 
     ``pixel_crosstalk`` adds fringing fields between neighbouring pixels to
     :attr:`virtual_slm`, and so to every model that shares it.
-    :meth:`VirtualSLM.from_slm` copies only the pixel pitch and the phase response, so
-    a model built from this SLM carries no crosstalk.
+    :meth:`VirtualSLM.from_slm` copies only the pixel pitch and the phase
+    response, so a model built from this SLM carries no crosstalk.
     """
 
     def __init__(
@@ -48,7 +49,9 @@ class SimulatedSLMTorch(SLM):
 
         self.input_geometry = input_geometry
         self.name = str(name)
-        self._resolution: tuple[int, int] = as_resolution(input_geometry.resolution)
+        self._resolution: tuple[int, int] = as_resolution(
+            input_geometry.resolution
+        )
         pitch = input_geometry.pixel_size.reshape(2)
         self._pixel_size = (float(pitch[0]), float(pitch[1]))
         self._wavelength = float(input_geometry.wavelength)
@@ -104,9 +107,9 @@ class SimulatedSLMTorch(SLM):
     def load_phase_response(self, response: PhaseResponse | None) -> None:
         """Take the gray level to phase response of the simulated SLM.
 
-        The displayed levels stay, and their phase follows the new response. The
-        response therefore changes the simulated optics as well as the conversion of
-        every later phase.
+        The displayed levels stay, and their phase follows the new response.
+        The response therefore changes the simulated optics as well as the
+        conversion of every later phase.
 
         Args:
             response: The response at the SLM's bit depth. None returns to the
@@ -134,13 +137,13 @@ class SimulatedSLMTorch(SLM):
 
         Raises:
             TypeError: ``levels`` are not integers.
-            ValueError: ``levels`` are not the SLM's shape, or lie outside the range
-                from 0 to ``2**bitdepth - 1``.
+            ValueError: ``levels`` are not the SLM's shape, or lie outside the
+                range from 0 to ``2**bitdepth - 1``.
         """
         checked = self._checked_levels(levels)
 
-        # The virtual SLM is lazily initialized. Make sure its state exists even if no
-        # image has been captured yet.
+        # The virtual SLM is lazily initialized. Make sure its state exists
+        # even if no image has been captured yet.
         if not self.virtual_slm.initialized:
             self.virtual_slm.initialize_for_slm_plane(self.input_geometry)
         self._display = checked

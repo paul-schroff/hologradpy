@@ -15,11 +15,11 @@ def transformed_curvature(
 ) -> tuple[float, float, float]:
     """The coefficients a quadratic phase has once it is Fourier transformed.
 
-    The transform of a quadratic phase is another quadratic phase. Writing it as
-    ``rho^T A rho`` with ``A = [[Dx, C/2], [C/2, Dy]]``, the transform of
-    ``exp(i rho^T A rho)`` carries ``-A^-1 / 4`` in place of ``A``. Inverting like
-    that means a curvature that is strong in one domain is weak in the other, which is
-    what the method relies on.
+    The transform of a quadratic phase is another quadratic phase. Writing it
+    as ``rho^T A rho`` with ``A = [[Dx, C/2], [C/2, Dy]]``, the transform of
+    ``exp(i rho^T A rho)`` carries ``-A^-1 / 4`` in place of ``A``. Inverting
+    like that means a curvature that is strong in one domain is weak in the
+    other, which is what the method relies on.
 
     Args:
         curvature: ``(Dx, C, Dy)`` in radians per sample squared.
@@ -28,15 +28,16 @@ def transformed_curvature(
         tuple[float, float, float]: The transformed ``(Dx, C, Dy)``.
 
     Raises:
-        ValueError: The quadratic form is degenerate, which leaves it with no inverse.
+        ValueError: The quadratic form is degenerate, which leaves it with no
+            inverse.
     """
     curvature_x, cross, curvature_y = curvature
     determinant = curvature_x * curvature_y - cross**2 / 4
     if determinant == 0:
         raise ValueError(
-            "A quadratic phase with Dx * Dy == C**2 / 4 is one dimensional, so it has "
-            "no two dimensional transform. Rotate it onto an axis and transform along "
-            "that axis instead."
+            "A quadratic phase with Dx * Dy == C**2 / 4 is one dimensional, "
+            "so it has no two dimensional transform. Rotate it onto an axis "
+            "and transform along that axis instead."
         )
     return (
         -curvature_y / (4 * determinant),
@@ -48,7 +49,8 @@ def transformed_curvature(
 def _centered_index_grid(
     resolution: tuple[int, int], device: torch.device
 ) -> tuple[Tensor, Tensor]:
-    """The centred indices of a grid, as a ``(column, row)`` pair of float64 grids.
+    """The centred indices of a grid, as a ``(column, row)`` pair of float64
+    grids.
 
     Args:
         resolution: ``(height, width)`` of the grid.
@@ -67,18 +69,20 @@ def _centered_index_grid(
 
 
 class SemiAnalyticalFourierTransform(FourierBase):
-    """The DFT of a field carrying a quadratic phase, without sampling that phase.
+    """The DFT of a field carrying a quadratic phase, without sampling that
+    phase.
 
-    A field with a strong wavefront curvature needs a large number of samples before its
-    phase is resolved. Splitting the field as ``V = U exp(i psi_q)`` with
-    ``psi_q = Dx c^2 + C c r + Dy r^2`` leaves a residual ``U`` that is smooth, and the
-    quadratic factor is carried analytically, so the samples only have to resolve ``U``.
-    Here ``c`` and ``r`` are the column and the row offset of a sample from the centre
-    of the grid, with ``r`` growing down the rows.
+    A field with a strong wavefront curvature needs a large number of samples
+    before its phase is resolved. Splitting the field as ``V = U exp(i psi_q)``
+    with ``psi_q = Dx c^2 + C c r + Dy r^2`` leaves a residual ``U`` that is
+    smooth, and the quadratic factor is carried analytically, so the samples
+    only have to resolve ``U``. Here ``c`` and ``r`` are the column and the row
+    offset of a sample from the centre of the grid, with ``r`` growing down the
+    rows.
 
-    The method is the implementation of Z. Wang, S. Zhang, O. Baladron-Zorita, C.
-    Hellmann and F. Wyrowski, "Application of the semi-analytical Fourier transform to
-    electromagnetic modeling", Opt. Express 27, 15335 (2019),
+    The method is the implementation of Z. Wang, S. Zhang, O. Baladron-Zorita,
+    C. Hellmann and F. Wyrowski, "Application of the semi-analytical Fourier
+    transform to electromagnetic modeling", Opt. Express 27, 15335 (2019),
     https://doi.org/10.1364/OE.27.015335.
     """
 
@@ -93,18 +97,19 @@ class SemiAnalyticalFourierTransform(FourierBase):
         """
         Args:
             resolution: ``(height, width)`` of the residual field.
-            curvature: ``(Dx, C, Dy)`` of the phase being carried, in radians per
-                sample squared.
-            inverse: Sum with ``exp(+i k.x)``, the sign of the leg that comes back
-                from a spectrum to a plane. Completing the square leaves
+            curvature: ``(Dx, C, Dy)`` of the phase being carried, in radians
+                per sample squared.
+            inverse: Sum with ``exp(+i k.x)``, the sign of the leg that comes
+                back from a spectrum to a plane. Completing the square leaves
                 ``(x + m)`` in place of ``(x - m)``, so the same convolution is
                 read the other way up and nothing else changes.
             device: Where to build the chirp, the CPU for None.
-            dtype: Complex dtype to hold the chirp buffers in. Defaults to 
+            dtype: Complex dtype to hold the chirp buffers in. Defaults to
                 ``complex128``.
 
         Raises:
-            ValueError: The curvature is degenerate. See :func:`transformed_curvature`.
+            ValueError: The curvature is degenerate. See
+                :func:`transformed_curvature`.
         """
         transformed_curvature(curvature)  # Refuses a degenerate form up front.
         device = resolve_device(device)
@@ -132,9 +137,9 @@ class SemiAnalyticalFourierTransform(FourierBase):
                 + curvature_y * grid_y**2
             )
         )
-        # Kept in the transform's own bin order. A shift is a permutation, so it
-        # passes through the pointwise product, and doing it once here leaves the
-        # two convolution transforms with no shifting to do at all.
+        # Kept in the transform's own bin order. A shift is a permutation, so
+        # it passes through the pointwise product, and doing it once here
+        # leaves the two convolution transforms with no shifting to do at all.
         chirp_spectrum = fftshift(fft_2d(chirp), dim=(-2, -1))
 
         out_x, out_y = self._lattice()
@@ -151,22 +156,29 @@ class SemiAnalyticalFourierTransform(FourierBase):
             chirp_spectrum = chirp_spectrum.to(dtype)
             residual_phase = residual_phase.to(dtype)
 
-        self.register_buffer("_chirp_spectrum", chirp_spectrum, persistent=False)
+        self.register_buffer(
+            "_chirp_spectrum", chirp_spectrum, persistent=False
+        )
         self._chirp_spectrum: Tensor
-        self.register_buffer("_residual_phase", residual_phase, persistent=False)
+        self.register_buffer(
+            "_residual_phase", residual_phase, persistent=False
+        )
         self._residual_phase: Tensor
 
     def _lattice(self) -> tuple[Tensor, Tensor]:
-        """The integer lattice the output is indexed by, as a ``(column, row)`` pair."""
+        """The integer lattice the output is indexed by, as a ``(column, row)``
+        pair.
+        """
         return _centered_index_grid(self.resolution, self.device)
 
     def _convolve(self, padded: Tensor, spectrum: Tensor) -> Tensor:
-        """Convolve a padded field with a chirp held in bin order. No fftshifts are
-        applied.
+        """Convolve a padded field with a chirp held in bin order. No fftshifts
+        are applied.
 
         Args:
             padded: The field, centred on the padded grid.
-            spectrum: The chirp's spectrum, in the same bin order the transforms use.
+            spectrum: The chirp's spectrum, in the same bin order the
+                transforms use.
 
         Returns:
             Tensor: The convolution, offset by half the padded grid.
@@ -177,10 +189,10 @@ class SemiAnalyticalFourierTransform(FourierBase):
     def _reflected_corner(self) -> tuple[int, int]:
         """Where the output window sits once the convolution has been flipped.
 
-        The convolution is wanted at ``-m``, and flipping an axis of length ``L``
-        sends ``i`` to ``L - 1 - i``, which is half a sample off the centre an even
-        axis has. So this is the centred corner :func:`to_canvas` would pick, moved
-        one sample for each even axis.
+        The convolution is wanted at ``-m``, and flipping an axis of length
+        ``L`` sends ``i`` to ``L - 1 - i``, which is half a sample off the
+        centre an even axis has. So this is the centred corner
+        :func:`to_canvas` would pick, moved one sample for each even axis.
         """
         height, width = self.resolution
         return (
@@ -208,7 +220,8 @@ class SemiAnalyticalFourierTransform(FourierBase):
         """How far the sample points reach, as a fraction of one period.
 
         Returns:
-            tuple[float, float]: ``max|k| / pi`` along the columns and along the rows.
+            tuple[float, float]: ``max|k| / pi`` along the columns and along
+            the rows.
         """
         frequencies = self.frequencies
         return (
@@ -217,11 +230,13 @@ class SemiAnalyticalFourierTransform(FourierBase):
         )
 
     def forward(self, input: Tensor) -> Tensor:
-        """Transform a residual field, returning the transform of it times the chirp.
+        """Transform a residual field, returning the transform of it times the
+        chirp.
 
         Args:
-            input: The residual ``U``, on the transform's resolution. The quadratic
-                phase is supplied at construction, so leave it out of this.
+            input: The residual ``U``, on the transform's resolution. The
+                quadratic phase is supplied at construction, so leave it out of
+                this.
 
         Returns:
             Tensor: The transform on the lattice :attr:`frequencies`.

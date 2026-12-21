@@ -1,5 +1,6 @@
-"""The fits of a zeroth-order calibration: the missed field on every pixel, then the
-kernel of the field no hologram changes and the weight of the light at the wraps.
+"""The fits of a zeroth-order calibration: the missed field on every pixel,
+then the kernel of the field no hologram changes and the weight of the light at
+the wraps.
 """
 
 from __future__ import annotations
@@ -16,8 +17,8 @@ from ...optimization import solve_linear_least_squares
 def probe_phase(
     phase: Tensor, corrective: Tensor, amplitude: float, piston: float
 ) -> Tensor:
-    """The phase of the sum of a hologram and a replica of the beam, as Eq. 9 of
-    Cerioni et al. (arXiv:2601.20376) displays it.
+    """The phase of the sum of a hologram and a replica of the beam, as Eq. 9
+    of Cerioni et al. (arXiv:2601.20376) displays it.
 
     Args:
         phase: The hologram's phase in radians.
@@ -29,14 +30,15 @@ def probe_phase(
         Tensor: The displayed phase in radians.
     """
     return torch.angle(
-        torch.exp(1j * phase) + amplitude * torch.exp(1j * (corrective + piston))
+        torch.exp(1j * phase)
+        + amplitude * torch.exp(1j * (corrective + piston))
     )
 
 
 @dataclass
 class MissedField:
-    """The field the model misses on every pixel of a region, and the intensity that
-    interferes with nothing there.
+    """The field the model misses on every pixel of a region, and the intensity
+    that interferes with nothing there.
 
     Attributes:
         field: The complex field, zero where it was not resolved.
@@ -56,27 +58,30 @@ def fit_missed_field(
     valid: Tensor | None = None,
     contrast: float = 1e-3,
 ) -> MissedField:
-    """The field the model misses and the floor, from frames of probes that change the
-    model's field.
+    """The field the model misses and the floor, from frames of probes that
+    change the model's field.
 
-    On every pixel, ``I_k = |M_k + U|^2 + F`` is linear in ``|U|^2 + F``, ``Re U`` and
-    ``Im U``, given the model's field ``M_k`` of probe ``k``. A least-squares solve over
-    the probes gives ``U`` and ``F`` there. A pixel is left out when the model's fields
-    of the probes vary there by less than ``contrast`` of their largest variation in
-    the region, since the probes do not resolve it. A pixel with fewer valid
-    measurements than the three unknowns is left out as well.
+    On every pixel, ``I_k = |M_k + U|^2 + F`` is linear in ``|U|^2 + F``,
+    ``Re U`` and ``Im U``, given the model's field ``M_k`` of probe ``k``. A
+    least-squares solve over the probes gives ``U`` and ``F`` there. A pixel is
+    left out when the model's fields of the probes vary there by less than
+    ``contrast`` of their largest variation in the region, since the probes do
+    not resolve it. A pixel with fewer valid measurements than the three
+    unknowns is left out as well.
 
     Args:
         frames: The frames, in the model's units, ``(K, H, W)``.
         model_fields: The model's fields of the same probes, ``(K, H, W)``.
         region: True on the pixels to solve, ``(H, W)``.
-        valid: True on the measurements to use, ``(K, H, W)``, or None for all. An
-            overexposed pixel of a frame is left out of the solve of that pixel.
-        contrast: The smallest variation that resolves a pixel, as a fraction of the
-            largest in the region.
+        valid: True on the measurements to use, ``(K, H, W)``, or None for all.
+            An overexposed pixel of a frame is left out of the solve of that
+            pixel.
+        contrast: The smallest variation that resolves a pixel, as a fraction
+            of the largest in the region.
 
     Returns:
-        MissedField: The field, the floor and the resolved pixels, on the frames' grid.
+        MissedField: The field, the floor and the resolved pixels, on the
+        frames' grid.
     """
     rows, columns = torch.nonzero(region, as_tuple=True)
     intensity = frames[:, rows, columns].double()
@@ -86,15 +91,21 @@ def fit_missed_field(
         if valid is None
         else valid[:, rows, columns].to(intensity.dtype)
     )
-    design = torch.stack(
-        [torch.ones_like(model.real), 2 * model.real, 2 * model.imag], dim=-1
-    ) * weight[..., None]
+    design = (
+        torch.stack(
+            [torch.ones_like(model.real), 2 * model.real, 2 * model.imag],
+            dim=-1,
+        )
+        * weight[..., None]
+    )
     right_hand_side = (intensity - model.abs().square()) * weight
     solution = torch.linalg.lstsq(
         design.permute(1, 0, 2), right_hand_side.T[..., None]
     ).solution[..., 0]
     variation = (model - model.mean(dim=0)).abs().amax(dim=0)
-    resolved = (variation > contrast * variation.max()) & (weight.sum(dim=0) >= 3)
+    resolved = (variation > contrast * variation.max()) & (
+        weight.sum(dim=0) >= 3
+    )
     pixel_field = torch.complex(solution[:, 1], solution[:, 2])
     pixel_floor = solution[:, 0] - pixel_field.abs().square()
 
@@ -116,8 +127,8 @@ class KernelFit:
     Attributes:
         kernel: The image-plane kernel of the field no hologram changes.
         wrap_weight: The field scattered at one wrapped edge.
-        relative_residual: The norm of what the two leave of the measured fields, over
-            the norm of the measured fields.
+        relative_residual: The norm of what the two leave of the measured
+            fields, over the norm of the measured fields.
     """
 
     kernel: Tensor
@@ -132,16 +143,17 @@ def fit_kernel_and_wrap_weight(
     kernel_focal_field: Callable[[Tensor], Tensor],
     kernel_focal_field_adjoint: Callable[[Tensor], Tensor],
 ) -> KernelFit:
-    """Fit ``U_g = L(K) + w G_g`` to the fields measured with every grating ``g``.
+    """Fit ``U_g = L(K) + w G_g`` to the fields measured with every grating
+    ``g``.
 
-    ``L(K)`` is the focal field of the kernel, the same for every grating, and ``G_g``
-    the focal field of the beam on the wrapped edges of that grating's probes. The
-    weight ``w`` is eliminated. The kernel is fitted to the measured fields and to the
-    wrap fields by
+    ``L(K)`` is the focal field of the kernel, the same for every grating, and
+    ``G_g`` the focal field of the beam on the wrapped edges of that grating's
+    probes. The weight ``w`` is eliminated. The kernel is fitted to the
+    measured fields and to the wrap fields by
     :func:`~hologradpy.optimization.levenberg_marquardt.solve_linear_least_squares`,
-    and ``w`` is the ratio of the parts of the two that the kernel leaves. The kernel
-    and one complex number have curvatures far apart, which this leaves out of the
-    solve.
+    and ``w`` is the ratio of the parts of the two that the kernel leaves. The
+    kernel and one complex number have curvatures far apart, which this leaves
+    out of the solve.
 
     Args:
         measured: The measured fields ``U_g``, ``(G, H, W)``.

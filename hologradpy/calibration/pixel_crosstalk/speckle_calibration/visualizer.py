@@ -16,7 +16,10 @@ from ....visualizer import (
     PlotLayout,
     foreground_color,
 )
-from ...speckle.visualizer import SpeckleVisualizationDataBase, SpeckleVisualizerBase
+from ...speckle.visualizer import (
+    SpeckleVisualizationDataBase,
+    SpeckleVisualizerBase,
+)
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
@@ -26,14 +29,17 @@ if TYPE_CHECKING:
 @record_type("pixel_crosstalk_visualization")
 @dataclass
 class CrosstalkVisualizationData(SpeckleVisualizationDataBase):
-    """Everything :class:`CrosstalkSpeckleCalibrator` records for visualization.
+    """Everything :class:`CrosstalkSpeckleCalibrator` records for
+    visualization.
 
-    The fields of :class:`SpeckleVisualizationDataBase` feed the shared speckle panels.
+    The fields of :class:`SpeckleVisualizationDataBase` feed the shared speckle
+    panels.
 
     ``kernel`` is what this fit recovered, on the sub-pixel grid, and
-    ``upscale_factor`` says how many of its samples span one SLM pixel, which is what
-    turns a sample index into a position. ``injected_kernel`` is the kernel the bench
-    was built with, recorded only when the calibration ran against simulated hardware.
+    ``upscale_factor`` says how many of its samples span one SLM pixel, which
+    is what turns a sample index into a position. ``injected_kernel`` is the
+    kernel the bench was built with, recorded only when the calibration ran
+    against simulated hardware.
     """
 
     upscale_factor: int = 1
@@ -53,8 +59,8 @@ class CrosstalkVisualizer(SpeckleVisualizerBase):
     def default_layout(self) -> PlotLayout:
         roi_aspect = self._aspect(self._require("measured_roi"))
 
-        # The default left / bottom margins assume image cells, which carry no tick
-        # labels. Widen them so the line axes' labels fit.
+        # The default left / bottom margins assume image cells, which carry no
+        # tick labels. Widen them so the line axes' labels fit.
         layout = PlotLayout(column_width=3.6, margins=(1.0, 0.15, 0.5, 0.5))
         layout.add_row(self._dataset_cells())
         layout.add_row(
@@ -70,7 +76,9 @@ class CrosstalkVisualizer(SpeckleVisualizerBase):
                 GridCell("profile", aspect="auto", height=2.6),
             ]
         )
-        layout.add_row([GridCell("loss", colspan=3, aspect="auto", height=2.2)])
+        layout.add_row(
+            [GridCell("loss", colspan=3, aspect="auto", height=2.2)]
+        )
         return layout
 
     def panels(self) -> dict[str, Panel]:
@@ -87,8 +95,8 @@ class CrosstalkVisualizer(SpeckleVisualizerBase):
             "predicted": self._image_panel(
                 predicted, "predicted speckle (ROI)", vmax=roi_vmax
             ),
-            # Both are normalized to unit sum, exactly as the loss compares them, so
-            # this is the mismatch the fit is still paying for.
+            # Both are normalized to unit sum, exactly as the loss compares
+            # them, so this is the mismatch the fit is still paying for.
             "residual": self._difference_panel(
                 residual,
                 "measured - predicted",
@@ -130,9 +138,10 @@ class CrosstalkVisualizer(SpeckleVisualizerBase):
     def _profile_panel(self, axs: Axes) -> None:
         """Cuts through the center of the kernel, along each axis.
 
-        Plotted in SLM pixels so the reach can be read straight off, with the injected
-        kernel behind it when the bench had one. The two cuts differ only for a model
-        that lets them, so a symmetric fit draws them on top of each other.
+        Plotted in SLM pixels so the reach can be read straight off, with the
+        injected kernel behind it when the bench had one. The two cuts differ
+        only for a model that lets them, so a symmetric fit draws them on top
+        of each other.
         """
         assert isinstance(self.data, CrosstalkVisualizationData)
         kernel = np.asarray(self._require("kernel"), dtype=float)
@@ -183,12 +192,13 @@ class CrosstalkVisualizer(SpeckleVisualizerBase):
         )
 
     def render_comparison(self, **kwargs) -> Figure:
-        """Draw the recovered kernel against the one that was injected. Only possible
-        for a calibration run against simulated hardware.
+        """Draw the recovered kernel against the one that was injected. Only
+        possible for a calibration run against simulated hardware.
 
         Raises:
-            RuntimeError: If the payload carries no injected kernel, which means the
-                calibration ran against a camera that could not supply one.
+            RuntimeError: If the payload carries no injected kernel, which
+                means the calibration ran against a camera that could not
+                supply one.
         """
         return self.render(
             layout=self._comparison_layout(),
@@ -201,22 +211,24 @@ class CrosstalkVisualizer(SpeckleVisualizerBase):
         assert isinstance(self.data, CrosstalkVisualizationData)
         if self.data.injected_kernel is None:
             raise RuntimeError(
-                "This calibration carries no injected kernel to compare against, so it "
-                "did not run on simulated hardware. Only a camera exposing "
-                "'static_crosstalk_kernel' can supply one."
+                "This calibration carries no injected kernel to compare "
+                "against, so it did not run on simulated hardware. Only a "
+                "camera exposing 'static_crosstalk_kernel' can supply one."
             )
 
         recovered = np.asarray(self._require("kernel"), dtype=float)
         injected = np.asarray(self.data.injected_kernel, dtype=float)
         if recovered.shape != injected.shape:
             raise RuntimeError(
-                f"The recovered kernel is {recovered.shape} and the injected one "
-                f"{injected.shape}, so they were built on different grids and cannot "
-                "be compared. Fit with the upscale_factor and extent the bench uses."
+                f"The recovered kernel is {recovered.shape} and the injected "
+                f"one {injected.shape}, so they were built on different grids "
+                "and cannot be compared. Fit with the upscale_factor and "
+                "extent the bench uses."
             )
 
-        # Both to unit sum, since only the shape of the kernel is recoverable: a scaled
-        # kernel is the same optics with a different overall phase offset.
+        # Both to unit sum, since only the shape of the kernel is recoverable:
+        # a scaled kernel is the same optics with a different overall phase
+        # offset.
         return self._normalized(recovered), self._normalized(injected)
 
     def _comparison_layout(self) -> PlotLayout:
@@ -228,7 +240,9 @@ class CrosstalkVisualizer(SpeckleVisualizerBase):
                 GridCell("difference", aspect="equal", colorbar=True),
             ]
         )
-        layout.add_row([GridCell("profile", colspan=3, aspect="auto", height=2.6)])
+        layout.add_row(
+            [GridCell("profile", colspan=3, aspect="auto", height=2.6)]
+        )
         return layout
 
     def _comparison_panels(self) -> dict[str, Panel]:

@@ -1,4 +1,6 @@
-"""Tests for the models of profile_beam's window, which run without a window."""
+"""Tests for the models of profile_beam's window, which run without a
+window.
+"""
 
 from __future__ import annotations
 
@@ -11,8 +13,8 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
-# The beam profiler needs pyqtgraph 0.14 or later. Without a Qt binding, pyqtgraph
-# raises ImportError.
+# The beam profiler needs pyqtgraph 0.14 or later. Without a Qt binding,
+# pyqtgraph raises ImportError.
 pytest.importorskip("pyqtgraph", minversion="0.14", exc_type=ImportError)
 
 from hologradpy.beam_profiler.cameras import _Cameras
@@ -39,7 +41,12 @@ from hologradpy.hardware import Camera, CameraOrientation
 from hologradpy.hardware.camera import CameraData
 from hologradpy.profiles.gaussian import GaussianBeam
 from hologradpy.roi import ROI
-from tests.beam_profiler_fakes import FULL_SCALE, SENSOR, SpotCamera, TurningCamera
+from tests.beam_profiler_fakes import (
+    FULL_SCALE,
+    SENSOR,
+    SpotCamera,
+    TurningCamera,
+)
 
 PITCH = (1e-6, 1e-6)
 # The geometry of the frames: the fake cameras' sensor, at 1 um pitch.
@@ -53,14 +60,18 @@ GEOMETRY = CameraData(
     roi=ROI(0, 0, *SENSOR),
     orientation=np.eye(2, 3),
 )
-LIMITS = _FitLimits(peak_fraction=_PEAK_FRACTION, box_radii=_BOX_RADII, rms_width=None)
+LIMITS = _FitLimits(
+    peak_fraction=_PEAK_FRACTION, box_radii=_BOX_RADII, rms_width=None
+)
 # The (column, row) of the spot.
 SPOT = (80.3, 60.6)
 
 
-def _spot_frame(column: float = SPOT[0], row: float = SPOT[1]) -> NDArray[np.float64]:
-    """A frame of the sensor with a round spot at ``(column, row)``, 8 px in 1/e^2
-    radius, with a peak of 800 counts on a background of 20 counts.
+def _spot_frame(
+    column: float = SPOT[0], row: float = SPOT[1]
+) -> NDArray[np.float64]:
+    """A frame of the sensor with a round spot at ``(column, row)``, 8 px in
+    1/e^2 radius, with a peak of 800 counts on a background of 20 counts.
     """
     rows, columns = np.mgrid[0 : SENSOR[0], 0 : SENSOR[1]]
     spot = np.exp(-2 * ((columns - column) ** 2 + (rows - row) ** 2) / 8.0**2)
@@ -68,13 +79,17 @@ def _spot_frame(column: float = SPOT[0], row: float = SPOT[1]) -> NDArray[np.flo
 
 
 def _ring(x, y, amplitude=500.0, radius=30.0, width=8.0):
-    """A fit function of the user's: a ring around the Gaussian fit's centre."""
+    """A fit function of the user's: a ring around the Gaussian fit's
+    centre.
+    """
     return amplitude * np.exp(-2 * ((np.hypot(x, y) - radius) / width) ** 2)
 
 
 @contextmanager
 def _opened(camera: Camera) -> Iterator[_Cameras]:
-    """Open ``camera`` as the window's only camera, and close it when the block ends."""
+    """Open ``camera`` as the window's only camera, and close it when the block
+    ends.
+    """
     cameras = _Cameras(camera)
     cameras.open(cameras.name)
     try:
@@ -141,7 +156,10 @@ def test_a_change_of_fit_starts_at_the_box_centre():
 
     assert tracker.fit == "Top hat"
     assert tracker.beam is None
-    assert tracker.fit_switch_start == ((left + right - 1) / 2, (top + bottom - 1) / 2)
+    assert tracker.fit_switch_start == (
+        (left + right - 1) / 2,
+        (top + bottom - 1) / 2,
+    )
 
 
 def test_a_change_to_or_from_a_function_keeps_the_gaussian_beam():
@@ -188,9 +206,17 @@ def test_the_tracker_lists_each_fits_parameters_and_recorded_numbers():
     tracker.choose("Ring")
 
     assert tracker.function is tracker.functions["Ring"]
-    assert tracker.recorded_keys() == _OWN_KEYS + ("amplitude", "radius", "width")
+    assert tracker.recorded_keys() == _OWN_KEYS + (
+        "amplitude",
+        "radius",
+        "width",
+    )
     # A function starts at its defaults.
-    assert tracker.values["Ring"] == {"amplitude": 500.0, "radius": 30.0, "width": 8.0}
+    assert tracker.values["Ring"] == {
+        "amplitude": 500.0,
+        "radius": 30.0,
+        "width": 8.0,
+    }
 
 
 def test_loaded_parameters_are_held_at_their_values():
@@ -273,7 +299,10 @@ def test_a_turn_returns_the_orientations_and_turns_the_geometry():
     with _opened(camera) as cameras:
         before, after = cameras.reorient(CameraOrientation("90"))
 
-        assert (before, after) == (CameraOrientation(), CameraOrientation("90"))
+        assert (before, after) == (
+            CameraOrientation(),
+            CameraOrientation("90"),
+        )
         assert cameras.geometry.resolution == SENSOR[::-1]
 
     assert camera.orientation == CameraOrientation()
@@ -289,7 +318,7 @@ def test_a_camera_that_cannot_turn_keeps_its_geometry():
         assert cameras.geometry is geometry
 
 
-def test_a_reopened_camera_takes_the_turn_and_the_exposure_and_keeps_the_geometry():
+def test_reopening_sets_the_turn_and_exposure_and_keeps_the_geometry():
     camera = TurningCamera()
     with _opened(camera) as cameras:
         geometry = cameras.geometry
@@ -376,7 +405,11 @@ def test_a_markers_file_reads_back_as_it_was_written(tmp_path):
 
 def test_a_markers_file_without_boxes_or_times_ticks_the_boxes(tmp_path):
     path = tmp_path / "markers.json"
-    entry = {"description": "spot", "x_micrometres": 10.0, "y_micrometres": -5.0}
+    entry = {
+        "description": "spot",
+        "x_micrometres": 10.0,
+        "y_micrometres": -5.0,
+    }
     path.write_text(json.dumps({"markers": [entry]}), encoding="utf-8")
 
     (marker,) = _read_markers(path)
@@ -389,7 +422,13 @@ def test_a_markers_file_without_boxes_or_times_ticks_the_boxes(tmp_path):
 @pytest.mark.parametrize(
     "markers",
     [
-        [{"description": "spot", "x_micrometres": "nan", "y_micrometres": 0.0}],
+        [
+            {
+                "description": "spot",
+                "x_micrometres": "nan",
+                "y_micrometres": 0.0,
+            }
+        ],
         [{"description": "spot", "x_micrometres": 0.0}],
         ["spot"],
     ],
@@ -415,7 +454,9 @@ def test_the_markers_move_with_the_image_on_a_turn():
     # rot90 takes the pixel at (column, row) to (row, width - 1 - column).
     (marker,) = marker_list.markers
     assert (marker.x, marker.y) == pytest.approx(
-        pixel_to_metres((70.0, SENSOR[1] - 1 - 100.0), camera.pixel_size, SENSOR[::-1])
+        pixel_to_metres(
+            (70.0, SENSOR[1] - 1 - 100.0), camera.pixel_size, SENSOR[::-1]
+        )
     )
 
 

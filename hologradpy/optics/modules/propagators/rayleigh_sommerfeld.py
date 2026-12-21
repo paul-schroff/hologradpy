@@ -14,15 +14,17 @@ DEFAULT_BLOCK = 2**22
 
 
 def _in_double(geometry: FieldGeometry) -> FieldGeometry:
-    """The same geometry with a float64 pitch, so its grid is built in double."""
+    """The same geometry with a float64 pitch, so its grid is built in
+    double.
+    """
     return replace(geometry, pixel_size=geometry.pixel_size.to(torch.float64))
 
 
 class RayleighSommerfeld(OpticsModule):
     """The Rayleigh-Sommerfeld diffraction integral, summed directly.
 
-    No paraxial approximation and no band limit, making it the ground truth to benchmark
-    the fast propagators against.
+    No paraxial approximation and no band limit, making it the ground truth to
+    benchmark the fast propagators against.
     """
 
     @capture_init
@@ -37,14 +39,14 @@ class RayleighSommerfeld(OpticsModule):
         """
         Args:
             propagation_distance: How far to propagate, in metres.
-            pixel_size_out: Output pixel size ``(height, width)`` in metres. Defaults
-                to the input's.
-            resolution_out: Output resolution ``(height, width)``. Defaults to the
-                input's.
-            block: Kernel entries evaluated per pass, output points times source
-                points.
-            convolution: Take the convolution route when both planes sample the same
-                resolution and pitch.
+            pixel_size_out: Output pixel size ``(height, width)`` in metres.
+                Defaults to the input's.
+            resolution_out: Output resolution ``(height, width)``. Defaults to
+                the input's.
+            block: Kernel entries evaluated per pass, output points times
+                source points.
+            convolution: Take the convolution route when both planes sample the
+                same resolution and pitch.
         """
         super().__init__(
             pixel_size_out=pixel_size_out, resolution_out=resolution_out
@@ -64,7 +66,9 @@ class RayleighSommerfeld(OpticsModule):
         complex_amplitude: ComplexAmplitude,
         geometry: FieldGeometry | None = None,
     ) -> tuple[Tensor, Tensor]:
-        """Source and target sample points, each ``(number_of_points, 3)`` in metres."""
+        """Source and target sample points, each ``(number_of_points, 3)`` in
+        metres.
+        """
         device = complex_amplitude.device
         source = _in_double(complex_amplitude.geometry).positions()
 
@@ -94,7 +98,8 @@ class RayleighSommerfeld(OpticsModule):
 
         Args:
             separation: Distance between the two points, any shape.
-            obliquity: Cosine between the separation and the source plane's normal.
+            obliquity: Cosine between the separation and the source plane's
+                normal.
             wavenumber: Wavenumber, broadcasting against ``separation``.
             area: Area of one source pixel, the quadrature weight.
 
@@ -110,7 +115,8 @@ class RayleighSommerfeld(OpticsModule):
         )
 
     def _shares_a_grid(self, complex_amplitude: ComplexAmplitude) -> bool:
-        """Checks if both planes sample the same grid, so the sum is a convolution.
+        """Checks if both planes sample the same grid, so the sum is a
+        convolution.
 
         Args:
             complex_amplitude: The field about to be propagated.
@@ -118,7 +124,9 @@ class RayleighSommerfeld(OpticsModule):
         Returns:
             bool: True when the convolution route applies.
         """
-        pixel_in = complex_amplitude.pixel_size.reshape(-1, 2)[0].to(torch.float64)
+        pixel_in = complex_amplitude.pixel_size.reshape(-1, 2)[0].to(
+            torch.float64
+        )
         pixel_out = self.pixel_size_out.reshape(-1, 2)[0].to(torch.float64)
         return bool(torch.allclose(pixel_in, pixel_out, rtol=1e-12, atol=0.0))
 
@@ -142,19 +150,22 @@ class RayleighSommerfeld(OpticsModule):
 
         Args:
             complex_amplitude: The field to propagate.
-            conjugate: Correlate with the conjugate kernel, which is the conjugate
-                transpose of the forward convolution.
+            conjugate: Correlate with the conjugate kernel, which is the
+                conjugate transpose of the forward convolution.
 
         Returns:
-            tuple[Tensor, BatchSpec]: The propagated fields, ``(N, n_wavelengths,
-            H_out, W_out)``, and the spec that restores the input rank.
+            tuple[Tensor, BatchSpec]: The propagated fields,
+            ``(N, n_wavelengths, H_out, W_out)``, and the spec that restores
+            the input rank.
         """
         resolution_in = tuple(complex_amplitude.resolution)
         resolution_out = tuple(self.resolution_out)
         if conjugate:
             resolution_in, resolution_out = resolution_out, resolution_in
 
-        pixel = complex_amplitude.pixel_size.reshape(-1, 2)[0].to(torch.float64)
+        pixel = complex_amplitude.pixel_size.reshape(-1, 2)[0].to(
+            torch.float64
+        )
         area = pixel[0] * pixel[1]
 
         device = complex_amplitude.device
@@ -174,7 +185,9 @@ class RayleighSommerfeld(OpticsModule):
         distance = self._distance(device)
         separation = torch.sqrt(grid_x**2 + grid_y**2 + distance**2)
 
-        flat, spec = complex_amplitude.flatten_batch()  # (N, n_wavelengths, H, W)
+        flat, spec = (
+            complex_amplitude.flatten_batch()
+        )  # (N, n_wavelengths, H, W)
         flat = flat.to(torch.complex128)
 
         wavenumber = complex_amplitude.wavenumber.reshape(-1).to(torch.float64)
@@ -190,20 +203,34 @@ class RayleighSommerfeld(OpticsModule):
                 spectrum = torch.conj(spectrum)
                 placed = torch.nn.functional.pad(
                     flat[:, index],
-                    (left, sizes[1] - resolution_out[1] - left,
-                     top, sizes[0] - resolution_out[0] - top),
+                    (
+                        left,
+                        sizes[1] - resolution_out[1] - left,
+                        top,
+                        sizes[0] - resolution_out[0] - top,
+                    ),
                 )
                 product = torch.fft.ifft2(torch.fft.fft2(placed) * spectrum)
-                outputs.append(product[..., : resolution_out[0], : resolution_out[1]])
+                outputs.append(
+                    product[..., : resolution_out[0], : resolution_out[1]]
+                )
                 continue
             placed = torch.nn.functional.pad(
                 flat[:, index],
-                (0, sizes[1] - resolution_in[1], 0, sizes[0] - resolution_in[0]),
+                (
+                    0,
+                    sizes[1] - resolution_in[1],
+                    0,
+                    sizes[0] - resolution_in[0],
+                ),
             )
             product = torch.fft.ifft2(torch.fft.fft2(placed) * spectrum)
             outputs.append(
-                product[..., top : top + resolution_out[0],
-                        left : left + resolution_out[1]]
+                product[
+                    ...,
+                    top : top + resolution_out[0],
+                    left : left + resolution_out[1],
+                ]
             )
 
         stacked = torch.stack(outputs, dim=1)
@@ -225,20 +252,24 @@ class RayleighSommerfeld(OpticsModule):
 
         Returns:
             tuple[Tensor, BatchSpec]: The propagated fields on the output grid,
-            ``(N, n_wavelengths, H_out, W_out)``, and the spec that restores the input
-            rank.
+            ``(N, n_wavelengths, H_out, W_out)``, and the spec that restores
+            the input rank.
         """
         source, target = self._sample_points(complex_amplitude, geometry)
         if conjugate:
             source, target = target, source
 
-        pixel_in = complex_amplitude.pixel_size.reshape(-1, 2)[0].to(torch.float64)
+        pixel_in = complex_amplitude.pixel_size.reshape(-1, 2)[0].to(
+            torch.float64
+        )
         area = pixel_in[0] * pixel_in[1]
         wavenumber = complex_amplitude.wavenumber.reshape(-1).to(torch.float64)
 
-        flat, spec = complex_amplitude.flatten_batch()  # (N, n_wavelengths, H, W)
+        flat, spec = (
+            complex_amplitude.flatten_batch()
+        )  # (N, n_wavelengths, H, W)
         number_of_fields, number_of_wavelengths = flat.shape[:2]
-        
+
         flat = flat.reshape(number_of_fields, number_of_wavelengths, -1).to(
             torch.complex128
         )
@@ -251,8 +282,8 @@ class RayleighSommerfeld(OpticsModule):
             stop = min(start + chunk, rows_out)
             offset = target[start:stop, None, :] - source[None, :, :]
             separation = torch.linalg.vector_norm(offset, dim=-1)
-            # The source plane is transverse, so its normal is z and the obliquity
-            # is the z component of the separation over its length.
+            # The source plane is transverse, so its normal is z and the
+            # obliquity is the z component of the separation over its length.
             obliquity = offset[..., 2] / separation
             # (n_wavelengths, chunk, n_source).
             kernel = self._kernel(
@@ -273,7 +304,9 @@ class RayleighSommerfeld(OpticsModule):
             shape = tuple(geometry.resolution)
         else:
             shape = tuple(self.resolution_out)
-        propagated = propagated.reshape(number_of_fields, number_of_wavelengths, *shape)
+        propagated = propagated.reshape(
+            number_of_fields, number_of_wavelengths, *shape
+        )
         return propagated.to(complex_amplitude.dtype), spec
 
     def propagate_to(
@@ -290,9 +323,9 @@ class RayleighSommerfeld(OpticsModule):
         """
         if complex_amplitude.is_vector:
             raise NotImplementedError(
-                "The components of a field vector are given in the plane's own frame, "
-                "and the target plane has a frame of its own, so they need rotating "
-                "into it. Propagate a scalar field."
+                "The components of a field vector are given in the plane's "
+                "own frame, and the target plane has a frame of its own, so "
+                "they need rotating into it. Propagate a scalar field."
             )
         if not self.initialized:
             self._lazy_initialize(complex_amplitude)
@@ -306,7 +339,9 @@ class RayleighSommerfeld(OpticsModule):
     def forward(self, complex_amplitude: ComplexAmplitude) -> ComplexAmplitude:
         """Propagate the field forward by ``propagation_distance``."""
         if self.convolution and self._shares_a_grid(complex_amplitude):
-            out, spec = self._by_convolution(complex_amplitude, conjugate=False)
+            out, spec = self._by_convolution(
+                complex_amplitude, conjugate=False
+            )
         else:
             out, spec = self._by_direct_sum(complex_amplitude, conjugate=False)
         return ComplexAmplitude.unflatten_batch(

@@ -23,15 +23,19 @@ from .registry import ZERNIKE_RADIAL_ORDERS, make_field
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 
-NUMBER_OF_COEFFICIENTS = ZERNIKE_RADIAL_ORDERS * (ZERNIKE_RADIAL_ORDERS + 1) // 2
+NUMBER_OF_COEFFICIENTS = (
+    ZERNIKE_RADIAL_ORDERS * (ZERNIKE_RADIAL_ORDERS + 1) // 2
+)
 
 
 class _FakeSLM(SLM):
-    """A native SLM, since ``from_slm`` coerces its argument with ``as_slm``."""
+    """A native SLM, since ``from_slm`` coerces its argument with
+    ``as_slm``.
+    """
 
     resolution = (16, 16)
-    # Square, because from_slm checks it. A Zernike basis is built on a unit disk, and
-    # an anamorphic pitch makes it an ellipse.
+    # Square, because from_slm checks it. A Zernike basis is built on a unit
+    # disk, and an anamorphic pitch makes it an ellipse.
     pixel_size = (10e-6, 10e-6)
     wavelength = 633e-9
     bitdepth = 8
@@ -125,7 +129,9 @@ def test_bad_coefficient_shape_raises() -> None:
 
 def test_from_slm_constructs() -> None:
     slm = _FakeSLM()
-    module = ZernikeSLM.from_slm(slm, number_of_radial_orders=ZERNIKE_RADIAL_ORDERS)
+    module = ZernikeSLM.from_slm(
+        slm, number_of_radial_orders=ZERNIKE_RADIAL_ORDERS
+    )
     output = module(_field((16, 16), 1))
     assert output.shape == (1, 1, 16, 16)
     assert module.full_scale_cycles == slm.full_scale_cycles
@@ -146,7 +152,9 @@ def test_the_zernike_retriever_varies_the_coefficients() -> None:
     )
     model = SLMFFT(
         input_geometry=geometry,
-        virtual_slm=ZernikeSLM(full_scale_cycles=1.0, number_of_radial_orders=3),
+        virtual_slm=ZernikeSLM(
+            full_scale_cycles=1.0, number_of_radial_orders=3
+        ),
         slm_field=PixelwiseSLMField(beam),
         focal_length=0.1,
         padded_resolution=(64, 64),
@@ -159,4 +167,6 @@ def test_the_zernike_retriever_varies_the_coefficients() -> None:
     phase = retriever.retrieve_phase(number_of_iterations=2)
 
     assert phase.shape == (1, *resolution)
-    assert not torch.equal(model.virtual_slm.zernike_coefficients.detach(), start)
+    assert not torch.equal(
+        model.virtual_slm.zernike_coefficients.detach(), start
+    )

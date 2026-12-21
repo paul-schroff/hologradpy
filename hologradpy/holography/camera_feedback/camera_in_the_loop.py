@@ -1,4 +1,6 @@
-"""Camera-in-the-loop optimization of the hologram, after Peng et al. (2020)."""
+"""Camera-in-the-loop optimization of the hologram, after Peng et al.
+(2020).
+"""
 
 from __future__ import annotations
 
@@ -22,32 +24,35 @@ from ...analysis.error_metrics import (
 from ...optics.modules.virtual_slms import VirtualSLM
 from ...utils import ProgressBar, as_image, gpu_to_numpy
 
-# The Adam step size on the levels, in fractions of full scale (one level of an 8-bit
-# SLM is 1/256). On a simulated bench, after two iterations of the learning corrector
-# from a calibrated start, 1e-4 reached the floor of 0.25 % within 25 steps.
+# The Adam step size on the levels, in fractions of full scale (one level of an
+# 8-bit SLM is 1/256). On a simulated bench, after two iterations of the
+# learning corrector from a calibrated start, 1e-4 reached the floor of 0.25 %
+# within 25 steps.
 DEFAULT_LEARNING_RATE = 1e-4
 
 
 class CameraInTheLoopCorrector(FeedbackCorrectorBase):
-    """Correct a light potential by gradient steps on the hologram, with the error
-    measured on the camera and its gradient taken through the model.
+    """Correct a light potential by gradient steps on the hologram, with the
+    error measured on the camera and its gradient taken through the model.
 
-    This is the camera-in-the-loop optimization of Peng et al., "Neural holography with
-    camera-in-the-loop training", ACM Trans. Graph. 39, 185 (2020), Sec. 4, Eq. (4),
-    https://doi.org/10.1145/3414685.3417802. Every step displays the hologram and
-    captures one frame. The frame is moved onto the model's prediction by its fitted
-    shift. The target is then moved onto the frame by its own fitted shift, so the
-    error holds the shape of the pattern alone. The error is the frame minus the
-    target, Fourier-filtered to the band of the optics. It is back-propagated through
-    the model into the SLM's levels. These are rounded to whole levels with a
-    straight-through gradient, and Adam takes one step on them.
+    This is the camera-in-the-loop optimization of Peng et al., "Neural
+    holography with camera-in-the-loop training", ACM Trans. Graph. 39, 185
+    (2020), Sec. 4, Eq. (4), https://doi.org/10.1145/3414685.3417802. Every
+    step displays the hologram and captures one frame. The frame is moved onto
+    the model's prediction by its fitted shift. The target is then moved onto
+    the frame by its own fitted shift, so the error holds the shape of the
+    pattern alone. The error is the frame minus the target, Fourier-filtered to
+    the band of the optics. It is back-propagated through the model into the
+    SLM's levels. These are rounded to whole levels with a straight-through
+    gradient, and Adam takes one step on them.
 
-    The model stays fixed, so it has to be an accurate one, such as a calibrated model
-    or one learned by a
-    :class:`~hologradpy.holography.camera_feedback.ModelLearningFeedbackCorrector`. The
-    run starts from the model's hologram, such as the one that corrector leaves for its
-    next retrieval. On a simulated bench, the error stopped falling near 0.25 %, a
-    floor set by the noise of single frames and the pointing jitter.
+    The model stays fixed, so it has to be an accurate one, such as a
+    calibrated model or one learned by a
+    :class:`~hologradpy.holography.camera_feedback.ModelLearningFeedbackCorrector`.
+    The run starts from the model's hologram, such as the one that corrector
+    leaves for its next retrieval. On a simulated bench, the error stopped
+    falling near 0.25 %, a floor set by the noise of single frames and the
+    pointing jitter.
     """
 
     def run(
@@ -64,26 +69,32 @@ class CameraInTheLoopCorrector(FeedbackCorrectorBase):
         """Run the camera-in-the-loop steps.
 
         Args:
-            steps: Gradient steps, each with one displayed hologram and one frame.
-            learning_rate: Adam step size on the levels, in fractions of full scale.
-            averages: Camera frames of each measurement of the first and the last
-                hologram, which the record keeps.
-            exposure: Camera exposure in seconds while ``autoexpose`` is off, or None
-                to leave it as set.
-            autoexpose: Autoexpose on the signal region once, on the first hologram.
+            steps: Gradient steps, each with one displayed hologram and one
+                frame.
+            learning_rate: Adam step size on the levels, in fractions of full
+                scale.
+            averages: Camera frames of each measurement of the first and the
+                last hologram, which the record keeps.
+            exposure: Camera exposure in seconds while ``autoexpose`` is off,
+                or None to leave it as set.
+            autoexpose: Autoexpose on the signal region once, on the first
+                hologram.
             metrics: How the measured potential is compared against the target.
             name: Label stored on the record.
-            verbose: Show a progress bar carrying the error of every step's frame.
+            verbose: Show a progress bar carrying the error of every step's
+                frame.
 
         Returns:
-            CameraFeedbackData: Two entries, the first hologram and the last. Each entry
-            holds its frame, moved onto the prediction and divided by the mean of its
-            bright pixels. Its metrics compare the frame with the target moved onto it.
-            The metadata holds the error of every step under ``"step_errors"``. Each is
-            the RMS of the frame minus the target in the band of the optics, over the
-            bright part of the target. The metadata also holds the exposures and the
-            camera gains of the two measurements, the steps and the measurements with a
-            frame overexposed inside the signal region, ``steps`` and ``learning_rate``.
+            CameraFeedbackData: Two entries, the first hologram and the last.
+            Each entry holds its frame, moved onto the prediction and divided
+            by the mean of its bright pixels. Its metrics compare the frame
+            with the target moved onto it. The metadata holds the error of
+            every step under ``"step_errors"``. Each is the RMS of the frame
+            minus the target in the band of the optics, over the bright part of
+            the target. The metadata also holds the exposures and the camera
+            gains of the two measurements, the steps and the measurements with
+            a frame overexposed inside the signal region, ``steps`` and
+            ``learning_rate``.
         """
         window = self._prepare_run(verbose)
         model = self.slm_camera_model
@@ -105,13 +116,18 @@ class CameraInTheLoopCorrector(FeedbackCorrectorBase):
         final_camera_image: NDArray | None = None
 
         def differentiable_prediction() -> Tensor:
-            """The model's intensity of the hologram it holds, divided by the mean of
-            its bright pixels in the region, with its graph through the levels.
+            """The model's intensity of the hologram it holds, divided by the
+            mean of its bright pixels in the region, with its graph through the
+            levels.
             """
-            return normalize(as_image(model().intensity).to(target.dtype), region_float)
+            return normalize(
+                as_image(model().intensity).to(target.dtype), region_float
+            )
 
         def measure(label: str) -> NDArray:
-            """Measure the displayed hologram with ``averages`` frames and record it."""
+            """Measure the displayed hologram with ``averages`` frames and
+            record it.
+            """
             frame, _, overexposed, captured = self._aligned_frame(
                 averages,
                 self._normalized_prediction(region),
@@ -146,7 +162,8 @@ class CameraInTheLoopCorrector(FeedbackCorrectorBase):
 
         held_quantize = virtual_slm.quantize
         held_gradients = [
-            (parameter, parameter.requires_grad) for parameter in model.parameters()
+            (parameter, parameter.requires_grad)
+            for parameter in model.parameters()
         ]
         for parameter, _ in held_gradients:
             parameter.requires_grad_(False)
@@ -158,7 +175,9 @@ class CameraInTheLoopCorrector(FeedbackCorrectorBase):
                 self.camera.preserve_settings(full_sensor=True),
                 model.restrict_output_to(window.roi),
                 ProgressBar(
-                    total=steps, description="Camera in the loop", verbose=verbose
+                    total=steps,
+                    description="Camera in the loop",
+                    verbose=verbose,
                 ) as bar,
             ):
                 display()
@@ -177,10 +196,12 @@ class CameraInTheLoopCorrector(FeedbackCorrectorBase):
                     error = fourier_filter(
                         (frame - placed) * region_float, window.band_mask
                     )
-                    step_errors.append(float(error[placed > 0.5].pow(2).mean().sqrt()))
+                    step_errors.append(
+                        float(error[placed > 0.5].pow(2).mean().sqrt())
+                    )
 
-                    # The camera's error in the forward pass, the model's gradient in
-                    # the backward pass.
+                    # The camera's error in the forward pass, the model's
+                    # gradient in the backward pass.
                     optimizer.zero_grad()
                     (expected * error).sum().backward()
                     optimizer.step()

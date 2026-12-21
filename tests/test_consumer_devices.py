@@ -1,15 +1,17 @@
 """The consumers of the devices, held to the contract set by a bench.
 
-Every routine that takes a camera or an SLM accepts a raw slmsuite driver and wraps it
-with ``as_camera`` or ``as_slm``. A routine that changes the exposure or the region of
-interest puts both back, asks for no exposure outside the camera's limits, and works
-on the integer frames returned by a real camera. The raw devices are a minimal slmsuite
-camera watching one Gaussian spot (``_RawSpotCamera``) and a minimal raw slmsuite SLM.
-The bench is the simulator held to that contract (``StrictSimulatedCamera``).
+Every routine that takes a camera or an SLM accepts a raw slmsuite driver and
+wraps it with ``as_camera`` or ``as_slm``. A routine that changes the exposure
+or the region of interest puts both back, asks for no exposure outside the
+camera's limits, and works on the integer frames returned by a real camera. The
+raw devices are a minimal slmsuite camera watching one Gaussian spot
+(``_RawSpotCamera``) and a minimal raw slmsuite SLM. The bench is the simulator
+held to that contract (``StrictSimulatedCamera``).
 
 The spot-seeking steps are ``expose_until_spot``, the main-order check of
 ``CoarseMapper``, and ``get_diffraction_spot_position`` with its ``mask`` and
-``search_roi``. They run on small native cameras whose frames follow the exposure.
+``search_roi``. They run on small native cameras whose frames follow the
+exposure.
 """
 
 from __future__ import annotations
@@ -43,13 +45,15 @@ from hologradpy.calibration.spot_detection import (
     get_diffraction_spot_position,
     has_prominent_peak,
 )
-from hologradpy.calibration.wavefront.raster_calibration import RasterCalibrator
+from hologradpy.calibration.wavefront.raster_calibration import (
+    RasterCalibrator,
+)
 from hologradpy.calibration.wavefront.speckle_calibration import (
     PSFSpeckleCalibrator,
     capture_focal_spot,
 )
-from hologradpy.calibration.wavefront.speckle_calibration.speckle_calibrator import (
-    psf_calibrator,
+from hologradpy.calibration.wavefront.speckle_calibration import (
+    speckle_calibrator,
 )
 from hologradpy.geometry import PartialAffineTransform
 from hologradpy.grids import metres_to_pixel, pixel_to_metres, plane_center
@@ -75,43 +79,50 @@ from tests.native_camera_fakes import CroppingCamera, StrictSimulatedCamera
 from tests.test_device_interface import _RawSlm
 
 pytestmark = [
-    pytest.mark.filterwarnings("ignore:Autoexposure did not reach:UserWarning"),
+    pytest.mark.filterwarnings(
+        "ignore:Autoexposure did not reach:UserWarning"
+    ),
     pytest.mark.filterwarnings("ignore:The zeroth order at:UserWarning"),
 ]
 
-# --- Raw slmsuite devices ------------------------------------------------------------
+# --- Raw slmsuite devices ----------------------------------------------------
 
-# The raw camera's sensor, and the position (column, row) of the spot in its scene.
+# The raw camera's sensor, and the position (column, row) of the spot in its
+# scene.
 RAW_SENSOR_RESOLUTION = (48, 64)
 RAW_SPOT_CENTER = (32, 24)
 RAW_PIXEL_PITCH = 3.45e-6
-# The Gaussian spot of the scene has a standard deviation of 1.5 pixels, so its 1/e^2
-# radius, the waist, is 3 pixels.
+# The Gaussian spot of the scene has a standard deviation of 1.5 pixels, so its
+# 1/e^2 radius, the waist, is 3 pixels.
 RAW_SPOT_SIGMA_PX = 1.5
 RAW_SPOT_WAIST = 2 * RAW_SPOT_SIGMA_PX * RAW_PIXEL_PITCH
-# The counts per second at the spot's peak. The raw camera opens at an exposure of
-# 10 ms, where the peak reads 600 of 1023.
+# The counts per second at the spot's peak. The raw camera opens at an exposure
+# of 10 ms, where the peak reads 600 of 1023.
 RAW_SPOT_PEAK_RATE = 6e4
 RAW_FOCAL_LENGTH = 0.1
 
 
 def _raw_spot_scene() -> NDArray:
     """The counts per second of the raw camera's scene, one Gaussian spot."""
-    rows, columns = np.mgrid[0 : RAW_SENSOR_RESOLUTION[0], 0 : RAW_SENSOR_RESOLUTION[1]]
+    rows, columns = np.mgrid[
+        0 : RAW_SENSOR_RESOLUTION[0], 0 : RAW_SENSOR_RESOLUTION[1]
+    ]
     squared_distance = (columns - RAW_SPOT_CENTER[0]) ** 2 + (
         rows - RAW_SPOT_CENTER[1]
     ) ** 2
-    return RAW_SPOT_PEAK_RATE * np.exp(-squared_distance / (2 * RAW_SPOT_SIGMA_PX**2))
+    return RAW_SPOT_PEAK_RATE * np.exp(
+        -squared_distance / (2 * RAW_SPOT_SIGMA_PX**2)
+    )
 
 
 class _RawSpotCamera(SLMSuiteCamera):
     """A minimal 10-bit slmsuite camera watching :func:`_raw_spot_scene`.
 
-    Its counts are the scene times the exposure, floored and clipped to full scale in
-    ``uint16``, so they follow the exposure as a sensor's do. A frame is the part inside
-    the window of interest. It opens at an exposure of 10 ms and states the exposure
-    bounds of a Zelux, capped at 1 s. The driver holds no frames, so ``flush`` captures
-    nothing.
+    Its counts are the scene times the exposure, floored and clipped to full
+    scale in ``uint16``, so they follow the exposure as a sensor's do. A frame
+    is the part inside the window of interest. It opens at an exposure of 10 ms
+    and states the exposure bounds of a Zelux, capped at 1 s. The driver holds
+    no frames, so ``flush`` captures nothing.
     """
 
     def __init__(self) -> None:
@@ -147,7 +158,9 @@ class _RawSpotCamera(SLMSuiteCamera):
             height, width = RAW_SENSOR_RESOLUTION
             woi = (0, width, 0, height)
         self.woi = tuple(int(value) for value in woi)
-        self.shape = np.shape(self.transform(np.zeros((self.woi[3], self.woi[1]))))
+        self.shape = np.shape(
+            self.transform(np.zeros((self.woi[3], self.woi[1])))
+        )
         return self.woi
 
     def close(self):
@@ -169,10 +182,10 @@ def _mapping_centered_on(
     scale: float = 1.0,
 ) -> CameraMapping:
     """A mapping without rotation that sends the zeroth order at
-    ``zeroth_order_position``, ``(column, row)``, to the centre of an output plane of
-    the sensor's size, sampled at ``pixel_pitch``, the camera's. ``scale`` is the model
-    pixels per camera pixel, about the zeroth order. The spot has a waist of
-    ``waist`` metres.
+    ``zeroth_order_position``, ``(column, row)``, to the centre of an output
+    plane of the sensor's size, sampled at ``pixel_pitch``, the camera's.
+    ``scale`` is the model pixels per camera pixel, about the zeroth order. The
+    spot has a waist of ``waist`` metres.
     """
     center_x, center_y = plane_center(sensor_resolution)
     truth = PartialAffineTransform.from_components(
@@ -211,7 +224,9 @@ def _model_for(
     pitch: float,
     focal_length: float,
 ) -> SLMCZT:
-    """A model of the native ``slm`` in front of a sensor of ``sensor_resolution``."""
+    """A model of the native ``slm`` in front of a sensor of
+    ``sensor_resolution``.
+    """
     dtype = torch.get_default_dtype()
     geometry = FieldGeometry(
         resolution=tuple(slm.resolution),
@@ -230,7 +245,10 @@ def _model_for(
 
 def _raw_model(raw_slm: _RawSlm) -> SLMCZT:
     return _model_for(
-        as_slm(raw_slm), RAW_SENSOR_RESOLUTION, RAW_PIXEL_PITCH, RAW_FOCAL_LENGTH
+        as_slm(raw_slm),
+        RAW_SENSOR_RESOLUTION,
+        RAW_PIXEL_PITCH,
+        RAW_FOCAL_LENGTH,
     )
 
 
@@ -298,7 +316,9 @@ def _simple_feedback_corrector(raw_slm, raw_camera, tmp_path) -> None:
 
 
 def _coarse_mapper(raw_slm, raw_camera, tmp_path) -> None:
-    _holds_native_devices(CoarseMapper(raw_slm, raw_camera, _raw_model(raw_slm)))
+    _holds_native_devices(
+        CoarseMapper(raw_slm, raw_camera, _raw_model(raw_slm))
+    )
 
 
 def _psf_speckle_calibrator(raw_slm, raw_camera, tmp_path) -> None:
@@ -315,7 +335,9 @@ def _psf_speckle_calibrator(raw_slm, raw_camera, tmp_path) -> None:
 
 
 def _raster_calibrator(raw_slm, raw_camera, tmp_path) -> None:
-    _holds_native_devices(RasterCalibrator(raw_slm, raw_camera, RAW_FOCAL_LENGTH))
+    _holds_native_devices(
+        RasterCalibrator(raw_slm, raw_camera, RAW_FOCAL_LENGTH)
+    )
 
 
 RAW_DEVICE_CONSUMERS: dict[str, Callable[..., None]] = {
@@ -333,10 +355,13 @@ RAW_DEVICE_CONSUMERS: dict[str, Callable[..., None]] = {
 
 
 def _mapping_of_another_camera(raw_camera) -> CameraMapping:
-    """The mapping of the raw bench, recorded on a sensor of another resolution."""
+    """The mapping of the raw bench, recorded on a sensor of another
+    resolution.
+    """
     recorded = CameraData.from_camera(as_camera(raw_camera))
     return replace(
-        _raw_mapping(), camera_data=replace(recorded, sensor_resolution=(24, 32))
+        _raw_mapping(),
+        camera_data=replace(recorded, sensor_resolution=(24, 32)),
     )
 
 
@@ -344,8 +369,10 @@ MAPPING_CONSUMERS: dict[str, Callable[..., object]] = {
     "tilt_to_sensor_center": lambda slm, camera, mapping, tmp_path: (
         mapping.tilt_to_sensor_center(camera)
     ),
-    "DatasetGenerator": lambda slm, camera, mapping, tmp_path: DatasetGenerator(
-        slm, camera, mapping, _raw_model(slm), tmp_path / "dataset.asdf"
+    "DatasetGenerator": lambda slm, camera, mapping, tmp_path: (
+        DatasetGenerator(
+            slm, camera, mapping, _raw_model(slm), tmp_path / "dataset.asdf"
+        )
     ),
     "SimpleFeedbackCorrector": lambda slm, camera, mapping, tmp_path: (
         SimpleFeedbackCorrector(
@@ -365,9 +392,11 @@ MAPPING_CONSUMERS: dict[str, Callable[..., object]] = {
             camera_mapping=mapping,
         )
     ),
-    "RasterCalibrator": lambda slm, camera, mapping, tmp_path: RasterCalibrator(
-        slm, camera, RAW_FOCAL_LENGTH
-    )._ensure_camera_mapping(mapping, None),
+    "RasterCalibrator": lambda slm, camera, mapping, tmp_path: (
+        RasterCalibrator(slm, camera, RAW_FOCAL_LENGTH)._ensure_camera_mapping(
+            mapping, None
+        )
+    ),
 }
 
 
@@ -403,30 +432,32 @@ def test_every_consumer_wraps_a_raw_slmsuite_device(
     consumer(raw_slm, raw_camera, tmp_path)
 
 
-# --- Native cameras whose frames follow the exposure ---------------------------------
+# --- Native cameras whose frames follow the exposure -------------------------
 
 SPOT_SENSOR_RESOLUTION = (64, 96)
 SPOT_PIXEL_PITCH = 20e-6
 
 
 class _SpotCamera(CroppingCamera):
-    """An 8-bit native camera whose counts are a scene of counts per second times the
-    exposure, floored and clipped at full scale in ``uint16``.
+    """An 8-bit native camera whose counts are a scene of counts per second
+    times the exposure, floored and clipped at full scale in ``uint16``.
 
-    It records every requested exposure and the exposure of every rendered frame.
+    It records every requested exposure and the exposure of every rendered
+    frame.
 
     Args:
-        scene: A function returning the counts per second at each pixel. It is called
-            for every frame, so the scene can follow what an SLM shows.
+        scene: A function returning the counts per second at each pixel. It is
+            called for every frame, so the scene can follow what an SLM shows.
         exposure_bounds: The ``(min, max)`` exposure stated by the camera.
         exposure_s: The starting exposure in seconds.
-        strict: Refuse an exposure outside the camera's limits with ``ValueError``. A
-            camera without this flag clamps the exposure into its bounds.
-        exposure_step_s: Round every exposure up to a whole number of these steps,
-            or None to apply exposures as asked.
+        strict: Refuse an exposure outside the camera's limits with
+            ``ValueError``. A camera without this flag clamps the exposure into
+            its bounds.
+        exposure_step_s: Round every exposure up to a whole number of these
+            steps, or None to apply exposures as asked.
         sensor_resolution: The ``(height, width)`` of the sensor.
-        gain_bounds: The ``(min, max)`` gain in dB, or None for a camera that cannot
-            set its gain.
+        gain_bounds: The ``(min, max)`` gain in dB, or None for a camera that
+            cannot set its gain.
     """
 
     def __init__(
@@ -478,8 +509,8 @@ class _SpotCamera(CroppingCamera):
 def _gaussian_spot(
     center: tuple[float, float], peak_rate: float, sigma_px: float = 2.5
 ) -> NDArray:
-    """A Gaussian spot of ``peak_rate`` counts per second at ``center``, ``(row, col)``,
-    on the spot camera's sensor.
+    """A Gaussian spot of ``peak_rate`` counts per second at ``center``,
+    ``(row, col)``, on the spot camera's sensor.
     """
     rows, columns = np.mgrid[
         0 : SPOT_SENSOR_RESOLUTION[0], 0 : SPOT_SENSOR_RESOLUTION[1]
@@ -488,7 +519,9 @@ def _gaussian_spot(
     return peak_rate * np.exp(-squared_distance / (2 * sigma_px**2))
 
 
-def _flat_disc(center: tuple[float, float], radius_px: float, rate: float) -> NDArray:
+def _flat_disc(
+    center: tuple[float, float], radius_px: float, rate: float
+) -> NDArray:
     """A disc of ``rate`` counts per second on the spot camera's sensor."""
     disc = disc_mask(SPOT_SENSOR_RESOLUTION, (center[1], center[0]), radius_px)
     return rate * disc.astype(float)
@@ -506,20 +539,22 @@ class _RecordingSlm(SLM):
 
 
 # The focal length that sets the size of the starting spot of the fit. For the
-# aperture of the recording SLM, the spot has a 1/e^2 radius of about 5 pixels of the
-# spot camera.
+# aperture of the recording SLM, the spot has a 1/e^2 radius of about 5 pixels
+# of the spot camera.
 SPOT_FOCAL_LENGTH = 0.1
 
 
-# --- expose_until_spot ---------------------------------------------------------------
+# --- expose_until_spot -------------------------------------------------------
 
 
 def test_expose_until_spot_stays_within_the_exposure_bounds() -> None:
-    """The frame is saturated at every exposure, so the exposure is cut down to the
-    lower bound. The search stops there without asking for less.
+    """The frame is saturated at every exposure, so the exposure is cut down to
+    the lower bound. The search stops there without asking for less.
     """
     camera = _SpotCamera(
-        lambda: np.full(SPOT_SENSOR_RESOLUTION, 1e12), exposure_s=1e-2, strict=True
+        lambda: np.full(SPOT_SENSOR_RESOLUTION, 1e12),
+        exposure_s=1e-2,
+        strict=True,
     )
 
     assert expose_until_spot(camera, 1e-4, max_steps=10) is None
@@ -530,8 +565,8 @@ def test_expose_until_spot_stays_within_the_exposure_bounds() -> None:
 
 
 def test_expose_until_spot_steps_from_the_applied_exposure() -> None:
-    """The camera rounds every exposure up to a whole millisecond, and each step starts
-    from the applied exposure.
+    """The camera rounds every exposure up to a whole millisecond, and each
+    step starts from the applied exposure.
     """
     camera = _SpotCamera(
         lambda: np.zeros(SPOT_SENSOR_RESOLUTION),
@@ -549,10 +584,12 @@ def test_expose_until_spot_steps_from_the_applied_exposure() -> None:
 
 
 def test_expose_until_spot_sets_only_an_exposure_it_captures_at() -> None:
-    """Two dark captures take one step between them, and the camera is left at the
-    exposure of the last.
+    """Two dark captures take one step between them, and the camera is left at
+    the exposure of the last.
     """
-    camera = _SpotCamera(lambda: np.zeros(SPOT_SENSOR_RESOLUTION), exposure_s=1e-3)
+    camera = _SpotCamera(
+        lambda: np.zeros(SPOT_SENSOR_RESOLUTION), exposure_s=1e-3
+    )
 
     assert expose_until_spot(camera, 1e-4, max_steps=2) is None
 
@@ -561,8 +598,8 @@ def test_expose_until_spot_sets_only_an_exposure_it_captures_at() -> None:
 
 
 def test_expose_until_spot_leaves_out_the_excluded_pixels() -> None:
-    """A stuck pixel at full scale is an excluded pixel, so a frame dark but for it
-    counts as dark. The exposure then rises.
+    """A stuck pixel at full scale is an excluded pixel, so a frame dark but
+    for it counts as dark. The exposure then rises.
     """
 
     def scene() -> NDArray:
@@ -579,8 +616,8 @@ def test_expose_until_spot_leaves_out_the_excluded_pixels() -> None:
 
 
 def test_expose_until_spot_raises_the_gain_beyond_the_gain_onset() -> None:
-    """The steps follow the equivalent exposure, so a step beyond the gain onset raises
-    the gain. The exposure takes up what the largest gain leaves.
+    """The steps follow the equivalent exposure, so a step beyond the gain
+    onset raises the gain. The exposure takes up what the largest gain leaves.
     """
     camera = _SpotCamera(
         lambda: np.zeros(SPOT_SENSOR_RESOLUTION),
@@ -594,7 +631,7 @@ def test_expose_until_spot_raises_the_gain_beyond_the_gain_onset() -> None:
     assert camera.get_equivalent_exposure() == pytest.approx(0.08 / 0.05)
 
 
-# --- The main order of CoarseMapper --------------------------------------------------
+# --- The main order of CoarseMapper ------------------------------------------
 
 FOUND_TILT = (1e-3, 5e-4)
 MIRRORED_TILT = (-1e-3, -5e-4)
@@ -604,7 +641,9 @@ def _main_order_mapper(
     scene_by_tilt: dict[tuple[float, float], NDArray],
     monkeypatch: pytest.MonkeyPatch,
 ) -> tuple[CoarseMapper, _SpotCamera]:
-    """A coarse mapper whose camera shows the scene of the tilt last displayed."""
+    """A coarse mapper whose camera shows the scene of the tilt last
+    displayed.
+    """
     shown: list[tuple[float, float]] = [FOUND_TILT]
     camera = _SpotCamera(
         lambda: scene_by_tilt[shown[-1]], exposure_s=1e-2, strict=True
@@ -647,7 +686,11 @@ def _main_order_mapper(
             FOUND_TILT,
         ),
     ],
-    ids=["mirrored-overexposed", "mirrored-dim", "both-overexposed-at-the-bound"],
+    ids=[
+        "mirrored-overexposed",
+        "mirrored-dim",
+        "both-overexposed-at-the-bound",
+    ],
 )
 def test_prefer_main_order_restores_the_exposure_either_way(
     found_scene: NDArray,
@@ -655,9 +698,9 @@ def test_prefer_main_order_restores_the_exposure_either_way(
     preferred: tuple[float, float],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Each tilt is autoexposed, never below the lower bound. The mapper keeps the tilt
-    whose spot needs the clearly shorter exposure. When both spots are overexposed
-    even at the lower bound, the found tilt is kept.
+    """Each tilt is autoexposed, never below the lower bound. The mapper keeps
+    the tilt whose spot needs the clearly shorter exposure. When both spots are
+    overexposed even at the lower bound, the found tilt is kept.
     """
     mapper, camera = _main_order_mapper(
         {FOUND_TILT: found_scene, MIRRORED_TILT: mirrored_scene}, monkeypatch
@@ -670,21 +713,25 @@ def test_prefer_main_order_restores_the_exposure_either_way(
     assert camera.get_exposure() == 1e-2
 
 
-# --- get_diffraction_spot_position ---------------------------------------------------
+# --- get_diffraction_spot_position -------------------------------------------
 
 ZEROTH_ORDER = (20.0, 24.0)
 PROBE = (40.0, 66.0)
 
 
 def _probe_and_zeroth_order(probe_rate: float = 1e5) -> NDArray:
-    """A probe spot, and a zeroth order three times brighter elsewhere on the sensor."""
+    """A probe spot, and a zeroth order three times brighter elsewhere on the
+    sensor.
+    """
     return _gaussian_spot(PROBE, probe_rate) + _gaussian_spot(
         ZEROTH_ORDER, 3 * probe_rate
     )
 
 
 def _position_in_pixels(position: tuple[float, float]) -> tuple[float, float]:
-    """A spot position in metres from the sensor's centre, as ``(row, col)`` pixels."""
+    """A spot position in metres from the sensor's centre, as ``(row, col)``
+    pixels.
+    """
     column, row = metres_to_pixel(
         position, (SPOT_PIXEL_PITCH, SPOT_PIXEL_PITCH), SPOT_SENSOR_RESOLUTION
     )
@@ -711,7 +758,9 @@ def _locate(camera: _SpotCamera, **options) -> tuple[tuple[float, float], ROI]:
 
 
 def _zeroth_order_disc() -> NDArray[np.bool_]:
-    return disc_mask(SPOT_SENSOR_RESOLUTION, (ZEROTH_ORDER[1], ZEROTH_ORDER[0]), 10.0)
+    return disc_mask(
+        SPOT_SENSOR_RESOLUTION, (ZEROTH_ORDER[1], ZEROTH_ORDER[0]), 10.0
+    )
 
 
 def test_diffraction_spot_ignores_a_masked_zeroth_order() -> None:
@@ -725,8 +774,8 @@ def test_diffraction_spot_ignores_a_masked_zeroth_order() -> None:
 
 
 class _WideRecordingSlm(_RecordingSlm):
-    """The recording SLM with a wider aperture, so the starting spot of the fit is
-    about one pixel of the spot camera.
+    """The recording SLM with a wider aperture, so the starting spot of the fit
+    is about one pixel of the spot camera.
     """
 
     resolution = (256, 256)
@@ -734,9 +783,9 @@ class _WideRecordingSlm(_RecordingSlm):
 
 @pytest.mark.parametrize("gap", [3.0, 6.0])
 def test_a_spot_beside_the_mask_is_fitted_at_its_own_peak(gap: float) -> None:
-    """The fit starts at the peak of the frame blurred over one spot radius. A small
-    probe ``gap`` pixels from the edge of the masked zeroth order is then fitted where
-    it is.
+    """The fit starts at the peak of the frame blurred over one spot radius. A
+    small probe ``gap`` pixels from the edge of the masked zeroth order is then
+    fitted where it is.
     """
     mask_radius = 10.0
     zeroth_order = (PROBE[0], PROBE[1] - mask_radius - gap)
@@ -761,9 +810,9 @@ def test_a_spot_beside_the_mask_is_fitted_at_its_own_peak(gap: float) -> None:
 
 
 def test_diffraction_spot_is_searched_inside_the_search_region() -> None:
-    """A search region around the probe finds the probe and not the brighter zeroth
-    order. The part of the region off the sensor is dropped. The fitted region is
-    given in whole-sensor pixels, inside the search region.
+    """A search region around the probe finds the probe and not the brighter
+    zeroth order. The part of the region off the sensor is dropped. The fitted
+    region is given in whole-sensor pixels, inside the search region.
     """
     search = ROI(24, 48, 60, 60)
     camera = _SpotCamera(_probe_and_zeroth_order)
@@ -773,12 +822,15 @@ def test_diffraction_spot_is_searched_inside_the_search_region() -> None:
     assert position == pytest.approx(PROBE, abs=1.0)
     top, bottom, left, right = roi.to_bounds()
     assert top >= 24 and left >= 48
-    assert bottom <= SPOT_SENSOR_RESOLUTION[0] and right <= SPOT_SENSOR_RESOLUTION[1]
+    assert (
+        bottom <= SPOT_SENSOR_RESOLUTION[0]
+        and right <= SPOT_SENSOR_RESOLUTION[1]
+    )
 
 
 def test_diffraction_spot_takes_a_mask_and_a_search_region_together() -> None:
-    """The search region holds both spots. The mask keeps the zeroth order out of the
-    exposure and the fit, so the probe is found at its full exposure.
+    """The search region holds both spots. The mask keeps the zeroth order out
+    of the exposure and the fit, so the probe is found at its full exposure.
     """
     search = ROI(10, 10, 44, 70)
     camera = _SpotCamera(_probe_and_zeroth_order)
@@ -795,9 +847,12 @@ def test_diffraction_spot_takes_a_mask_and_a_search_region_together() -> None:
     )
 
     assert _position_in_pixels(position) == pytest.approx(PROBE, abs=1.0)
-    # The crop is as captured, and the zeroth order inside it is left out of the fit.
+    # The crop is as captured, and the zeroth order inside it is left out of
+    # the fit.
     fitted_pixels = cropped[roi.crop(~_zeroth_order_disc())]
-    assert float(np.max(fitted_pixels)) == pytest.approx(0.8 * 255, abs=0.05 * 255)
+    assert float(np.max(fitted_pixels)) == pytest.approx(
+        0.8 * 255, abs=0.05 * 255
+    )
     top, bottom, left, right = roi.to_bounds()
     assert top >= 10 and left >= 10 and bottom <= 54 and right <= 80
 
@@ -809,9 +864,9 @@ def test_a_search_region_off_the_sensor_is_refused() -> None:
 
 
 def test_diffraction_spot_without_a_spot_raises_after_autoexposure() -> None:
-    """A spot too dim to stand out even at the longest exposure is no spot once the
-    camera has autoexposed. At an exposure fixed by the caller, the spot is fitted as
-    it is.
+    """A spot too dim to stand out even at the longest exposure is no spot once
+    the camera has autoexposed. At an exposure fixed by the caller, the spot is
+    fitted as it is.
     """
     scene = _gaussian_spot(PROBE, 20.0)
 
@@ -822,12 +877,10 @@ def test_diffraction_spot_without_a_spot_raises_after_autoexposure() -> None:
     assert position == pytest.approx(PROBE, abs=1.0)
 
 
-def test_autoexposure_converges_when_the_overexposure_cut_passes_the_lower_bound() -> (
-    None
-):
-    """The spot reaches 0.8 of full scale at 100 us. The first cut from an overexposed
-    1 ms asks for 10 us, below the 40 us minimum. The search measures the minimum and
-    converges from there, without asking for less.
+def test_autoexposure_converges_when_a_cut_passes_the_lower_bound() -> None:
+    """The spot reaches 0.8 of full scale at 100 us. The first cut from an
+    overexposed 1 ms asks for 10 us, below the 40 us minimum. The search
+    measures the minimum and converges from there, without asking for less.
     """
     camera = _SpotCamera(
         lambda: _gaussian_spot(PROBE, 0.8 * 255 / 1e-4),
@@ -847,29 +900,30 @@ def test_autoexposure_converges_when_the_overexposure_cut_passes_the_lower_bound
     assert camera.get_exposure() == 1e-3
 
 
-# --- The simulated bench held to the camera contract ---------------------------------
+# --- The simulated bench held to the camera contract -------------------------
 
 BENCH_SLM_RESOLUTION = (256, 320)
 BENCH_SENSOR_RESOLUTION = (240, 320)
 BENCH_PIXEL_PITCH = 30e-6
 BENCH_FOCAL_LENGTH = 0.25
-# The exposures accepted by the bench's camera. A probe of the coarse mapping needs
-# about 4 ns, and a request outside these raises.
+# The exposures accepted by the bench's camera. A probe of the coarse mapping
+# needs about 4 ns, and a request outside these raises.
 BENCH_EXPOSURE_BOUNDS = (2e-9, 1.0)
 # A region and an exposure left on the camera before a routine runs.
 PRESET_REGION = ROI(30, 40, 100, 120)
 PRESET_EXPOSURE = 2e-3
-# A tilt that puts a probe spot on the aligned bench's sensor, away from the zeroth
-# order.
+# A tilt that puts a probe spot on the aligned bench's sensor, away from the
+# zeroth order.
 BENCH_PROBE_TILT = (1e-3, 5e-4)
 
 
 class _Bench:
-    """The coarse mapping bench of ``tests/test_coarse_mapper.py``, with a camera held
-    to the camera contract.
+    """The coarse mapping bench of ``tests/test_coarse_mapper.py``, with a
+    camera held to the camera contract.
 
     Args:
-        camera_type: The simulated camera, :class:`StrictSimulatedCamera` by default.
+        camera_type: The simulated camera, :class:`StrictSimulatedCamera` by
+            default.
         camera_angle: The rotation of the sensor in degrees.
         camera_shift: The shift of the sensor in pixels.
         sensor_resolution: The ``(height, width)`` of the sensor.
@@ -907,7 +961,9 @@ class _Bench:
             focal_length=BENCH_FOCAL_LENGTH,
             slm_field=PixelwiseSLMField(self.beam),
             camera_angle=camera_angle,
-            camera_shift=tuple(shift * BENCH_PIXEL_PITCH for shift in camera_shift),
+            camera_shift=tuple(
+                shift * BENCH_PIXEL_PITCH for shift in camera_shift
+            ),
         )
         self.camera = camera_type(
             hardware, exposure_bounds=BENCH_EXPOSURE_BOUNDS, **camera_options
@@ -926,7 +982,9 @@ class _Bench:
         )
 
     def sensor_model(self) -> SLMCZT:
-        """The model of the aligned bench on the camera's grid, for feedback."""
+        """The model of the aligned bench on the camera's grid, for
+        feedback.
+        """
         return SLMCZT(
             input_geometry=self.geometry,
             virtual_slm=VirtualSLM.from_slm(self.slm),
@@ -938,7 +996,9 @@ class _Bench:
 
 
 def _aligned_bench_mapping() -> CameraMapping:
-    """The identity mapping of the aligned bench, the zeroth order in the middle."""
+    """The identity mapping of the aligned bench, the zeroth order in the
+    middle.
+    """
     return _mapping_centered_on(
         (BENCH_SENSOR_RESOLUTION[1] / 2, BENCH_SENSOR_RESOLUTION[0] / 2),
         2 * BENCH_PIXEL_PITCH,
@@ -949,13 +1009,21 @@ def _aligned_bench_mapping() -> CameraMapping:
 
 def _locate_the_probe(bench: _Bench, tmp_path) -> None:
     get_diffraction_spot_position(
-        bench.slm, bench.camera, BENCH_PROBE_TILT, bench.mapping_model(), verbose=False
+        bench.slm,
+        bench.camera,
+        BENCH_PROBE_TILT,
+        bench.mapping_model(),
+        verbose=False,
     )
 
 
 def _capture_the_focal_spot(bench: _Bench, tmp_path) -> None:
     capture_focal_spot(
-        bench.slm, bench.camera, _aligned_bench_mapping(), bench.mapping_model(), 15
+        bench.slm,
+        bench.camera,
+        _aligned_bench_mapping(),
+        bench.mapping_model(),
+        15,
     )
 
 
@@ -975,8 +1043,8 @@ def _capture_speckle(bench: _Bench, tmp_path) -> None:
 
 
 def _run_camera_feedback(bench: _Bench, tmp_path) -> None:
-    # A grating that steers the light onto the target, since the absolute cost of the
-    # loop needs light inside the target's patch to descend from.
+    # A grating that steers the light onto the target, since the absolute cost
+    # of the loop needs light inside the target's patch to descend from.
     target_position = (1.5e-3, 0.0)
     steering = linear_phase(
         *bench.slm.get_spatial_grid(),
@@ -1011,8 +1079,9 @@ ENTRY_POINTS: dict[str, Callable[[_Bench, object], None]] = {
 def test_consumers_leave_the_region_and_exposure_as_found(
     entry_point: Callable[[_Bench, object], None], tmp_path
 ) -> None:
-    """The camera refuses an exposure outside its limits. Each routine reads out the
-    whole sensor while it runs, and then puts back the initial region and exposure.
+    """The camera refuses an exposure outside its limits. Each routine reads
+    out the whole sensor while it runs, and then puts back the initial region
+    and exposure.
     """
     bench = _Bench()
     bench.camera.set_roi(PRESET_REGION)
@@ -1024,20 +1093,28 @@ def test_consumers_leave_the_region_and_exposure_as_found(
     assert bench.camera.get_exposure() == PRESET_EXPOSURE
 
 
-def test_get_diffraction_spot_position_leaves_the_camera_as_it_found_it() -> None:
-    """The probe is located on the whole sensor for any window held by the camera. It
-    is therefore found at the same position as without a window. The window and the
-    exposure are put back.
+def test_get_diffraction_spot_position_leaves_the_camera_unchanged() -> None:
+    """The probe is located on the whole sensor for any window held by the
+    camera. It is therefore found at the same position as without a window. The
+    window and the exposure are put back.
     """
     bench = _Bench(add_noise=False)
     bench.camera.set_exposure(PRESET_EXPOSURE)
     expected = get_diffraction_spot_position(
-        bench.slm, bench.camera, BENCH_PROBE_TILT, bench.mapping_model(), verbose=False
+        bench.slm,
+        bench.camera,
+        BENCH_PROBE_TILT,
+        bench.mapping_model(),
+        verbose=False,
     )[0]
     bench.camera.set_roi(PRESET_REGION)
 
     position = get_diffraction_spot_position(
-        bench.slm, bench.camera, BENCH_PROBE_TILT, bench.mapping_model(), verbose=False
+        bench.slm,
+        bench.camera,
+        BENCH_PROBE_TILT,
+        bench.mapping_model(),
+        verbose=False,
     )[0]
 
     assert position == pytest.approx(expected, rel=1e-9)
@@ -1046,9 +1123,10 @@ def test_get_diffraction_spot_position_leaves_the_camera_as_it_found_it() -> Non
 
 
 def test_exposure_requests_stay_inside_the_cameras_bounds() -> None:
-    """A mapping of a sensor away from the zeroth order cuts the exposure to find the
-    spots and the main order. It never asks for an exposure refused by the camera. A
-    probe found on the sensor by the mapping is then located the same way.
+    """A mapping of a sensor away from the zeroth order cuts the exposure to
+    find the spots and the main order. It never asks for an exposure refused by
+    the camera. A probe found on the sensor by the mapping is then located the
+    same way.
     """
     bench = _Bench(
         camera_angle=10.0, camera_shift=(60, 100), sensor_resolution=(120, 160)
@@ -1056,8 +1134,8 @@ def test_exposure_requests_stay_inside_the_cameras_bounds() -> None:
     model = bench.mapping_model()
 
     mapping = CoarseMapper(bench.slm, bench.camera, model).map_camera()
-    # The middle of the sensor in the model's plane, (x, y), and the tilt that puts a
-    # spot there.
+    # The middle of the sensor in the model's plane, (x, y), and the tilt that
+    # puts a spot there.
     middle = mapping.affine.transform_points([(80.0, 60.0)])[0]
     tilt = pixel_to_metres(
         (float(middle[0]), float(middle[1])),
@@ -1078,14 +1156,19 @@ def test_exposure_requests_stay_inside_the_cameras_bounds() -> None:
 
 
 def test_the_focal_spot_is_captured_with_a_region_preset() -> None:
-    """The zeroth order of the aligned bench sits in the middle of the sensor, outside
-    the region left on the camera. The kernel still has the zeroth order in its middle.
+    """The zeroth order of the aligned bench sits in the middle of the sensor,
+    outside the region left on the camera. The kernel still has the zeroth
+    order in its middle.
     """
     bench = _Bench()
     bench.camera.set_roi(ROI(0, 0, 60, 80))
 
     kernel = capture_focal_spot(
-        bench.slm, bench.camera, _aligned_bench_mapping(), bench.mapping_model(), 15
+        bench.slm,
+        bench.camera,
+        _aligned_bench_mapping(),
+        bench.mapping_model(),
+        15,
     )
 
     assert np.unravel_index(int(np.argmax(kernel)), kernel.shape) == (7, 7)
@@ -1095,14 +1178,15 @@ def test_the_focal_spot_is_captured_with_a_region_preset() -> None:
 def test_a_spot_steered_off_the_search_window_is_found_on_the_sensor(
     monkeypatch,
 ) -> None:
-    """The zeroth order of the shifted bench sits at column 100 and row 150 of the
-    240 x 320 sensor. The mapping has it there, at 1.6 times the bench's scale, so
-    the steered spot lands at column 196 and row 102, beside the search window.
+    """The zeroth order of the shifted bench sits at column 100 and row 150 of
+    the 240 x 320 sensor. The mapping has it there, at 1.6 times the bench's
+    scale, so the steered spot lands at column 196 and row 102, beside the
+    search window.
 
     The window is made to show no spot, as a larger error of the mapping would
-    leave it. The whole sensor is then searched without a disc around the zeroth
-    order. The frame is autoexposed again on the spot, and the kernel holds the spot
-    in its middle.
+    leave it. The whole sensor is then searched without a disc around the
+    zeroth order. The frame is autoexposed again on the spot, and the kernel
+    holds the spot in its middle.
     """
     bench = _Bench(camera_shift=(-60, -30))
     mapping = _mapping_centered_on(
@@ -1116,10 +1200,14 @@ def test_a_spot_steered_off_the_search_window_is_found_on_the_sensor(
 
     def the_first_window_shows_no_spot(image, camera, **options) -> bool:
         windows.append(image.shape)
-        return len(windows) > 1 and has_prominent_peak(image, camera, **options)
+        return len(windows) > 1 and has_prominent_peak(
+            image, camera, **options
+        )
 
     monkeypatch.setattr(
-        psf_calibrator, "has_prominent_peak", the_first_window_shows_no_spot
+        speckle_calibrator.psf_calibrator,
+        "has_prominent_peak",
+        the_first_window_shows_no_spot,
     )
 
     with pytest.warns(UserWarning, match="whole sensor was searched"):
@@ -1131,7 +1219,9 @@ def test_a_spot_steered_off_the_search_window_is_found_on_the_sensor(
 
 
 def _record_autoexposed_windows(monkeypatch) -> list[ROI]:
-    """The windows that ``capture_focal_spot`` autoexposes on, appended as it runs."""
+    """The windows that ``capture_focal_spot`` autoexposes on, appended as it
+    runs.
+    """
     windows: list[ROI] = []
 
     def capture_and_record_the_window(camera, roi, set_fraction):
@@ -1139,13 +1229,17 @@ def _record_autoexposed_windows(monkeypatch) -> list[ROI]:
         return capture_autoexposed_frame(camera, roi, set_fraction)
 
     monkeypatch.setattr(
-        psf_calibrator, "capture_autoexposed_frame", capture_and_record_the_window
+        speckle_calibrator.psf_calibrator,
+        "capture_autoexposed_frame",
+        capture_and_record_the_window,
     )
     return windows
 
 
 def _holds_pixel(window: ROI, pixel: tuple[int, int]) -> bool:
-    """True if ``window`` holds the camera pixel at ``pixel``, ``(column, row)``."""
+    """True if ``window`` holds the camera pixel at ``pixel``,
+    ``(column, row)``.
+    """
     column, row = pixel
     return (
         window.left_column <= column < window.left_column + window.width
@@ -1156,13 +1250,15 @@ def _holds_pixel(window: ROI, pixel: tuple[int, int]) -> bool:
 def test_a_spot_off_the_middle_of_the_search_window_is_found_in_the_window(
     monkeypatch,
 ) -> None:
-    """The zeroth order of the shifted bench sits at column 100 and row 150. The
-    mapping has it there, at 1.6 times the bench's scale, so the steered spot lands at
-    column 196 and row 102, 36 columns right of the sensor centre and 18 rows above it.
+    """The zeroth order of the shifted bench sits at column 100 and row 150.
+    The mapping has it there, at 1.6 times the bench's scale, so the steered
+    spot lands at column 196 and row 102, 36 columns right of the sensor centre
+    and 18 rows above it.
 
-    A search window six kernels wide holds the spot, and the frame is autoexposed on
-    that window. The spot is found at its brightest pixel in the window without a
-    search of the whole sensor, and the kernel holds the spot in its middle.
+    A search window six kernels wide holds the spot, and the frame is
+    autoexposed on that window. The spot is found at its brightest pixel in the
+    window without a search of the whole sensor, and the kernel holds the spot
+    in its middle.
     """
     bench = _Bench(camera_shift=(-60, -30))
     mapping = _mapping_centered_on(
@@ -1192,19 +1288,22 @@ def test_a_spot_off_the_middle_of_the_search_window_is_found_in_the_window(
     assert np.unravel_index(int(np.argmax(kernel)), kernel.shape) == (7, 7)
 
 
-# The undiffracted spot added by _ZerothOrderCamera. The steered spot of the bench
-# peaks at 2.7e10 counts per second at 0 dB, so this one is 3.7 times brighter.
+# The undiffracted spot added by _ZerothOrderCamera. The steered spot of the
+# bench peaks at 2.7e10 counts per second at 0 dB, so this one is 3.7 times
+# brighter.
 BENCH_ZEROTH_ORDER_PEAK_RATE = 1e11
 BENCH_ZEROTH_ORDER_SIGMA_PX = 1.5
 
 
 class _ZerothOrderCamera(StrictSimulatedCamera):
-    """The bench's camera, with an undiffracted spot added to each frame. The bench's
-    simulated SLM puts almost no light into the zeroth order of a steering phase.
+    """The bench's camera, with an undiffracted spot added to each frame. The
+    bench's simulated SLM puts almost no light into the zeroth order of a
+    steering phase.
 
-    The spot is a Gaussian of ``BENCH_ZEROTH_ORDER_PEAK_RATE`` counts per second at its
-    peak, with a standard deviation of ``BENCH_ZEROTH_ORDER_SIGMA_PX`` pixels. Its
-    counts follow the equivalent exposure.
+    The spot is a Gaussian of ``BENCH_ZEROTH_ORDER_PEAK_RATE`` counts per
+    second at its peak, with a standard deviation of
+    ``BENCH_ZEROTH_ORDER_SIGMA_PX`` pixels. Its counts follow the equivalent
+    exposure.
 
     Args:
         *args: Passed on to :class:`StrictSimulatedCamera`.
@@ -1229,22 +1328,26 @@ class _ZerothOrderCamera(StrictSimulatedCamera):
 
     def _capture_frame(self) -> torch.Tensor:
         frame = super()._capture_frame()
-        zeroth_order_counts = self.get_equivalent_exposure() * self.zeroth_order_scene
+        zeroth_order_counts = (
+            self.get_equivalent_exposure() * self.zeroth_order_scene
+        )
         return frame + zeroth_order_counts.to(frame)
 
 
 def test_a_brighter_zeroth_order_is_left_out_of_the_search_of_the_whole_sensor(
     monkeypatch,
 ) -> None:
-    """The zeroth order of this bench sits at column 120 and row 160, and the camera
-    adds an undiffracted spot there, 3.7 times brighter than the steered spot. The
-    mapping has the zeroth order there, at 1.6 times the bench's scale, so the steered
-    spot lands at column 184 and row 96, beside the search window.
+    """The zeroth order of this bench sits at column 120 and row 160, and the
+    camera adds an undiffracted spot there, 3.7 times brighter than the steered
+    spot. The mapping has the zeroth order there, at 1.6 times the bench's
+    scale, so the steered spot lands at column 184 and row 96, beside the
+    search window.
 
-    The window is made to show no spot. The whole sensor is then searched outside a
-    disc around the zeroth order, with a radius of half its distance from the sensor
-    centre (28 pixels). The frame is autoexposed again on a window holding the steered
-    spot, and the kernel holds the spot in its middle.
+    The window is made to show no spot. The whole sensor is then searched
+    outside a disc around the zeroth order, with a radius of half its distance
+    from the sensor centre (28 pixels). The frame is autoexposed again on a
+    window holding the steered spot, and the kernel holds the spot in its
+    middle.
     """
     zeroth_order = (120.0, 160.0)
     bench = _Bench(
@@ -1263,10 +1366,14 @@ def test_a_brighter_zeroth_order_is_left_out_of_the_search_of_the_whole_sensor(
 
     def the_first_window_shows_no_spot(image, camera, **options) -> bool:
         checked_crops.append(image.shape)
-        return len(checked_crops) > 1 and has_prominent_peak(image, camera, **options)
+        return len(checked_crops) > 1 and has_prominent_peak(
+            image, camera, **options
+        )
 
     monkeypatch.setattr(
-        psf_calibrator, "has_prominent_peak", the_first_window_shows_no_spot
+        speckle_calibrator.psf_calibrator,
+        "has_prominent_peak",
+        the_first_window_shows_no_spot,
     )
     autoexposed_windows = _record_autoexposed_windows(monkeypatch)
 
@@ -1281,8 +1388,9 @@ def test_a_brighter_zeroth_order_is_left_out_of_the_search_of_the_whole_sensor(
 
 
 def test_integer_frames_flow_through_the_consumers() -> None:
-    """The unsigned integer frames of the contract give the same positions and kernels
-    as the float frames of the simulator, so nothing wraps below zero on the way.
+    """The unsigned integer frames of the contract give the same positions and
+    kernels as the float frames of the simulator, so nothing wraps below zero
+    on the way.
     """
     results = []
     for camera_type in (SimulatedCameraTorch, StrictSimulatedCamera):
@@ -1295,11 +1403,18 @@ def test_integer_frames_flow_through_the_consumers() -> None:
             verbose=False,
         )
         kernel = capture_focal_spot(
-            bench.slm, bench.camera, _aligned_bench_mapping(), bench.mapping_model(), 15
+            bench.slm,
+            bench.camera,
+            _aligned_bench_mapping(),
+            bench.mapping_model(),
+            15,
         )
         results.append((position, radius, kernel))
 
-    (float_position, float_radius, float_kernel), (position, radius, kernel) = results
+    (
+        (float_position, float_radius, float_kernel),
+        (position, radius, kernel),
+    ) = results
     assert bench.camera.get_image().dtype == np.uint16
     assert position == pytest.approx(float_position, rel=1e-9)
     assert radius == pytest.approx(float_radius, rel=1e-9)

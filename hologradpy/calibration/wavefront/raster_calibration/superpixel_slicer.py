@@ -8,8 +8,12 @@ from scipy.ndimage import gaussian_filter
 
 
 def _closest_divisor(length: int, target: float) -> int:
-    """The divisor of ``length`` closest to ``target``, or the smaller one on a tie."""
-    divisors = [divisor for divisor in range(1, length + 1) if length % divisor == 0]
+    """The divisor of ``length`` closest to ``target``, or the smaller one on a
+    tie.
+    """
+    divisors = [
+        divisor for divisor in range(1, length + 1) if length % divisor == 0
+    ]
     return min(divisors, key=lambda divisor: abs(divisor - target))
 
 
@@ -30,21 +34,27 @@ class SuperpixelSlicer:
 
         Args:
             slm_shape: The ``(height, width)`` of the SLM in pixels.
-            number_of_superpixels: The ``(rows, columns)`` of the superpixel grid.
-            superpixel_size: The ``(height, width)`` of a superpixel in SLM pixels.
+            number_of_superpixels: The ``(rows, columns)`` of the superpixel
+                grid.
+            superpixel_size: The ``(height, width)`` of a superpixel in SLM
+                pixels.
             start_row: The grid's first row.
             start_column: The grid's first column.
-            end_row: The row after the grid's last row. If None, it is the SLM's
-                height.
-            end_column: The column after the grid's last column. If None, it is the
-                SLM's width.
-            intensity: The beam intensity on the SLM. If given, superpixels in dim
-                regions grow, and grown superpixels that leave the SLM are dropped.
-            max_correction_factor: The largest factor by which a superpixel grows.
+            end_row: The row after the grid's last row. If None, it is the
+                SLM's height.
+            end_column: The column after the grid's last column. If None, it is
+                the SLM's width.
+            intensity: The beam intensity on the SLM. If given, superpixels in
+                dim regions grow, and grown superpixels that leave the SLM are
+                dropped.
+            max_correction_factor: The largest factor by which a superpixel
+                grows.
         """
         # TODO: Make this function less convoluted.
         self.slm_shape = slm_shape
-        number_of_superpixels_y, number_of_superpixels_x = number_of_superpixels
+        number_of_superpixels_y, number_of_superpixels_x = (
+            number_of_superpixels
+        )
         self.number_of_superpixels_x = number_of_superpixels_x
         self.number_of_superpixels_y = number_of_superpixels_y
 
@@ -82,7 +92,9 @@ class SuperpixelSlicer:
 
         end_indices_x = start_indices_x + superpixel_width
 
-        self.start_indices_x = np.tile(start_indices_x, number_of_superpixels_y)
+        self.start_indices_x = np.tile(
+            start_indices_x, number_of_superpixels_y
+        )
         self.end_indices_x = np.tile(end_indices_x, number_of_superpixels_y)
 
         start_indices_y = np.floor(
@@ -96,7 +108,9 @@ class SuperpixelSlicer:
 
         end_indices_y = start_indices_y + superpixel_height
 
-        self.start_indices_y = np.repeat(start_indices_y, number_of_superpixels_x)
+        self.start_indices_y = np.repeat(
+            start_indices_y, number_of_superpixels_x
+        )
         self.end_indices_y = np.repeat(end_indices_y, number_of_superpixels_x)
 
         self.superpixel_indices = list(range(self._number_of_superpixels))
@@ -123,11 +137,14 @@ class SuperpixelSlicer:
 
         Args:
             slm_shape: The ``(height, width)`` of the SLM.
-            superpixel_size: The ``(height, width)`` to come close to, in pixels.
+            superpixel_size: The ``(height, width)`` to come close to, in
+                pixels.
         """
         superpixel_height = _closest_divisor(slm_shape[0], superpixel_size[0])
         superpixel_width = _closest_divisor(slm_shape[1], superpixel_size[1])
-        return slm_shape[0] // superpixel_height, slm_shape[1] // superpixel_width
+        return slm_shape[0] // superpixel_height, slm_shape[
+            1
+        ] // superpixel_width
 
     @staticmethod
     def size_for_counts(
@@ -135,8 +152,8 @@ class SuperpixelSlicer:
     ) -> tuple[int, int]:
         """The superpixel ``(height, width)`` in pixels.
 
-        The sides are the divisors of the SLM sides closest to the SLM height over the
-        rows and the SLM width over the columns.
+        The sides are the divisors of the SLM sides closest to the SLM height
+        over the rows and the SLM width over the columns.
 
         Args:
             slm_shape: The ``(height, width)`` of the SLM.
@@ -159,15 +176,17 @@ class SuperpixelSlicer:
         values: Iterable[float],
         slices: Sequence[tuple[slice, slice]],
     ) -> tuple[NDArray[np.float64], NDArray[np.bool_]]:
-        """The mean of ``values`` over the superpixels that cover each SLM pixel.
+        """The mean of ``values`` over the superpixels that cover each SLM
+        pixel.
 
         Args:
             values: One value per superpixel.
             slices: The superpixels, in the order of ``values``.
 
         Returns:
-            tuple[NDArray, NDArray]: The map of means, and a mask that is True at the
-            pixels a superpixel covers. The map is zero where no superpixel lies.
+            tuple[NDArray, NDArray]: The map of means, and a mask that is True
+            at the pixels a superpixel covers. The map is zero where no
+            superpixel lies.
         """
         total = np.zeros(self.slm_shape)
         count = np.zeros(self.slm_shape)
@@ -178,8 +197,12 @@ class SuperpixelSlicer:
         return total / np.where(covered, count, 1), covered
 
     def blur(self, image: NDArray[np.float64]) -> NDArray[np.float64]:
-        """``image`` blurred by a Gaussian of half the larger superpixel separation."""
-        return gaussian_filter(image, sigma=max(self.superpixel_separation) / 2)
+        """``image`` blurred by a Gaussian of half the larger superpixel
+        separation.
+        """
+        return gaussian_filter(
+            image, sigma=max(self.superpixel_separation) / 2
+        )
 
     @property
     def superpixel_separation(self) -> tuple[int, int]:
@@ -297,8 +320,9 @@ class SuperpixelSlicer:
 
         Args:
             superpixel_index: The index of the superpixel to adjust.
-            max_correction_factor: Upper limit on the factor by which the superpixel
-                side lengths are scaled up in dim regions of the SLM.
+            max_correction_factor: Upper limit on the factor by which the
+                superpixel side lengths are scaled up in dim regions of the
+                SLM.
 
         Returns:
             tuple[slice, slice]: The adjusted slice for the superpixel.
@@ -315,7 +339,9 @@ class SuperpixelSlicer:
         adjusted_superpixel_height = self.superpixel_height * correction_factor
 
         pad_width = int(adjusted_superpixel_width - self.superpixel_width) // 2
-        pad_height = int(adjusted_superpixel_height - self.superpixel_height) // 2
+        pad_height = (
+            int(adjusted_superpixel_height - self.superpixel_height) // 2
+        )
 
         adjusted_slice = (
             slice(
@@ -330,7 +356,9 @@ class SuperpixelSlicer:
         return adjusted_slice
 
     def lattice_corner_slices(self, size: int) -> list[tuple[slice, slice]]:
-        """The four square corner regions of the SLM, as ``(rows, columns)`` slices."""
+        """The four square corner regions of the SLM, as ``(rows, columns)``
+        slices.
+        """
         height, width = self.slm_shape
         return [
             (slice(0, size), slice(0, size)),
@@ -366,8 +394,8 @@ class SuperpixelSlicer:
         half_height = self.superpixel_height // 2
         half_width = self.superpixel_width // 2
         reference_box = amplitude[
-            max(center_y - half_height, 0): center_y + half_height,
-            max(center_x - half_width, 0): center_x + half_width,
+            max(center_y - half_height, 0) : center_y + half_height,
+            max(center_x - half_width, 0) : center_x + half_width,
         ]
         target_field = target_field_fraction * reference_box.sum()
 

@@ -1,8 +1,9 @@
-"""WeightedGerchbergSaxtonPhaseRetriever on a small FFT model, which simulates the field
-of each hologram.
+"""WeightedGerchbergSaxtonPhaseRetriever on a small FFT model, which simulates
+the field of each hologram.
 
-The positions lie on pixels of the model's focal plane, so the model shows each spot on
-its pixel. One test puts the positions between the pixels of a coarser grid.
+The positions lie on pixels of the model's focal plane, so the model shows each
+spot on its pixel. One test puts the positions between the pixels of a coarser
+grid.
 """
 
 from __future__ import annotations
@@ -12,7 +13,9 @@ import pytest
 import torch
 
 from hologradpy.grids import coordinates_to_indices
-from hologradpy.holography.phase_retrieval import WeightedGerchbergSaxtonPhaseRetriever
+from hologradpy.holography.phase_retrieval import (
+    WeightedGerchbergSaxtonPhaseRetriever,
+)
 from hologradpy.optics.complex_amplitude import ComplexAmplitude, FieldGeometry
 from hologradpy.optics.modules.slm_fields import PixelwiseSLMField
 from hologradpy.optics.modules.virtual_slms import VirtualSLM
@@ -28,7 +31,9 @@ FOCAL_LENGTH = 0.1
 PADDED = (256, 256)
 FOCAL_PITCH = WAVELENGTH * FOCAL_LENGTH / (PADDED[0] * PITCH)  # 31.25 um
 # Not symmetric, so a mirrored or transposed hologram misses the sites.
-POSITIONS = FOCAL_PITCH * np.array([[-20.0, -12.0], [-8.0, -12.0], [-20.0, 5.0]])
+POSITIONS = FOCAL_PITCH * np.array(
+    [[-20.0, -12.0], [-8.0, -12.0], [-20.0, 5.0]]
+)
 WEIGHTS = np.array([1.0, 2.0, 1.0])
 
 
@@ -40,7 +45,9 @@ def _model(aberrated: bool = False, padded_resolution=PADDED) -> SLMFFT:
     )
     x, y = geometry.get_spatial_grid()
     amplitude = gaussian_beam_intensity(x, y, beam_radius_major=0.3e-3).sqrt()
-    phase = 40 * ((x / 0.5e-3) ** 2 - (y / 0.4e-3) ** 3) if aberrated else 0 * x
+    phase = (
+        40 * ((x / 0.5e-3) ** 2 - (y / 0.4e-3) ** 3) if aberrated else 0 * x
+    )
     beam = ComplexAmplitude(
         amplitude * torch.exp(1j * phase),
         wavelength=geometry.wavelength,
@@ -58,11 +65,15 @@ def _model(aberrated: bool = False, padded_resolution=PADDED) -> SLMFFT:
 def _site_intensities(
     model: SLMFFT, positions: np.ndarray = POSITIONS
 ) -> tuple[np.ndarray, bool]:
-    """The intensity at each site, and whether each site is the peak around it."""
+    """The intensity at each site, and whether each site is the peak around
+    it.
+    """
     with torch.no_grad():
         intensity = gpu_to_numpy(as_image(model().intensity))
     x, y = model.fourier_lens.get_spatial_grid_output()
-    sites = [(int(r), int(c)) for r, c in coordinates_to_indices(x, y, positions)]
+    sites = [
+        (int(r), int(c)) for r, c in coordinates_to_indices(x, y, positions)
+    ]
     peaked = all(
         intensity[row, column]
         == intensity[row - 3 : row + 4, column - 3 : column + 4].max()
@@ -73,7 +84,9 @@ def _site_intensities(
 
 @pytest.mark.parametrize("aberrated", [False, True], ids=["flat", "aberrated"])
 def test_spots_land_on_their_pixels_in_the_ratios_asked_for(aberrated) -> None:
-    """With an aberrated beam too, whose phase the retriever corrects on the SLM."""
+    """With an aberrated beam too, whose phase the retriever corrects on the
+    SLM.
+    """
     model = _model(aberrated)
     WeightedGerchbergSaxtonPhaseRetriever(
         model, SpotArray(POSITIONS, WEIGHTS)
@@ -87,7 +100,9 @@ def test_spots_land_on_their_pixels_in_the_ratios_asked_for(aberrated) -> None:
 
 
 def test_spots_between_the_pixels_of_an_fft_grid_land_where_asked() -> None:
-    """Half a pixel of the 256 grid off its pixels, on a model four times finer."""
+    """Half a pixel of the 256 grid off its pixels, on a model four times
+    finer.
+    """
     offsets = FOCAL_PITCH * np.array([[0.5, 0.0], [0.0, 0.5], [0.5, 0.5]])
     positions = POSITIONS + offsets
     model = _model(padded_resolution=(1024, 1024))
@@ -103,8 +118,8 @@ def test_spots_between_the_pixels_of_an_fft_grid_land_where_asked() -> None:
 
 
 def test_a_hologram_is_corrected_from_where_it_was() -> None:
-    """Started from a hologram with new weights and the focal-plane phase held, as in a
-    feedback step.
+    """Started from a hologram with new weights and the focal-plane phase held,
+    as in a feedback step.
     """
     model = _model()
     phase = WeightedGerchbergSaxtonPhaseRetriever(
@@ -120,7 +135,9 @@ def test_a_hologram_is_corrected_from_where_it_was() -> None:
 
     intensities, _ = _site_intensities(model)
     np.testing.assert_allclose(
-        intensities / intensities.mean(), corrected / corrected.mean(), rtol=0.05
+        intensities / intensities.mean(),
+        corrected / corrected.mean(),
+        rtol=0.05,
     )
 
 
@@ -145,8 +162,8 @@ def test_the_record_holds_a_falling_loss() -> None:
 
 
 def test_the_recorded_steps_follow_the_iterations(tmp_path) -> None:
-    """Each step is read off the SLM, so the last one holds the levels the retrieval
-    ends on.
+    """Each step is read off the SLM, so the last one holds the levels the
+    retrieval ends on.
     """
     model = _model()
     record = WeightedGerchbergSaxtonPhaseRetriever(
@@ -154,7 +171,9 @@ def test_the_recorded_steps_follow_the_iterations(tmp_path) -> None:
     ).retrieve(4, verbose=False, step_stride=2, step_directory=tmp_path)
 
     assert record.step_iterations == [2, 4]
-    first, last = (record.load_step(i, tmp_path) for i in record.step_iterations)
+    first, last = (
+        record.load_step(i, tmp_path) for i in record.step_iterations
+    )
     assert not np.array_equal(first, last)
     np.testing.assert_array_equal(last, gpu_to_numpy(model.virtual_slm.levels))
 

@@ -15,12 +15,14 @@ from ..complex_amplitude import ComplexAmplitude
 
 
 class GeometricWarp(OpticsModule):
-    """Differentiable bilinear resampling of the field through an affine pixel matrix.
+    """Differentiable bilinear resampling of the field through an affine pixel
+    matrix.
 
-    Output pixels that map outside the input are zero. The map is parameterized by
-    :attr:`focal_plane_partial_affine`, which the affine optical systems calibrate.
-    The centre of the input plane lands on the centre of the output plane
-    (:func:`~hologradpy.grids.plane_center`) when the partial affine holds no shift.
+    Output pixels that map outside the input are zero. The map is parameterized
+    by :attr:`focal_plane_partial_affine`, which the affine optical systems
+    calibrate. The centre of the input plane lands on the centre of the output
+    plane (:func:`~hologradpy.grids.plane_center`) when the partial affine
+    holds no shift.
     """
 
     @capture_init
@@ -34,14 +36,14 @@ class GeometricWarp(OpticsModule):
     ) -> None:
         """
         Args:
-            resolution_out: The ``(height, width)`` of the output plane, the camera
-                grid.
+            resolution_out: The ``(height, width)`` of the output plane, the
+                camera grid.
             pixel_size_out: The ``(y, x)`` pitch of the output plane in metres.
-            scale_factor: The zoom of the input plane along the output ``(x, y)``. A
-                negative zoom mirrors the plane along that axis.
-            shift: The shift of the input plane on the output plane, in output pixels
-                along ``(x, y)``. The centre of the input plane lands this far from the
-                centre pixel of the output plane.
+            scale_factor: The zoom of the input plane along the output
+                ``(x, y)``. A negative zoom mirrors the plane along that axis.
+            shift: The shift of the input plane on the output plane, in output
+                pixels along ``(x, y)``. The centre of the input plane lands
+                this far from the centre pixel of the output plane.
             angle: The turn of the input plane, in degrees from +x towards +y.
         """
         super().__init__(pixel_size_out, resolution_out)
@@ -69,23 +71,27 @@ class GeometricWarp(OpticsModule):
             plane_center(self.resolution_out), dtype=dtype, device=device
         )
         self.rotation_center = center_in.repeat(number_of_wavelengths, 1)
-        self.shift_center = (center_out - center_in).repeat(number_of_wavelengths, 1)
+        self.shift_center = (center_out - center_in).repeat(
+            number_of_wavelengths, 1
+        )
 
         self.affine_matrix = self.get_affine_matrix()
 
     def get_affine_matrix(self) -> Float[torch.Tensor, "n_wavelengths 3 3"]:
-        """The matrix mapping input ``(column, row)`` pixels to output pixels, per
-        wavelength.
+        """The matrix mapping input ``(column, row)`` pixels to output pixels,
+        per wavelength.
 
-        The field is turned by ``angle`` about the rotation centre, then zoomed by
-        ``scale_factor`` along the output x and y, then shifted by ``shift_center +
-        shift``. The turn acts in metres. The input pitch takes the input pixels to
-        metres, and the output pitch takes the metres to output pixels. The angle and
-        the shift are physical, so both are converted to the pixel frame first.
+        The field is turned by ``angle`` about the rotation centre, then zoomed
+        by ``scale_factor`` along the output x and y, then shifted by
+        ``shift_center + shift``. The turn acts in metres. The input pitch
+        takes the input pixels to metres, and the output pitch takes the metres
+        to output pixels. The angle and the shift are physical, so both are
+        converted to the pixel frame first.
         """
         partial_affine = self.focal_plane_partial_affine
-        # The pitches are (y, x), flipped to the (x, y) of the partial affine. The
-        # output pitch is (2,) during lazy_init and (n_wavelengths, 2) after it.
+        # The pitches are (y, x), flipped to the (x, y) of the partial affine.
+        # The output pitch is (2,) during lazy_init and (n_wavelengths, 2)
+        # after it.
         return _pixel_matrix(
             self.pixel_size_in.flip(-1),
             partial_affine.scale_factor / self.pixel_size_out.flip(-1),
@@ -126,8 +132,8 @@ class GeometricWarp(OpticsModule):
             .reshape(number_of_images * number_of_wavelengths, 3, 3)
         )
 
-        # grid_sample takes real images, so the real and imaginary parts are resampled
-        # as two channels on one grid.
+        # grid_sample takes real images, so the real and imaginary parts are
+        # resampled as two channels on one grid.
         channels = torch.view_as_real(field).permute(0, 3, 1, 2)
         warped = warp_affine(channels, affine_matrix, self.resolution_out)
         transformed_field = torch.view_as_complex(
@@ -155,13 +161,14 @@ def warp_image(
     shift: tuple[float, float] = (0.0, 0.0),
     angle_degrees: float = 0.0,
 ) -> torch.Tensor:
-    """Return a real ``image`` resampled onto an output plane, as :class:`GeometricWarp`
-    resamples a field.
+    """Return a real ``image`` resampled onto an output plane, as
+    :class:`GeometricWarp` resamples a field.
 
-    The image is turned counterclockwise by ``angle_degrees`` about its centre pixel,
-    then scaled from its pitch to the output pitch along the output x and y. The turn
-    acts in metres. Its centre pixel then lands on the output's centre pixel, moved by
-    ``shift``. Output pixels that map outside the image are 0.
+    The image is turned counterclockwise by ``angle_degrees`` about its centre
+    pixel, then scaled from its pitch to the output pitch along the output x
+    and y. The turn acts in metres. Its centre pixel then lands on the output's
+    centre pixel, moved by ``shift``. Output pixels that map outside the image
+    are 0.
 
     Args:
         image: The ``(height, width)`` real image.
@@ -172,8 +179,8 @@ def warp_image(
         angle_degrees: The angle in degrees.
 
     Returns:
-        torch.Tensor: The ``(height, width)`` resampled image, in the dtype and on the
-        device of ``image``.
+        torch.Tensor: The ``(height, width)`` resampled image, in the dtype and
+        on the device of ``image``.
     """
     dtype, device = image.dtype, image.device
     rotation_center = torch.tensor(
@@ -185,7 +192,8 @@ def warp_image(
     )
     matrix = _pixel_matrix(
         torch.tensor(pixel_size_in, dtype=dtype, device=device).flip(-1),
-        1.0 / torch.tensor(pixel_size_out, dtype=dtype, device=device).flip(-1),
+        1.0
+        / torch.tensor(pixel_size_out, dtype=dtype, device=device).flip(-1),
         torch.tensor(float(angle_degrees), dtype=dtype, device=device),
         torch.tensor(shift, dtype=dtype, device=device),
         shift_center,
@@ -202,13 +210,16 @@ def _pixel_matrix(
     shift_center: torch.Tensor,
     rotation_center: torch.Tensor,
 ) -> torch.Tensor:
-    """The homogeneous matrix mapping input ``(column, row)`` pixels to output pixels.
+    """The homogeneous matrix mapping input ``(column, row)`` pixels to output
+    pixels.
 
-    The input is turned by ``angle`` about ``rotation_center``, then zoomed along the
-    output x and y, and then moved by ``shift_center + shift``. The linear part is
-    ``diag(output_pixels_per_metre) @ R @ diag(metres_per_input_pixel)``, with ``R``
-    the turn by the pixel-frame angle, so the turn acts in metres. The angle and the
-    ``(x, y)`` shift are physical, so both are converted to the pixel frame first.
+    The input is turned by ``angle`` about ``rotation_center``, then zoomed
+    along the output x and y, and then moved by ``shift_center + shift``. The
+    linear part is
+    ``diag(output_pixels_per_metre) @ R @ diag(metres_per_input_pixel)``, with
+    ``R`` the turn by the pixel-frame angle, so the turn acts in metres. The
+    angle and the ``(x, y)`` shift are physical, so both are converted to the
+    pixel frame first.
 
     Args:
         metres_per_input_pixel: The ``(x, y)`` pitch of the input, in metres.
@@ -216,10 +227,10 @@ def _pixel_matrix(
             ``(x, y)``, the zoom divided by the output pitch.
         angle: The turn in degrees from +x towards +y.
         shift: The ``(x, y)`` shift in output pixels.
-        shift_center: The ``(column, row)`` offset from the rotation centre to the
-            output's centre pixel.
-        rotation_center: The ``(column, row)`` input pixel that the turn and the zoom
-            keep fixed.
+        shift_center: The ``(column, row)`` offset from the rotation centre to
+            the output's centre pixel.
+        rotation_center: The ``(column, row)`` input pixel that the turn and
+            the zoom keep fixed.
 
     Returns:
         torch.Tensor: The homogeneous matrix, ``(..., 3, 3)``.
@@ -241,8 +252,8 @@ def _pixel_to_normalized_matrix(
     coordinates of :func:`torch.nn.functional.grid_sample` with
     ``align_corners=True``.
 
-    The first and last pixel centres of each axis map to -1 and 1. A single-pixel axis
-    keeps a finite matrix through a denominator of ``1e-14``.
+    The first and last pixel centres of each axis map to -1 and 1. A
+    single-pixel axis keeps a finite matrix through a denominator of ``1e-14``.
 
     Args:
         height: The number of rows.
@@ -271,8 +282,9 @@ def warp_affine(
     """Resample real images through affine pixel matrices, one per batch entry.
 
     Each output pixel ``p`` takes the bilinear interpolation of the input at
-    ``pixel_matrix^-1 p``, and pixels that map outside the input are zero. Pixel
-    coordinates are ``(column, row)`` with the first pixel centre at the origin.
+    ``pixel_matrix^-1 p``, and pixels that map outside the input are zero.
+    Pixel coordinates are ``(column, row)`` with the first pixel centre at the
+    origin.
 
     Args:
         image: The images to resample.
@@ -284,15 +296,24 @@ def warp_affine(
     """
     height_out, width_out = resolution_out
     height_in, width_in = image.shape[-2:]
-    normalize_in = _pixel_to_normalized_matrix(height_in, width_in, pixel_matrix)
-    normalize_out = _pixel_to_normalized_matrix(height_out, width_out, pixel_matrix)
-    # The map from output to input in normalized coordinates, applied to the output
-    # grid axis by axis, so its gradient is an elementwise product and a sum per matrix.
+    normalize_in = _pixel_to_normalized_matrix(
+        height_in, width_in, pixel_matrix
+    )
+    normalize_out = _pixel_to_normalized_matrix(
+        height_out, width_out, pixel_matrix
+    )
+    # The map from output to input in normalized coordinates, applied to the
+    # output grid axis by axis, so its gradient is an elementwise product and a
+    # sum per matrix.
     theta = torch.linalg.inv(
         normalize_out @ pixel_matrix @ torch.linalg.inv(normalize_in)
     )[:, :2, :, None, None]
-    x = torch.linspace(-1.0, 1.0, width_out, dtype=image.dtype, device=image.device)
-    y = torch.linspace(-1.0, 1.0, height_out, dtype=image.dtype, device=image.device)
+    x = torch.linspace(
+        -1.0, 1.0, width_out, dtype=image.dtype, device=image.device
+    )
+    y = torch.linspace(
+        -1.0, 1.0, height_out, dtype=image.dtype, device=image.device
+    )
     y = y[:, None]
     grid = torch.stack(
         [

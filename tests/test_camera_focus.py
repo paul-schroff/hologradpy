@@ -1,8 +1,8 @@
 """Tests for find_camera_focus on a small simulated bench.
 
-A curved beam on the SLM puts the camera off the focus by a known distance. A beam whose
-focus lies ``off`` before the camera has the phase of a lens that moves the focus by
-``-off``, which is what ``_bench`` puts on it.
+A curved beam on the SLM puts the camera off the focus by a known distance. A
+beam whose focus lies ``off`` before the camera has the phase of a lens that
+moves the focus by ``-off``, which is what ``_bench`` puts on it.
 """
 
 from __future__ import annotations
@@ -27,7 +27,11 @@ from hologradpy.optics.modules.slm_fields import PixelwiseSLMField
 from hologradpy.optics.systems import SLMCZT
 from hologradpy.phase_levels import LinearResponse
 from hologradpy.profiles.amplitude import gaussian_beam_intensity
-from hologradpy.profiles.gaussian import Gaussian, GaussianBeam, radius_along_beam
+from hologradpy.profiles.gaussian import (
+    Gaussian,
+    GaussianBeam,
+    radius_along_beam,
+)
 from hologradpy.profiles.phase import defocus_phase, linear_phase
 from hologradpy.roi import ROI
 
@@ -44,24 +48,28 @@ RAYLEIGH_RANGE = math.pi * WAIST**2 / WAVELENGTH
 
 
 class CameraWithZerothOrder(SimulatedCameraTorch):
-    """Adds a fixed spot at the sensor's centre, ``zeroth_order`` counts per second at
-    its peak, which the lens phases don't move.
+    """Adds a fixed spot at the sensor's centre, ``zeroth_order`` counts per
+    second at its peak, which the lens phases don't move.
     """
 
     zeroth_order = 0.0
 
     def _capture_frame(self) -> torch.Tensor:
         frame = super()._capture_frame()
-        grid = torch.arange(CAMERA_RESOLUTION[0]) - (CAMERA_RESOLUTION[0] - 1) / 2
+        grid = (
+            torch.arange(CAMERA_RESOLUTION[0]) - (CAMERA_RESOLUTION[0] - 1) / 2
+        )
         radius = WAIST / CAMERA_PITCH
-        shape = torch.exp(-2 * (grid[None, :] ** 2 + grid[:, None] ** 2) / radius**2)
+        shape = torch.exp(
+            -2 * (grid[None, :] ** 2 + grid[:, None] ** 2) / radius**2
+        )
         counts = self.zeroth_order * self.get_exposure() * shape
         return (frame + counts.to(frame)).clamp(max=self.max_pixel_value)
 
 
 def _bench(off=0.0, off_x=None):
-    """The SLM and camera of a beam whose focus lies ``off`` before the camera, or
-    ``off_x`` along x if it is given.
+    """The SLM and camera of a beam whose focus lies ``off`` before the camera,
+    or ``off_x`` along x if it is given.
     """
     torch.manual_seed(0)
     geometry = FieldGeometry(
@@ -97,7 +105,9 @@ def _bench(off=0.0, off_x=None):
 
 def _find(off=0.0, off_x=None, **options):
     slm, camera = _bench(off, off_x)
-    return find_camera_focus(slm, camera, FOCAL_LENGTH, TILT, verbose=False, **options)
+    return find_camera_focus(
+        slm, camera, FOCAL_LENGTH, TILT, verbose=False, **options
+    )
 
 
 @pytest.fixture(scope="module")
@@ -121,13 +131,18 @@ def test_a_camera_before_the_focus_moves_away_from_the_lens():
 
 
 def test_a_delay_that_rises_with_the_level_reverses_the_move(focus):
-    """The scan and its waists stay the same. Each lens phase then moves the focus the
-    other way along the beam, so the camera has to move the other way.
+    """The scan and its waists stay the same. Each lens phase then moves the
+    focus the other way along the beam, so the camera has to move the other
+    way.
     """
     slm, camera = _bench(5e-3)
-    slm.load_phase_response(LinearResponse(bitdepth=8, delay_rises_with_level=True))
+    slm.load_phase_response(
+        LinearResponse(bitdepth=8, delay_rises_with_level=True)
+    )
 
-    reversed_focus = find_camera_focus(slm, camera, FOCAL_LENGTH, TILT, verbose=False)
+    reversed_focus = find_camera_focus(
+        slm, camera, FOCAL_LENGTH, TILT, verbose=False
+    )
 
     assert not focus.delay_rises_with_level
     assert reversed_focus.delay_rises_with_level
@@ -165,36 +180,47 @@ def test_a_round_beam_is_not_astigmatic(focus):
 def test_a_cylindrical_curvature_gives_two_waists():
     focus = _find(2e-3, off_x=8e-3)
 
-    assert focus.fit_x.waist_position == pytest.approx(8e-3, abs=0.05 * RAYLEIGH_RANGE)
-    assert focus.fit_y.waist_position == pytest.approx(2e-3, abs=0.05 * RAYLEIGH_RANGE)
+    assert focus.fit_x.waist_position == pytest.approx(
+        8e-3, abs=0.05 * RAYLEIGH_RANGE
+    )
+    assert focus.fit_y.waist_position == pytest.approx(
+        2e-3, abs=0.05 * RAYLEIGH_RANGE
+    )
     assert focus.camera_move == pytest.approx(-5e-3, abs=0.05 * RAYLEIGH_RANGE)
     assert focus.is_astigmatic
     assert "astigmatic" in str(focus)
 
 
 def test_a_camera_far_off_the_focus_still_gets_the_move():
-    """The crop outgrows the sensor, so it is trimmed to it. The waist's fit is rough
-    this far off, and a second scan after the move is the sharp one.
+    """The crop outgrows the sensor, so it is trimmed to it. The waist's fit is
+    rough this far off, and a second scan after the move is the sharp one.
     """
     off = 4 * RAYLEIGH_RANGE
 
     focus = _find(off)
 
     assert focus.camera_move == pytest.approx(-off, rel=0.05)
-    assert max(max(spot.shape) for spot in focus.spots) == max(CAMERA_RESOLUTION)
+    assert max(max(spot.shape) for spot in focus.spots) == max(
+        CAMERA_RESOLUTION
+    )
 
 
 def test_a_zeroth_order_brighter_than_the_defocused_spot_is_ignored():
-    """The zeroth order peaks at 30 % of the focused spot, and the spot falls to 10 % at
-    the scan's ends. The answer stays, and every crop holds the spot.
+    """The zeroth order peaks at 30 % of the focused spot, and the spot falls
+    to 10 % at the scan's ends. The answer stays, and every crop holds the
+    spot.
     """
     slm, camera = _bench(5e-3)
     x, y = slm.get_spatial_grid()
     slm.set_phase(
-        linear_phase(x, y, *TILT, wavenumber=WAVENUMBER, focal_length=FOCAL_LENGTH)
+        linear_phase(
+            x, y, *TILT, wavenumber=WAVENUMBER, focal_length=FOCAL_LENGTH
+        )
     )
     camera.autoexpose(raise_on_rail=False, set_fraction=0.8)
-    camera.zeroth_order = 0.3 * camera.get_image().max() / camera.get_exposure()
+    camera.zeroth_order = (
+        0.3 * camera.get_image().max() / camera.get_exposure()
+    )
 
     focus = find_camera_focus(slm, camera, FOCAL_LENGTH, TILT, verbose=False)
 
@@ -221,7 +247,9 @@ def test_the_slm_ends_on_the_spot_and_the_camera_is_put_back():
 
     find_camera_focus(slm, camera, FOCAL_LENGTH, TILT, steps=3, verbose=False)
 
-    spot = linear_phase(x, y, *TILT, wavenumber=WAVENUMBER, focal_length=FOCAL_LENGTH)
+    spot = linear_phase(
+        x, y, *TILT, wavenumber=WAVENUMBER, focal_length=FOCAL_LENGTH
+    )
     np.testing.assert_allclose(shown[-1], spot)
     assert not np.allclose(shown[-2], spot)
     assert camera.get_exposure() == exposure
@@ -230,8 +258,8 @@ def test_the_slm_ends_on_the_spot_and_the_camera_is_put_back():
 
 
 def _focus_with_lens(off, lens):
-    """A scan of a beam whose focus lies ``off`` before the camera, on top of a lens
-    that moves the focus by ``lens``.
+    """A scan of a beam whose focus lies ``off`` before the camera, on top of a
+    lens that moves the focus by ``lens``.
     """
     slm, camera = _bench(off)
     x, y = slm.get_spatial_grid()
@@ -261,8 +289,8 @@ def test_a_lens_under_the_scan_counts_from_the_beams_own_focus():
 
 
 def test_a_correction_under_the_scan_cancels_the_beams_curvature():
-    """A calibration's correction is minus the wrapped phase of the field. The piston
-    wraps it inside the beam.
+    """A calibration's correction is minus the wrapped phase of the field. The
+    piston wraps it inside the beam.
     """
     off = 5e-3
     slm, camera = _bench(off)
@@ -318,19 +346,25 @@ def test_the_slm_shows_the_base_phase_at_every_step_and_ends_on_it():
 
 
 def test_a_zeroth_order_alone_is_no_focus():
-    """No camera mapping says where the spot lands. If it misses the sensor, the scan
-    fits the zeroth order, whose radius the lens phases don't change. So it gives no
-    move, and the figure shows a flat curve with no waists.
+    """No camera mapping says where the spot lands. If it misses the sensor,
+    the scan fits the zeroth order, whose radius the lens phases don't change.
+    So it gives no move, and the figure shows a flat curve with no waists.
     """
     slm, camera = _bench()
     x, y = slm.get_spatial_grid()
     slm.set_phase(
-        linear_phase(x, y, *TILT, wavenumber=WAVENUMBER, focal_length=FOCAL_LENGTH)
+        linear_phase(
+            x, y, *TILT, wavenumber=WAVENUMBER, focal_length=FOCAL_LENGTH
+        )
     )
     camera.autoexpose(raise_on_rail=False, set_fraction=0.8)
-    camera.zeroth_order = 0.01 * camera.get_image().max() / camera.get_exposure()
+    camera.zeroth_order = (
+        0.01 * camera.get_image().max() / camera.get_exposure()
+    )
 
-    focus = find_camera_focus(slm, camera, FOCAL_LENGTH, (-5e-3, 0.0), verbose=False)
+    focus = find_camera_focus(
+        slm, camera, FOCAL_LENGTH, (-5e-3, 0.0), verbose=False
+    )
 
     np.testing.assert_allclose(focus.radii_x, WAIST, rtol=0.01)
     assert not focus.focus_found
@@ -348,12 +382,14 @@ def test_a_zeroth_order_alone_is_no_focus():
 
 
 def test_nothing_on_the_sensor_is_no_focus():
-    """The noise-free bench still shows a faint ghost of the grating, whose radii
-    scatter rather than follow a focus.
+    """The noise-free bench still shows a faint ghost of the grating, whose
+    radii scatter rather than follow a focus.
     """
     slm, camera = _bench()
 
-    focus = find_camera_focus(slm, camera, FOCAL_LENGTH, (-5e-3, 0.0), verbose=False)
+    focus = find_camera_focus(
+        slm, camera, FOCAL_LENGTH, (-5e-3, 0.0), verbose=False
+    )
 
     assert not focus.focus_found
     assert focus.instruction.startswith("No focus found")
@@ -412,9 +448,9 @@ def test_the_visualizer_draws_the_radii_above_the_3d_stack(focus):
 
 
 def test_the_stack_draws_each_profile_at_its_defocus(focus, monkeypatch):
-    """Each profile sits at its defocus along z, which runs left to right along the
-    plot's x axis. It is centred on the beam, scaled to its peak, and shows the
-    intensity above 1/e^2. The square 3D axes don't clip the wide stack.
+    """Each profile sits at its defocus along z, which runs left to right along
+    the plot's x axis. It is centred on the beam, scaled to its peak, and shows
+    the intensity above 1/e^2. The square 3D axes don't clip the wide stack.
     """
     drawn = []
     contourf = Axes3D.contourf
@@ -451,9 +487,11 @@ def test_the_stack_draws_each_profile_at_its_defocus(focus, monkeypatch):
     plt.close(figure)
 
 
-def test_the_stack_centres_a_profile_and_thins_a_large_crop(focus, monkeypatch):
-    """A beam off the crop's centre is drawn at x = 0. A crop as wide as a sensor is
-    thinned to a few hundred samples, so it stays quick to draw.
+def test_the_stack_centres_a_profile_and_thins_a_large_crop(
+    focus, monkeypatch
+):
+    """A beam off the crop's centre is drawn at x = 0. A crop as wide as a
+    sensor is thinned to a few hundred samples, so it stays quick to draw.
     """
     drawn = []
     contourf = Axes3D.contourf

@@ -1,11 +1,12 @@
 """The native region-of-interest value object.
 
-``ROI`` is the single abstraction for ROI handling and works on numpy and torch arrays.
-Its named constructors are :meth:`ROI.centered`, :meth:`ROI.from_bounds` and
-:meth:`ROI.detect`. Its methods include :meth:`ROI.crop` and :meth:`ROI.pad`.
-:meth:`ROI.lies_inside`, :meth:`ROI.moved_inside` and :meth:`ROI.trimmed_to` relate a
-region to the bounds of a frame. :meth:`ROI.relative_to` gives a region in the
-coordinates of another.
+``ROI`` is the single abstraction for ROI handling and works on numpy and torch
+arrays. Its named constructors are :meth:`ROI.centered`,
+:meth:`ROI.from_bounds` and :meth:`ROI.detect`. Its methods include
+:meth:`ROI.crop` and :meth:`ROI.pad`. :meth:`ROI.lies_inside`,
+:meth:`ROI.moved_inside` and :meth:`ROI.trimmed_to` relate a region to the
+bounds of a frame. :meth:`ROI.relative_to` gives a region in the coordinates of
+another.
 """
 
 from __future__ import annotations
@@ -27,11 +28,12 @@ ImageOrMask = TypeVar("ImageOrMask", torch.Tensor, NDArray)
 @record_type("roi")
 @dataclass(frozen=True)
 class ROI(Record):
-    """A rectangular region of interest in native ``(row, col)`` pixel coordinates.
+    """A rectangular region of interest in native ``(row, col)`` pixel
+    coordinates.
 
-    ``top_row`` / ``left_column`` are the top-left corner and ``height`` / ``width``
-    the extent, so :meth:`crop` selects ``image[..., roi.rows, roi.columns]`` from an
-    image the region lies inside.
+    ``top_row`` / ``left_column`` are the top-left corner and ``height`` /
+    ``width`` the extent, so :meth:`crop` selects
+    ``image[..., roi.rows, roi.columns]`` from an image the region lies inside.
     """
 
     top_row: int
@@ -40,13 +42,16 @@ class ROI(Record):
     width: int
 
     @classmethod
-    def centered(cls, center: tuple[float, float], size: tuple[float, float]) -> ROI:
-        """An ROI of ``(height, width)`` ``size`` centered on the pixel ``center``,
-        ``(column, row)``.
+    def centered(
+        cls, center: tuple[float, float], size: tuple[float, float]
+    ) -> ROI:
+        """An ROI of ``(height, width)`` ``size`` centered on the pixel
+        ``center``, ``(column, row)``.
 
-        The corner is floored, matching the pixel-grid convention used across the
-        calibrators. ``size`` is coerced to int first, so a ``size`` carrying a float
-        (for example a fractional magnification) still yields an integer-pixel ROI.
+        The corner is floored, matching the pixel-grid convention used across
+        the calibrators. ``size`` is coerced to int first, so a ``size``
+        carrying a float (for example a fractional magnification) still yields
+        an integer-pixel ROI.
         """
         center_column, center_row = center
         height, width = int(size[0]), int(size[1])
@@ -67,8 +72,9 @@ class ROI(Record):
             The region, moved if it had to be.
 
         Raises:
-            ValueError: The region is larger than ``bounds``, so moving cannot place it
-                there. Kept at its size it would report one shape and crop to another.
+            ValueError: The region is larger than ``bounds``, so moving cannot
+                place it there. Kept at its size it would report one shape and
+                crop to another.
         """
         height_bound, width_bound = bounds
         if self.height > height_bound or self.width > width_bound:
@@ -84,14 +90,15 @@ class ROI(Record):
         )
 
     def trimmed_to(self, bounds: tuple[int, int]) -> ROI:
-        """Trims the ROI to the part of it inside ``bounds``, keeping its position.
+        """Trims the ROI to the part of it inside ``bounds``, keeping its
+        position.
 
         Args:
             bounds: The ``(height, width)`` to stay within, usually a sensor.
 
         Returns:
-            The part of the region inside ``bounds``, which is the region itself when
-            it lies inside already.
+            The part of the region inside ``bounds``, which is the region
+            itself when it lies inside already.
 
         Raises:
             ValueError: No part of the region lies inside ``bounds``.
@@ -106,13 +113,14 @@ class ROI(Record):
         )
         if trimmed.height <= 0 or trimmed.width <= 0:
             raise ValueError(
-                f"No part of {self} lies inside {height_bound} x {width_bound}."
+                f"No part of {self} lies inside {height_bound} x "
+                f"{width_bound}."
             )
         return trimmed
 
     def lies_inside(self, bounds: tuple[int, int]) -> bool:
-        """Whether the ROI holds at least one pixel, and every pixel of it lies inside
-        ``bounds``.
+        """Whether the ROI holds at least one pixel, and every pixel of it lies
+        inside ``bounds``.
 
         Args:
             bounds: The ``(height, width)`` to lie within, usually a frame.
@@ -134,8 +142,8 @@ class ROI(Record):
     def relative_to(self, window: ROI) -> ROI:
         """The ROI in the pixel coordinates of ``window``.
 
-        A camera can read out a window around its region of interest. Each frame of
-        that window is cropped with the region relative to the window.
+        A camera can read out a window around its region of interest. Each
+        frame of that window is cropped with the region relative to the window.
 
         Args:
             window: The region whose top-left corner becomes the origin.
@@ -170,10 +178,12 @@ class ROI(Record):
 
     @classmethod
     def from_bounds(cls, top: int, bottom: int, left: int, right: int) -> ROI:
-        """From ``(top, bottom, left, right)`` pixel indices, the convention returned by
-        :meth:`to_bounds` and used by array slicing.
+        """From ``(top, bottom, left, right)`` pixel indices, the convention
+        returned by :meth:`to_bounds` and used by array slicing.
         """
-        return cls(int(top), int(left), int(bottom) - int(top), int(right) - int(left))
+        return cls(
+            int(top), int(left), int(bottom) - int(top), int(right) - int(left)
+        )
 
     @classmethod
     def detect(
@@ -183,16 +193,16 @@ class ROI(Record):
         pad: int = 10,
         mask: ImageOrMask | None = None,
     ) -> ROI:
-        """The ROI bounding pixels above ``threshold * max(image)``, padded by ``pad``
-        pixels per side and trimmed to the image extent.
+        """The ROI bounding pixels above ``threshold * max(image)``, padded by
+        ``pad`` pixels per side and trimmed to the image extent.
 
         Args:
             image: The image to search, with two spatial axes.
             threshold: The fraction of the maximum a pixel has to exceed.
             pad: The pixels added on each side of the bounding box.
-            mask: True at the pixels to consider, in the shape of ``image``. The
-                maximum is taken over these pixels, and only these pixels can exceed
-                the threshold. Every pixel is considered when None.
+            mask: True at the pixels to consider, in the shape of ``image``.
+                The maximum is taken over these pixels, and only these pixels
+                can exceed the threshold. Every pixel is considered when None.
 
         Returns:
             The padded bounding box of the pixels above the threshold.
@@ -212,17 +222,19 @@ class ROI(Record):
         return padded.trimmed_to(as_resolution(image.shape[:2]))
 
     def crop(self, image: ImageOrMask) -> ImageOrMask:
-        """Crop ``image`` (any array with two trailing spatial axes) to this ROI.
+        """Crop ``image`` (any array with two trailing spatial axes) to this
+        ROI.
 
         Raises:
-            ValueError: The region is empty or reaches outside the two trailing axes of
-                ``image``. :meth:`trimmed_to` gives the part of a region inside them.
+            ValueError: The region is empty or reaches outside the two trailing
+                axes of ``image``. :meth:`trimmed_to` gives the part of a
+                region inside them.
         """
         height, width = (int(size) for size in image.shape[-2:])
         if not self.lies_inside((height, width)):
             raise ValueError(
-                f"{self} does not lie inside the {height} x {width} image. Trim it to "
-                "the image first with trimmed_to."
+                f"{self} does not lie inside the {height} x {width} image. "
+                "Trim it to the image first with trimmed_to."
             )
         return image[..., self.rows, self.columns]
 
@@ -233,7 +245,8 @@ class ROI(Record):
         ``original_shape`` ``(height, width)`` at this ROI.
 
         Raises:
-            ValueError: The region is empty or reaches outside ``original_shape``.
+            ValueError: The region is empty or reaches outside
+                ``original_shape``.
         """
         if not self.lies_inside(original_shape):
             raise ValueError(

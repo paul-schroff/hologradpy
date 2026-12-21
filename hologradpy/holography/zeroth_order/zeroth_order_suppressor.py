@@ -30,12 +30,12 @@ class ZerothOrderSuppressionData(SaveableRecord):
     Attributes:
         timestamp: When the steps finished.
         phase: The SLM phase in radians.
-        region: True on the pixels of the output plane where the zeroth order was
-            cancelled.
-        region_power: The power the model puts in the region, before the first step
-            and after every step.
-        step_costs: The cost before every Levenberg-Marquardt step, half the sum of
-            squares of its residual.
+        region: True on the pixels of the output plane where the zeroth order
+            was cancelled.
+        region_power: The power the model puts in the region, before the first
+            step and after every step.
+        step_costs: The cost before every Levenberg-Marquardt step, half the
+            sum of squares of its residual.
         metadata: The settings of the steps.
     """
 
@@ -48,18 +48,20 @@ class ZerothOrderSuppressionData(SaveableRecord):
 
 
 class ZerothOrderSuppressor:
-    """Change the hologram on display to cancel the zeroth order the model predicts.
+    """Change the hologram on display to cancel the zeroth order the model
+    predicts.
 
     The model carries a
-    :class:`~hologradpy.optics.modules.zeroth_order.ZerothOrderField` after its virtual
-    SLM. Levenberg-Marquardt steps on the levels
-    (:class:`~hologradpy.optimization.levenberg_marquardt.LevenbergMarquardt`) change
-    the hologram the model shows, such as one a phase retriever designed. The residual
-    of a step is the model's field in the region and the change of the field over the
-    rest of the output plane from the hologram the step starts from. The steps cancel
-    the zeroth order and keep the rest of the light where it was. The light at the
-    wraps is renewed before every step (:meth:`~.ZerothOrderField.update_wraps`), and
-    the steps run without quantization, since a rounded level has no gradient.
+    :class:`~hologradpy.optics.modules.zeroth_order.ZerothOrderField` after its
+    virtual SLM. Levenberg-Marquardt steps on the levels
+    (:class:`~hologradpy.optimization.levenberg_marquardt.LevenbergMarquardt`)
+    change the hologram the model shows, such as one a phase retriever
+    designed. The residual of a step is the model's field in the region and the
+    change of the field over the rest of the output plane from the hologram the
+    step starts from. The steps cancel the zeroth order and keep the rest of
+    the light where it was. The light at the wraps is renewed before every step
+    (:meth:`~.ZerothOrderField.update_wraps`), and the steps run without
+    quantization, since a rounded level has no gradient.
     """
 
     def __init__(
@@ -72,13 +74,13 @@ class ZerothOrderSuppressor:
         Args:
             slm_camera_model: The model, showing the hologram to change.
             zeroth_order_field: The zeroth order the model predicts, such as
-                :meth:`~.ZerothOrderField.from_calibration_data` gives it. It is
-                inserted into the model after the virtual SLM, as
+                :meth:`~.ZerothOrderField.from_calibration_data` gives it. It
+                is inserted into the model after the virtual SLM, as
                 :data:`~hologradpy.optics.modules.zeroth_order.ZEROTH_ORDER_LAYER`,
                 unless the model carries it there already.
-            region: True on the pixels of the output plane where the zeroth order is
-                cancelled, ``(H, W)``. It holds none of the target's light, such as the
-                calibration's disc less the target's spots.
+            region: True on the pixels of the output plane where the zeroth
+                order is cancelled, ``(H, W)``. It holds none of the target's
+                light, such as the calibration's disc less the target's spots.
 
         Raises:
             ValueError: The model carries another zeroth-order field.
@@ -89,24 +91,25 @@ class ZerothOrderSuppressor:
         if ZEROTH_ORDER_LAYER not in layers:
             if slm_camera_model.has(ZerothOrderField):
                 raise ValueError(
-                    "The model carries a ZerothOrderField under another name. Pass "
-                    "that field, or a model without one."
+                    "The model carries a ZerothOrderField under another name. "
+                    "Pass that field, or a model without one."
                 )
             slm_camera_model.insert_after(
                 "virtual_slm", ZEROTH_ORDER_LAYER, zeroth_order_field
             )
         elif layers[ZEROTH_ORDER_LAYER] is not zeroth_order_field:
             raise ValueError(
-                f"The model carries another ZerothOrderField as {ZEROTH_ORDER_LAYER}. "
-                "Pass that field, or a model without one."
+                "The model carries another ZerothOrderField as "
+                f"{ZEROTH_ORDER_LAYER}. Pass that field, or a model without "
+                "one."
             )
         self.region: Tensor = torch.as_tensor(region, dtype=torch.bool).to(
             slm_camera_model.device
         )
 
     def _field(self) -> Tensor:
-        """The model's field on the output plane, ``(H, W)``, with the light at the
-        wraps of the hologram on display.
+        """The model's field on the output plane, ``(H, W)``, with the light at
+        the wraps of the hologram on display.
         """
         model = self.slm_camera_model
         self.zeroth_order_field.update_wraps(model)
@@ -119,13 +122,14 @@ class ZerothOrderSuppressor:
         """Take the steps, and leave the changed hologram on the model.
 
         Args:
-            steps: The Levenberg-Marquardt steps. On a simulated SLM, eight steps from
-                a CG hologram of a 2 x 2 spot array left 0.014 % of its zeroth order,
-                at 0.5 % of the spots' power.
+            steps: The Levenberg-Marquardt steps. On a simulated SLM, eight
+                steps from a CG hologram of a 2 x 2 spot array left 0.014 % of
+                its zeroth order, at 0.5 % of the spots' power.
             verbose: Show the progress of the steps.
 
         Returns:
-            ZerothOrderSuppressionData: The hologram and the power left in the region.
+            ZerothOrderSuppressionData: The hologram and the power left in the
+            region.
         """
         model = self.slm_camera_model
         virtual_slm = model.virtual_slm
@@ -143,15 +147,21 @@ class ZerothOrderSuppressor:
         def residual_from(
             start: Tensor,
         ) -> Callable[[int, list[Tensor] | None], Tensor]:
-            """The residual of a hologram, the field in the region and the change of
-            the field outside it from ``start``.
+            """The residual of a hologram, the field in the region and the
+            change of the field outside it from ``start``.
             """
 
-            def chunk_residual(chunk: int, values: list[Tensor] | None) -> Tensor:
+            def chunk_residual(
+                chunk: int, values: list[Tensor] | None
+            ) -> Tensor:
                 trial = levels if values is None else values[0]
-                output = torch.func.functional_call(model, {_LEVELS: trial}, ())
+                output = torch.func.functional_call(
+                    model, {_LEVELS: trial}, ()
+                )
                 field_out = field_on_frames(output)[0]
-                residual = torch.cat([field_out[region], (field_out - start)[rest]])
+                residual = torch.cat(
+                    [field_out[region], (field_out - start)[rest]]
+                )
                 return torch.view_as_real(residual).flatten()
 
             return chunk_residual
@@ -164,11 +174,13 @@ class ZerothOrderSuppressor:
                 for _ in range(steps):
                     costs.append(optimizer.cost)
                     optimizer.step()
-                    # The next step evaluates the residual from the hologram it starts
-                    # from, with its light at the wraps.
+                    # The next step evaluates the residual from the hologram it
+                    # starts from, with its light at the wraps.
                     start = self._field()
                     optimizer.chunk_residual = residual_from(start)
-                    region_power.append(float(start[region].abs().square().sum()))
+                    region_power.append(
+                        float(start[region].abs().square().sum())
+                    )
                     progress.update(cost=costs[-1])
         finally:
             virtual_slm.quantize = held_quantize

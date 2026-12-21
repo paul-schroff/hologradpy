@@ -1,5 +1,5 @@
-"""Unit tests for ``NUFFTPartialAffine`` -- the scaled + shifted + rotated NUFFT
-zoom that ``FourierLensNUFFT`` composes.
+"""Unit tests for ``NUFFTPartialAffine`` -- the scaled + shifted + rotated
+NUFFT zoom that ``FourierLensNUFFT`` composes.
 
 The two properties that matter at the transform level are: ``adjoint`` is the
 true conjugate transpose of ``forward`` (the dot-product identity), and the
@@ -13,13 +13,19 @@ import math
 import pytest
 import torch
 
-from hologradpy.fourier_transforms import ChirpZPartialAffine, NUFFTPartialAffine
+from hologradpy.fourier_transforms import (
+    ChirpZPartialAffine,
+    NUFFTPartialAffine,
+)
 from hologradpy.roi import ROI
 
 from .registry import requires_nufft
 
 
-pytestmark = [pytest.mark.filterwarnings("ignore::UserWarning"), requires_nufft]
+pytestmark = [
+    pytest.mark.filterwarnings("ignore::UserWarning"),
+    requires_nufft,
+]
 
 
 def _complex(*shape: int, seed: int = 0) -> torch.Tensor:
@@ -72,8 +78,8 @@ def test_rotation_rotates_the_trajectory() -> None:
 
 
 def test_the_nufft_samples_the_points_of_the_chirp_z() -> None:
-    """Both zooms sample one window in one rotation sense, so one can be checked
-    against the other.
+    """Both zooms sample one window in one rotation sense, so one can be
+    checked against the other.
     """
     settings = dict(
         resolution_out=(12, 16),
@@ -128,12 +134,12 @@ def test_a_strong_zoom_stays_inside_the_band_finufft_accepts() -> None:
     """A magnification well below one is still an exact transform.
 
     The sample points scale as ``1 / magnification``, so a strong zoom runs the
-    trajectory far past the ``[-3*pi, 3*pi]`` band FINUFFT accepts -- ten pi here,
-    where it would refuse outright. The modes are integers, so the sum is exactly
-    periodic in ``omega`` with period ``2*pi`` and folding the points back in
-    changes nothing, which is what this checks against the dense sum they stand
-    for. ``frequencies`` itself stays unfolded, because it is the geometry the
-    transfer functions are built on.
+    trajectory far past the ``[-3*pi, 3*pi]`` band FINUFFT accepts -- ten pi
+    here, where it would refuse outright. The modes are integers, so the sum is
+    exactly periodic in ``omega`` with period ``2*pi`` and folding the points
+    back in changes nothing, which is what this checks against the dense sum
+    they stand for. ``frequencies`` itself stays unfolded, because it is the
+    geometry the transfer functions are built on.
     """
     magnification = 0.05
     resolution = (12, 16)
@@ -148,11 +154,15 @@ def test_a_strong_zoom_stays_inside_the_band_finufft_accepts() -> None:
     field = _complex(1, 1, *resolution, seed=0).to(torch.complex128)
     output = transform.forward(field).reshape(-1)
 
-    # The sum the transform stands for, written out. frequencies is (x, y) and the
-    # rows of the field are y, hence the flip.
+    # The sum the transform stands for, written out. frequencies is (x, y) and
+    # the rows of the field are y, hence the flip.
     frequencies = transform.frequencies[:, 0].flip(0).to(torch.float64)
-    rows = torch.arange(resolution[0], dtype=torch.float64) - resolution[0] // 2
-    columns = torch.arange(resolution[1], dtype=torch.float64) - resolution[1] // 2
+    rows = (
+        torch.arange(resolution[0], dtype=torch.float64) - resolution[0] // 2
+    )
+    columns = (
+        torch.arange(resolution[1], dtype=torch.float64) - resolution[1] // 2
+    )
     row_grid, column_grid = torch.meshgrid(rows, columns, indexing="ij")
     kernel = torch.exp(
         -1j

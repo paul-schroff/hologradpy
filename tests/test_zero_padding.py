@@ -1,4 +1,6 @@
-"""ZeroPadding: a field carried onto a larger plane of zeros at the same pitch."""
+"""ZeroPadding: a field carried onto a larger plane of zeros at the same
+pitch.
+"""
 
 from __future__ import annotations
 
@@ -20,19 +22,23 @@ def _field(
         torch.randn(resolution, generator=generator, dtype=torch.float64),
         torch.randn(resolution, generator=generator, dtype=torch.float64),
     )
-    return ComplexAmplitude(values, wavelength=WAVELENGTH, pixel_size=(pitch, pitch))
+    return ComplexAmplitude(
+        values, wavelength=WAVELENGTH, pixel_size=(pitch, pitch)
+    )
 
 
 def test_the_field_sits_at_the_centre_of_the_plane() -> None:
-    """The field's centre pixel, (3, 4), lands on the plane's, (8, 10), with zeros
-    around it and the pitch unchanged.
+    """The field's centre pixel, (3, 4), lands on the plane's, (8, 10), with
+    zeros around it and the pitch unchanged.
     """
     field = _field((6, 8))
     padding = ZeroPadding((16 * PITCH, 20 * PITCH))
     padded = padding(field).as_tensor().reshape(16, 20)
 
     assert padding.resolution_out == (16, 20)
-    torch.testing.assert_close(padded[5:11, 6:14], field.as_tensor().reshape(6, 8))
+    torch.testing.assert_close(
+        padded[5:11, 6:14], field.as_tensor().reshape(6, 8)
+    )
     around = torch.ones(16, 20, dtype=torch.bool)
     around[5:11, 6:14] = False
     assert torch.count_nonzero(padded[around]) == 0
@@ -64,9 +70,10 @@ def test_a_plane_smaller_than_the_field_is_refused() -> None:
 
 
 def test_the_padded_plane_keeps_the_light_that_leaves_the_field() -> None:
-    """A beam tilted by 30 mrad walks 48 pixels over 20 mm, past the edge of a field 64
-    pixels across. The angular spectrum method keeps its grid, so on the field alone the
-    light that walks off is lost. On the padded plane, the light stays on the grid.
+    """A beam tilted by 30 mrad walks 48 pixels over 20 mm, past the edge of a
+    field 64 pixels across. The angular spectrum method keeps its grid, so on
+    the field alone the light that walks off is lost. On the padded plane, the
+    light stays on the grid.
     """
     resolution = (64, 64)
     distance = 0.02
@@ -80,7 +87,9 @@ def test_the_padded_plane_keeps_the_light_that_leaves_the_field() -> None:
     beam = torch.exp(-(x**2 + y**2) / (8 * PITCH) ** 2) * torch.exp(
         2j * torch.pi / WAVELENGTH * angle * x
     )
-    field = ComplexAmplitude(beam, wavelength=WAVELENGTH, pixel_size=(PITCH, PITCH))
+    field = ComplexAmplitude(
+        beam, wavelength=WAVELENGTH, pixel_size=(PITCH, PITCH)
+    )
     power = float((field.as_tensor().abs() ** 2).sum())
 
     plane = ZeroPadding((256 * PITCH, 256 * PITCH))(field)

@@ -9,23 +9,26 @@ from ....optics.modules.pixel_crosstalk import PixelCrosstalk
 
 
 class CrosstalkFitter(ModelFitter):
-    """Recover the fringing-field kernel by fitting it to captured camera frames."""
+    """Recover the fringing-field kernel by fitting it to captured camera
+    frames.
+    """
 
     description = "Fitting pixel crosstalk"
 
     def trainable_parameters(self) -> list[torch.nn.Parameter]:
-        """The crosstalk model and the parameters already enabled on the model, except
-        the SLM-plane beam and the focal-plane partial affine. The affine is frozen, so
-        it keeps the values calibrated from the camera mapping.
+        """The crosstalk model and the parameters already enabled on the model,
+        except the SLM-plane beam and the focal-plane partial affine. The
+        affine is frozen, so it keeps the values calibrated from the camera
+        mapping.
         """
         model = self.slm_camera_model
 
         crosstalk = model.virtual_slm.pixel_crosstalk
         if crosstalk is None:
             raise RuntimeError(
-                "The model's SLM stage carries no pixel crosstalk, so this fit has "
-                "nothing to recover. Build the model with a VirtualSLM that carries "
-                "the crosstalk model to fit."
+                "The model's SLM stage carries no pixel crosstalk, so this "
+                "fit has nothing to recover. Build the model with a "
+                "VirtualSLM that carries the crosstalk model to fit."
             )
 
         for parameter in model.slm_field.parameters():

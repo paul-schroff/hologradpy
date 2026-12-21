@@ -1,8 +1,8 @@
 """Open the beam profiler on a simulated camera.
 
 ``python -m hologradpy.beam_profiler`` opens
-:func:`~hologradpy.beam_profiler.window.profile_beam` on a simulated bench. It needs no
-hardware.
+:func:`~hologradpy.beam_profiler.window.profile_beam` on a simulated bench. It
+needs no hardware.
 """
 
 from __future__ import annotations
@@ -21,7 +21,9 @@ from .window import profile_beam
 
 
 def _simulated_camera() -> SimulatedCameraTorch:
-    """Return the simulated bench's camera, with the grating shown on the SLM."""
+    """Return the simulated bench's camera, with the grating shown on the
+    SLM.
+    """
     wavelength = 1.039e-6
     focal_length = 0.1
     geometry = FieldGeometry(

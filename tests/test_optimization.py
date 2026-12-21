@@ -1,5 +1,5 @@
-"""The conjugate gradient solver for linear least squares, and the Levenberg-Marquardt
-optimizer built on the same conjugate gradients.
+"""The conjugate gradient solver for linear least squares, and the
+Levenberg-Marquardt optimizer built on the same conjugate gradients.
 """
 
 from __future__ import annotations
@@ -22,7 +22,9 @@ def _random_operator(rows: int, columns: int, seed: int) -> torch.Tensor:
     )
 
 
-def _solve(matrix: torch.Tensor, data: torch.Tensor) -> tuple[torch.Tensor, float]:
+def _solve(
+    matrix: torch.Tensor, data: torch.Tensor
+) -> tuple[torch.Tensor, float]:
     return solve_linear_least_squares(
         lambda x: matrix @ x,
         lambda y: matrix.conj().T @ y,
@@ -31,8 +33,8 @@ def _solve(matrix: torch.Tensor, data: torch.Tensor) -> tuple[torch.Tensor, floa
 
 
 def test_matches_the_dense_least_squares_solution() -> None:
-    """An overdetermined system has a residual, and the solution and its error agree
-    with a direct solve.
+    """An overdetermined system has a residual, and the solution and its error
+    agree with a direct solve.
     """
     matrix = _random_operator(40, 12, seed=0)
     data = _random_operator(40, 1, seed=1)[:, 0]
@@ -56,7 +58,7 @@ def test_recovers_the_solution_of_a_consistent_system() -> None:
     assert relative_error < 1e-6
 
 
-# --- Levenberg-Marquardt ------------------------------------------------------------
+# --- Levenberg-Marquardt -----------------------------------------------------
 
 POSITIONS = torch.linspace(-5.0, 5.0, 400, dtype=torch.float64)
 # Amplitude, centre and width of the peak, and a start far from them.
@@ -71,7 +73,9 @@ def _peak(parameters: torch.Tensor, positions: torch.Tensor) -> torch.Tensor:
 
 def _noisy_peak() -> torch.Tensor:
     generator = torch.Generator().manual_seed(0)
-    noise = torch.randn(POSITIONS.shape, generator=generator, dtype=torch.float64)
+    noise = torch.randn(
+        POSITIONS.shape, generator=generator, dtype=torch.float64
+    )
     return _peak(TRUE_PEAK, POSITIONS) + 0.05 * noise
 
 
@@ -93,9 +97,10 @@ def _levenberg_marquardt(
     steps: int,
     cg_steps: int = 10,
 ) -> tuple[torch.Tensor, list[float]]:
-    """The fitted parameters, joined into one vector, and the cost before every step and
-    after the last. ``chunk_residual(vector, chunk)`` takes the parameters joined into
-    one vector. Each tensor of ``starts`` is one parameter, and so one block.
+    """The fitted parameters, joined into one vector, and the cost before every
+    step and after the last. ``chunk_residual(vector, chunk)`` takes the
+    parameters joined into one vector. Each tensor of ``starts`` is one
+    parameter, and so one block.
     """
     parameters = [torch.nn.Parameter(start.clone()) for start in starts]
 
@@ -105,7 +110,10 @@ def _levenberg_marquardt(
         )
 
     optimizer = LevenbergMarquardt(
-        parameters, residual, number_of_chunks=number_of_chunks, cg_steps=cg_steps
+        parameters,
+        residual,
+        number_of_chunks=number_of_chunks,
+        cg_steps=cg_steps,
     )
     costs = []
     for _ in range(steps):
@@ -123,8 +131,8 @@ def _levenberg_marquardt(
 
 
 def test_a_peak_fit_reaches_the_least_squares_optimum() -> None:
-    """From a start far off in every parameter, the fit lands on the optimum that
-    scipy's trust-region solver finds, and the cost never rises.
+    """From a start far off in every parameter, the fit lands on the optimum
+    that scipy's trust-region solver finds, and the cost never rises.
     """
     data = _noisy_peak()
 
@@ -133,7 +141,9 @@ def test_a_peak_fit_reaches_the_least_squares_optimum() -> None:
     )
 
     reference = least_squares(
-        lambda values: (_peak(torch.as_tensor(values), POSITIONS) - data).numpy(),
+        lambda values: (
+            _peak(torch.as_tensor(values), POSITIONS) - data
+        ).numpy(),
         ROUGH_START.numpy(),
         xtol=1e-14,
         ftol=1e-14,
@@ -149,7 +159,9 @@ def test_a_peak_fit_reaches_the_least_squares_optimum() -> None:
 def test_one_chunk_and_several_give_the_same_parameters() -> None:
     data = _noisy_peak()
 
-    whole, _ = _levenberg_marquardt(_peak_residual(data, 1), [ROUGH_START], 1, steps=20)
+    whole, _ = _levenberg_marquardt(
+        _peak_residual(data, 1), [ROUGH_START], 1, steps=20
+    )
     chunked, _ = _levenberg_marquardt(
         _peak_residual(data, 4), [ROUGH_START], 4, steps=20
     )
@@ -158,9 +170,9 @@ def test_one_chunk_and_several_give_the_same_parameters() -> None:
 
 
 def _two_block_residual(steepness: float):
-    """A residual whose second block of two parameters is ``steepness`` times as steep
-    as its first. The curvatures of the two blocks differ by the square of
-    ``steepness``.
+    """A residual whose second block of two parameters is ``steepness`` times
+    as steep as its first. The curvatures of the two blocks differ by the
+    square of ``steepness``.
     """
     generator = torch.Generator().manual_seed(1)
     design = torch.randn(300, 4, generator=generator, dtype=torch.float64)
@@ -174,10 +186,10 @@ def _two_block_residual(steepness: float):
 
 
 def test_blocks_of_different_curvature_converge_as_alike_ones() -> None:
-    """With the curvatures of two blocks 1e4 apart, the fit takes the same steps as with
-    them alike, since each block is scaled by its own curvature. In six steps of two
-    conjugate gradient steps each, it reaches the optimum. One block over both leaves
-    more than 1 % of the cost above the optimum.
+    """With the curvatures of two blocks 1e4 apart, the fit takes the same
+    steps as with them alike, since each block is scaled by its own curvature.
+    In six steps of two conjugate gradient steps each, it reaches the optimum.
+    One block over both leaves more than 1 % of the cost above the optimum.
     """
     start = torch.zeros(4, dtype=torch.float64)
     blocks = [start[:2], start[2:]]
@@ -209,15 +221,19 @@ def test_the_jacobian_products_are_transposes() -> None:
     ``<J v, w> = <v, J^T w>``, chunk by chunk.
     """
     generator = torch.Generator().manual_seed(2)
-    residual = _ChunkedResidual(_peak_residual(_noisy_peak(), 4), 4, ROUGH_START)
+    residual = _ChunkedResidual(
+        _peak_residual(_noisy_peak(), 4), 4, ROUGH_START
+    )
     direction = torch.randn(3, generator=generator, dtype=torch.float64)
     weights = [
-        torch.randn(100, generator=generator, dtype=torch.float64) for _ in range(4)
+        torch.randn(100, generator=generator, dtype=torch.float64)
+        for _ in range(4)
     ]
 
     products = residual.jacobian_product(direction, size=1e-7)
     forward = sum(
-        float((product * weight).sum()) for product, weight in zip(products, weights)
+        float((product * weight).sum())
+        for product, weight in zip(products, weights)
     )
     backward = float((direction * residual.transpose_product(weights)).sum())
 
@@ -225,8 +241,8 @@ def test_the_jacobian_products_are_transposes() -> None:
 
 
 def test_a_block_that_leaves_the_residual_alone_keeps_its_values() -> None:
-    """A block without curvature cannot be fitted, so it keeps its start. The other
-    blocks are fitted as without it.
+    """A block without curvature cannot be fitted, so it keeps its start. The
+    other blocks are fitted as without it.
     """
     data = _noisy_peak()
 
@@ -239,15 +255,17 @@ def test_a_block_that_leaves_the_residual_alone_keeps_its_values() -> None:
         1,
         steps=20,
     )
-    alone, _ = _levenberg_marquardt(_peak_residual(data, 1), [ROUGH_START], 1, steps=20)
+    alone, _ = _levenberg_marquardt(
+        _peak_residual(data, 1), [ROUGH_START], 1, steps=20
+    )
 
     assert float(fitted[3]) == 5.0
     torch.testing.assert_close(fitted[:3], alone, rtol=1e-6, atol=1e-8)
 
 
 def test_a_closure_is_evaluated_before_the_step() -> None:
-    """As with torch's optimizers, step calls a closure before it moves the parameters
-    and returns its loss. Without a closure, it returns None.
+    """As with torch's optimizers, step calls a closure before it moves the
+    parameters and returns its loss. Without a closure, it returns None.
     """
     chunk_residual = _peak_residual(_noisy_peak(), 1)
     parameter = torch.nn.Parameter(ROUGH_START.clone())

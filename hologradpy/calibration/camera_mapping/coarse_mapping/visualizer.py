@@ -2,13 +2,14 @@
 :class:`CoarseVisualizationData`.
 
 Follows the same ``VisualizationData`` pattern as the raster calibrator
-(``RasterVisualizationData`` / ``RasterCalibratorVisualizer``): ``CoarseMapper``
-records a self-contained :class:`CoarseVisualizationData`, attaches it to
-``CameraMapping.visualization_data``, and this visualizer renders it -- four
-panels: a schematic of the SLM Nyquist output plane (the addressable zone, the
-candidate spiral spots, the zeroth order and where the camera sensor sits) and
-the camera captures of the three search stages (the full calibration spot array,
-the spot-walking trail, and the final four affine probes).
+(``RasterVisualizationData`` / ``RasterCalibratorVisualizer``):
+``CoarseMapper`` records a self-contained :class:`CoarseVisualizationData`,
+attaches it to ``CameraMapping.visualization_data``, and this visualizer
+renders it -- four panels: a schematic of the SLM Nyquist output plane (the
+addressable zone, the candidate spiral spots, the zeroth order and where the
+camera sensor sits) and the camera captures of the three search stages (the
+full calibration spot array, the spot-walking trail, and the final four affine
+probes).
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ if TYPE_CHECKING:
     from matplotlib.cm import ScalarMappable
     from matplotlib.figure import Figure
 
+
 # TODO: Sanity check and tidy up
 @record_type("coarse_visualization")
 @dataclass(kw_only=True)
@@ -43,15 +45,16 @@ class CoarseVisualizationData(CameraMappingVisualizationData):
     """Everything ``CoarseMapper.map_camera`` records for visualization.
 
     The shared frames plus the coarse search's own captures, attached to
-    ``CameraMapping.visualization_data``. Pixel coordinates are output-plane (model)
-    pixels in ``(column, row)`` order. ``output_resolution`` is ``(height, width)``.
+    ``CameraMapping.visualization_data``. Pixel coordinates are output-plane
+    (model) pixels in ``(column, row)`` order. ``output_resolution`` is
+    ``(height, width)``.
     """
 
-    #: Camera capture of the full calibration spot array, or None when the zeroth order
-    #: was on the sensor, in which case no array was displayed.
+    #: Camera capture of the full calibration spot array, or None when the
+    #: zeroth order was on the sensor, in which case no array was displayed.
     array_image: NDArray | None
-    #: Max-projection of the center-search captures, the probe spot's trail as it walks
-    #: towards the sensor center, or None.
+    #: Max-projection of the center-search captures, the probe spot's trail as
+    #: it walks towards the sensor center, or None.
     walk_image: NDArray | None
     #: Max-projection of the four affine-probe captures.
     probe_image: NDArray
@@ -84,12 +87,14 @@ class CoarseMapperVisualizer(BaseVisualizer):
         self.data = data
 
     def default_layout(self) -> PlotLayout:
-        # All camera captures have the sensor resolution, and the 4-probe composite
-        # is always present, so it sizes the image cells.
+        # All camera captures have the sensor resolution, and the 4-probe
+        # composite is always present, so it sizes the image cells.
         camera_shape = np.asarray(self.data.probe_image).shape
         aspect = camera_shape[0] / camera_shape[1]
         layout = PlotLayout(column_width=3.6)
-        layout.add_row([GridCell("plane", colspan=3, aspect="auto", height=4.5)])
+        layout.add_row(
+            [GridCell("plane", colspan=3, aspect="auto", height=4.5)]
+        )
         layout.add_row(
             [
                 GridCell("array", aspect=aspect, colorbar=True),
@@ -112,43 +117,78 @@ class CoarseMapperVisualizer(BaseVisualizer):
         axs.add_patch(
             patches.Rectangle(
                 (center[0] - half_x, center[1] - half_y),
-                2 * half_x, 2 * half_y, fill=False, edgecolor="crimson",
-                linestyle="--", linewidth=1.5, label="SLM Nyquist zone",
+                2 * half_x,
+                2 * half_y,
+                fill=False,
+                edgecolor="crimson",
+                linestyle="--",
+                linewidth=1.5,
+                label="SLM Nyquist zone",
             )
         )
         spots = np.asarray(data.array_spot_positions, dtype=float)
         axs.plot(
-            spots[:, 0], spots[:, 1], "o", color="0.6", markersize=3,
-            markeredgecolor="none", label="candidate spots",
+            spots[:, 0],
+            spots[:, 1],
+            "o",
+            color="0.6",
+            markersize=3,
+            markeredgecolor="none",
+            label="candidate spots",
         )
         # Number the candidate spots in the order they are searched/displayed.
         for order, (spot_x, spot_y) in enumerate(spots, start=1):
             axs.annotate(
-                str(order), (spot_x, spot_y), textcoords="offset points",
-                xytext=(3, 3), fontsize=6, color="0.3", ha="left", va="bottom",
+                str(order),
+                (spot_x, spot_y),
+                textcoords="offset points",
+                xytext=(3, 3),
+                fontsize=6,
+                color="0.3",
+                ha="left",
+                va="bottom",
             )
         probes = np.asarray(data.affine_probe_positions, dtype=float)
         if probes.size:
             axs.plot(
-                probes[:, 0], probes[:, 1], "o", color="C0", markersize=7,
-                markeredgecolor="white", label="affine probes",
+                probes[:, 0],
+                probes[:, 1],
+                "o",
+                color="C0",
+                markersize=7,
+                markeredgecolor="white",
+                label="affine probes",
             )
         # The zeroth order (undiffracted DC, tilt = 0) sits at the output-plane
         # center by definition.
         axs.plot(
-            [center[0]], [center[1]], "+", color="black", markersize=12,
-            markeredgewidth=2, label="zeroth order",
+            [center[0]],
+            [center[1]],
+            "+",
+            color="black",
+            markersize=12,
+            markeredgewidth=2,
+            label="zeroth order",
         )
         polygon = np.asarray(data.sensor_rectangle, dtype=float)
         axs.add_patch(
             patches.Polygon(
-                polygon, closed=True, facecolor="C1", alpha=0.25,
-                edgecolor="C1", linewidth=1.5, label="camera sensor",
+                polygon,
+                closed=True,
+                facecolor="C1",
+                alpha=0.25,
+                edgecolor="C1",
+                linewidth=1.5,
+                label="camera sensor",
             )
         )
 
-        xs = np.concatenate([[center[0] - half_x, center[0] + half_x], polygon[:, 0]])
-        ys = np.concatenate([[center[1] - half_y, center[1] + half_y], polygon[:, 1]])
+        xs = np.concatenate(
+            [[center[0] - half_x, center[0] + half_x], polygon[:, 0]]
+        )
+        ys = np.concatenate(
+            [[center[1] - half_y, center[1] + half_y], polygon[:, 1]]
+        )
         pad = 0.05 * max(float(np.ptp(xs)), float(np.ptp(ys)), 1.0)
         axs.set_xlim(xs.min() - pad, xs.max() + pad)
         axs.set_ylim(ys.min() - pad, ys.max() + pad)
@@ -161,15 +201,24 @@ class CoarseMapperVisualizer(BaseVisualizer):
         return None
 
     @staticmethod
-    def _image_panel(image: NDArray | None, title: str, placeholder: str) -> Panel:
+    def _image_panel(
+        image: NDArray | None, title: str, placeholder: str
+    ) -> Panel:
         """Panel that shows ``image`` (or ``placeholder`` text when None)."""
+
         def panel(axs: Axes) -> ScalarMappable | None:
             if image is None:
                 axs.set_xticks([])
                 axs.set_yticks([])
                 axs.text(
-                    0.5, 0.5, placeholder, ha="center", va="center",
-                    transform=axs.transAxes, fontsize=9, color="0.4",
+                    0.5,
+                    0.5,
+                    placeholder,
+                    ha="center",
+                    va="center",
+                    transform=axs.transAxes,
+                    fontsize=9,
+                    color="0.4",
                 )
                 axs.set_title(title)
                 return None
@@ -182,13 +231,19 @@ class CoarseMapperVisualizer(BaseVisualizer):
     def _probes_panel(self, axs: Axes) -> ScalarMappable:
         """The 4-probe composite with the detected spot positions overlaid."""
         mappable = BaseVisualizer.draw_image(
-            axs, np.asarray(self.data.probe_image), cmap=INTENSITY_CMAP,
+            axs,
+            np.asarray(self.data.probe_image),
+            cmap=INTENSITY_CMAP,
             title="Final 4 affine probes",
         )
         detected = np.asarray(self.data.detected_points, dtype=float)
         if detected.size:
             BaseVisualizer.draw_points(
-                axs, detected[:, 0], detected[:, 1], color="red", size=6,
+                axs,
+                detected[:, 0],
+                detected[:, 1],
+                color="red",
+                size=6,
             )
         return mappable
 
@@ -197,11 +252,13 @@ class CoarseMapperVisualizer(BaseVisualizer):
         return {
             "plane": self._plane_panel,
             "array": self._image_panel(
-                data.array_image, "Full spot array",
+                data.array_image,
+                "Full spot array",
                 "zeroth order on sensor:\nno array displayed",
             ),
             "walk": self._image_panel(
-                data.walk_image, "Spot-walking (max-projection)",
+                data.walk_image,
+                "Spot-walking (max-projection)",
                 "no walk captured",
             ),
             "probes": self._probes_panel,

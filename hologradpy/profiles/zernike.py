@@ -214,8 +214,10 @@ class Zernike:
             radial_order_n, azimuthal_frequency_m, radial_coordinate
         )
 
-        normalization_factor = self.convention_handler.get_normalization_factor(
-            radial_order_n, azimuthal_frequency_m
+        normalization_factor = (
+            self.convention_handler.get_normalization_factor(
+                radial_order_n, azimuthal_frequency_m
+            )
         )
 
         if azimuthal_frequency_m >= 0:
@@ -242,10 +244,12 @@ class Zernike:
                     0.5 * (resolution[0] ** 2 + resolution[1] ** 2) ** 0.5
                 )
             else:
-                raise ValueError("Invalid unit_disk_mode. Must be 'fill' or 'fit'.")
+                raise ValueError(
+                    "Invalid unit_disk_mode. Must be 'fill' or 'fit'."
+                )
 
-        # The disk's centre is in pixels from the grid's centre pixel, as (x, y) with
-        # y up.
+        # The disk's centre is in pixels from the grid's centre pixel, as (x,
+        # y) with y up.
         x, y = get_pixel_grid(resolution, device)
         x = x - unit_disk_center[0]
         y = y - unit_disk_center[1]
@@ -282,7 +286,9 @@ class Zernike:
         indices: list[int | tuple[int, int]] | None = None,
     ) -> tuple[torch.Tensor, list[tuple[int, int]]]:
         if indices is not None and number_of_radial_orders is not None:
-            raise ValueError("Cannot specify both indices and number_of_radial_orders.")
+            raise ValueError(
+                "Cannot specify both indices and number_of_radial_orders."
+            )
         elif indices is not None:
             radial_orders_n = []
             azimuthal_frequencies_m = []
@@ -303,14 +309,18 @@ class Zernike:
                     radial_orders_n.append(n)
                     azimuthal_frequencies_m.append(m)
         else:
-            raise ValueError("Must specify either indices or number_of_radial_orders.")
+            raise ValueError(
+                "Must specify either indices or number_of_radial_orders."
+            )
 
         nm_indices = [
             (n, m) for n, m in zip(radial_orders_n, azimuthal_frequencies_m)
         ]
 
         return (
-            self.evaluate_zernike_polynomials(radial_orders_n, azimuthal_frequencies_m),
+            self.evaluate_zernike_polynomials(
+                radial_orders_n, azimuthal_frequencies_m
+            ),
             nm_indices,
         )
 
@@ -319,14 +329,15 @@ class Zernike:
         :meth:`fit`).
 
         Args:
-            coefficients: Coefficients of shape ``(*batch, number_of_zernikes)``.
+            coefficients: Coefficients of shape
+                ``(*batch, number_of_zernikes)``.
 
         Returns:
             torch.Tensor: Phase of shape ``(*batch, H, W)``.
 
         Raises:
-            ValueError: when the number of coefficients does not match the number
-                of Zernike polynomials.
+            ValueError: when the number of coefficients does not match the
+                number of Zernike polynomials.
         """
         if coefficients.shape[-1] != self.number_of_zernikes:
             raise ValueError(
@@ -358,12 +369,13 @@ class Zernike:
         Args:
             phase: Measured phase of shape ``(*batch, H, W)``.
             mask: Mask of the pixels to fit over, broadcastable to ``phase``
-                (e.g. ``(H, W)`` shared, ``(n_wavelengths, H, W)`` per wavelength,
-                or ``(*batch, H, W)`` per sample). Combined with the unit-disk
-                mask. Defaults to the unit disk only.
+                (e.g. ``(H, W)`` shared, ``(n_wavelengths, H, W)`` per
+                wavelength, or ``(*batch, H, W)`` per sample). Combined with
+                the unit-disk mask. Defaults to the unit disk only.
 
         Returns:
-            torch.Tensor: Coefficients of shape ``(*batch, number_of_zernikes)``.
+            torch.Tensor: Coefficients of shape
+            ``(*batch, number_of_zernikes)``.
         """
         number_of_pixels = self.resolution[0] * self.resolution[1]
         basis = self.zernike_array.reshape(

@@ -1,5 +1,8 @@
 from .abstract import PhaseRetrievalData, PhaseRetrieverBase
-from .visualizer import PhaseRetrievalVisualizationData, PhaseRetrievalVisualizer
+from .visualizer import (
+    PhaseRetrievalVisualizationData,
+    PhaseRetrievalVisualizer,
+)
 from .recorder import (
     MODEL_CHECKPOINT_NAME,
     RETRIEVAL_STEPS_NAME,

@@ -1,9 +1,10 @@
 """Tests for driving a retrieval with a torch.optim optimizer.
 
-A line-search optimizer runs a whole search inside one ``step`` call, so a first-order
-method needs its own loop. These pin that the loop records what every other
-retrieval records, that the step size reaches the optimizer, and that a search which
-runs away cannot write to a parameter it was told to leave alone.
+A line-search optimizer runs a whole search inside one ``step`` call, so a
+first-order method needs its own loop. These pin that the loop records what
+every other retrieval records, that the step size reaches the optimizer, and
+that a search which runs away cannot write to a parameter it was told to leave
+alone.
 """
 
 from __future__ import annotations
@@ -40,7 +41,8 @@ def _model() -> SLMFFT:
     )
     x, y = geometry.get_spatial_grid()
     beam = ComplexAmplitude.from_geometry(
-        geometry, data=gaussian_beam_intensity(x, y, beam_radius_major=2e-4).sqrt() + 0j
+        geometry,
+        data=gaussian_beam_intensity(x, y, beam_radius_major=2e-4).sqrt() + 0j,
     )
     return SLMFFT(
         input_geometry=beam.geometry,
@@ -54,9 +56,9 @@ def _model() -> SLMFFT:
 def _target(model):
     """A top hat wide enough to span many output pixels.
 
-    The padded transform puts the output pitch at ``wavelength * focal_length /
-    (padded * pitch)``, which is 122 um here, so the shape has to be measured in
-    millimetres to exist at all.
+    The padded transform puts the output pitch at
+    ``wavelength * focal_length / (padded * pitch)``, which is 122 um here, so
+    the shape has to be measured in millimetres to exist at all.
     """
     model()
     x, y = model[-1].get_spatial_grid_output()
@@ -68,7 +70,9 @@ def _target(model):
 
 @pytest.mark.parametrize("method", sorted(FIRST_ORDER_OPTIMIZERS))
 def test_every_first_order_method_runs_and_records(method) -> None:
-    """One objective evaluation per iteration, and the record built as usual."""
+    """One objective evaluation per iteration, and the record built as
+    usual.
+    """
     model = _model()
     target, region = _target(model)
     retriever = PixelwisePhaseRetriever(model, target, region)
@@ -109,7 +113,7 @@ def test_a_first_order_search_is_handed_only_what_it_varies() -> None:
     assert handed[0] is model.virtual_slm.levels
 
 
-def test_a_first_order_search_leaves_the_other_parameters_where_they_were() -> None:
+def test_a_first_order_search_leaves_the_other_parameters_unchanged() -> None:
     """The camera geometry is not what a phase retrieval is allowed to move."""
     model = _model()
     target, region = _target(model)
@@ -129,7 +133,9 @@ def test_a_first_order_search_leaves_the_other_parameters_where_they_were() -> N
 
 
 def test_the_cost_comes_down() -> None:
-    """A search that records a history but never descends would pass the rest."""
+    """A search that records a history but never descends would pass the
+    rest.
+    """
     model = _model()
     target, region = _target(model)
 

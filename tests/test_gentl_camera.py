@@ -1,4 +1,6 @@
-"""GenTLCamera against a fake GenTL producer, so every path runs without a camera."""
+"""GenTLCamera against a fake GenTL producer, so every path runs without a
+camera.
+"""
 
 from __future__ import annotations
 
@@ -16,12 +18,14 @@ SENSOR_WIDTH = 640
 
 
 class OutOfRangeException(Exception):
-    """What GenICam raises for a value outside a node's range or off its increment."""
+    """What GenICam raises for a value outside a node's range or off its
+    increment.
+    """
 
 
 class FakeNode:
-    """One GenICam feature node, with the bounds, the increment and the unit a real one
-    states.
+    """One GenICam feature node, with the bounds, the increment and the unit a
+    real one states.
     """
 
     def __init__(
@@ -74,8 +78,8 @@ class FakeCommand:
 class FakeNodeMap:
     """The nodes GenTLCamera touches, and nothing else.
 
-    Missing nodes are genuinely missing, so the driver's optional-feature handling is
-    exercised the way a camera without them would.
+    Missing nodes are genuinely missing, so the driver's optional-feature
+    handling is exercised the way a camera without them would.
     """
 
     def __init__(self):
@@ -103,7 +107,8 @@ class FakeNodeMap:
         # ExposureTime is in microseconds, as GenICam states it.
         self.ExposureTime = FakeNode(100.0, minimum=20.0, maximum=1e7)
 
-        # The geometry takes even values only, as many sensors read out pixel pairs.
+        # The geometry takes even values only, as many sensors read out pixel
+        # pairs.
         self.Width = FakeNode(
             SENSOR_WIDTH,
             maximum=SENSOR_WIDTH,
@@ -117,10 +122,16 @@ class FakeNodeMap:
             increment=2,
         )
         self.OffsetX = FakeNode(
-            0, maximum=SENSOR_WIDTH, on_write=self._record("OffsetX"), increment=2
+            0,
+            maximum=SENSOR_WIDTH,
+            on_write=self._record("OffsetX"),
+            increment=2,
         )
         self.OffsetY = FakeNode(
-            0, maximum=SENSOR_HEIGHT, on_write=self._record("OffsetY"), increment=2
+            0,
+            maximum=SENSOR_HEIGHT,
+            on_write=self._record("OffsetY"),
+            increment=2,
         )
         self.WidthMax = FakeNode(SENSOR_WIDTH)
         self.HeightMax = FakeNode(SENSOR_HEIGHT)
@@ -143,8 +154,8 @@ class FakeNodeMap:
             )
             if off_sensor:
                 raise ValueError(
-                    f"{name}={value} would put the region off the sensor, which a "
-                    "camera rejects."
+                    f"{name}={value} would put the region off the sensor, "
+                    "which a camera rejects."
                 )
             return value
 
@@ -157,7 +168,8 @@ MAX_COUNT = 4095
 def fake_frame(height, width, exposure_us):
     """A ramp that brightens with exposure and saturates, as a sensor does.
 
-    Responding to exposure is what lets autoexpose be exercised against the driver.
+    Responding to exposure is what lets autoexpose be exercised against the
+    driver.
     """
     ramp = np.linspace(0.0, 1.0, height * width).reshape(height, width)
     counts = ramp * exposure_us
@@ -252,7 +264,9 @@ class FakeHarvester:
 
 @pytest.fixture
 def fake_harvesters(monkeypatch):
-    """Install a fake ``harvesters.core`` so importing the driver's dependency works."""
+    """Install a fake ``harvesters.core`` so importing the driver's dependency
+    works.
+    """
     built = {}
 
     def make_harvester():
@@ -343,8 +357,8 @@ def test_exposure_bounds_are_seconds(camera):
 
 
 def test_an_exposure_outside_the_node_range_is_clipped_with_a_warning(camera):
-    """The node refuses a value outside its range, so the driver writes the nearer
-    limit instead.
+    """The node refuses a value outside its range, so the driver writes the
+    nearer limit instead.
     """
     device, harvester = camera
 
@@ -356,7 +370,8 @@ def test_an_exposure_outside_the_node_range_is_clipped_with_a_warning(camera):
         device.set_exposure(1e-6)
     assert harvester.node_map.ExposureTime.value == 20.0
 
-    # The lower bound in seconds lands on the node's own limit, without a warning.
+    # The lower bound in seconds lands on the node's own limit, without a
+    # warning.
     device.set_exposure(device.exposure_bounds[0])
     assert harvester.node_map.ExposureTime.value == 20.0
 
@@ -417,8 +432,8 @@ def test_resetting_the_region_restores_the_whole_sensor(camera):
 
 
 def test_a_region_off_the_increment_grid_is_read_out_on_it_and_cropped(camera):
-    """The camera reads out the smallest window on its grid that holds the region, and
-    every frame comes back at the size of the region.
+    """The camera reads out the smallest window on its grid that holds the
+    region, and every frame comes back at the size of the region.
     """
     device, harvester = camera
     region = ROI(top_row=101, left_column=203, height=63, width=127)
@@ -494,7 +509,8 @@ def test_frame_budget_cycles_acquisition_without_rebuilding(fake_harvesters):
             device.get_image()
 
         assert harvester.acquirer.stops == 2
-        # The producer and the acquirer stay, which is what makes the restart cheap.
+        # The producer and the acquirer stay, which is what makes the restart
+        # cheap.
         assert harvester.acquirer.destroys == 0
         assert harvester.resets == 0
     finally:
@@ -567,7 +583,9 @@ def test_a_gain_node_in_another_unit_cannot_be_set(camera):
     assert device.get_gain() == 0.0
     with pytest.raises(NotImplementedError, match="no gain range"):
         device.set_gain(6.0)
-    assert harvester.node_map.Gain.writes == [0.0]  # Written once, when opened.
+    assert harvester.node_map.Gain.writes == [
+        0.0
+    ]  # Written once, when opened.
 
 
 def test_a_gain_outside_the_node_range_is_clipped_with_a_warning(camera):

@@ -1,9 +1,10 @@
 """Gauss's law on a field vector, and what propagation does to it.
 
-The component axis is only worth having if the components stay physical while they
-travel. A field vector in free space satisfies ``k . E = 0`` for every plane wave in its
-spectrum, and every module in the package treats the components independently, so the
-question these answer is whether independent treatment preserves that.
+The component axis is only worth having if the components stay physical while
+they travel. A field vector in free space satisfies ``k . E = 0`` for every
+plane wave in its spectrum, and every module in the package treats the
+components independently, so the question these answer is whether independent
+treatment preserves that.
 """
 
 from __future__ import annotations
@@ -13,7 +14,10 @@ import torch
 
 from hologradpy.optics.complex_amplitude import ComplexAmplitude, FieldGeometry
 from hologradpy.optics.modules.propagators import AngularSpectrumMethod
-from hologradpy.optics.polarization import gauss_law_residual, longitudinal_component
+from hologradpy.optics.polarization import (
+    gauss_law_residual,
+    longitudinal_component,
+)
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 
@@ -32,13 +36,17 @@ def _geometry() -> FieldGeometry:
 
 
 def _converging_beam(tilt: float = 0.0) -> ComplexAmplitude:
-    """A Gaussian carrying a quadratic phase, so its spectrum spans real angles."""
+    """A Gaussian carrying a quadratic phase, so its spectrum spans real
+    angles.
+    """
     geometry = _geometry()
     grid_x, grid_y = geometry.get_spatial_grid()
     waist = 8 * PITCH
     envelope = torch.exp(-(grid_x**2 + grid_y**2) / waist**2)
     wavenumber = 2 * torch.pi / WAVELENGTH
-    curvature = torch.exp(-1j * wavenumber * (grid_x**2 + grid_y**2) / (2 * 60e-6))
+    curvature = torch.exp(
+        -1j * wavenumber * (grid_x**2 + grid_y**2) / (2 * 60e-6)
+    )
     ramp = torch.exp(1j * wavenumber * tilt * grid_x)
     return ComplexAmplitude.from_geometry(
         geometry, data=(envelope * curvature * ramp).to(torch.complex128)
@@ -76,9 +84,9 @@ def test_dropping_the_longitudinal_component_breaks_the_law() -> None:
     assert float(residual.abs().max()) > 1e-3
 
 
-def test_the_longitudinal_component_grows_with_the_angles_in_the_spectrum() -> None:
-    """It is the term a high numerical aperture makes matter, so tilting the beam has
-    to raise it.
+def test_the_longitudinal_component_grows_with_the_plane_wave_angles() -> None:
+    """It is the term a high numerical aperture makes matter, so tilting the
+    beam has to raise it.
     """
     straight = _physical_vector(tilt=0.0)
     tilted = _physical_vector(tilt=0.3)
@@ -88,17 +96,18 @@ def test_the_longitudinal_component_grows_with_the_angles_in_the_spectrum() -> N
     )
 
 
-def test_propagating_the_components_independently_keeps_the_field_physical() -> None:
+def test_propagating_each_component_alone_keeps_the_field_physical() -> None:
     """The claim the component axis rests on.
 
-    Every module treats the components on their own, and the angular spectrum multiplies
-    each plane wave by a phase that depends on the wavevector alone. The longitudinal
-    component the propagated transverse field demands is therefore the propagated
-    longitudinal component.
+    Every module treats the components on their own, and the angular spectrum
+    multiplies each plane wave by a phase that depends on the wavevector alone.
+    The longitudinal component the propagated transverse field demands is
+    therefore the propagated longitudinal component.
 
-    The propagation runs on the sampled grid, so that what is measured is the commuting
-    alone. Padding the canvas and cropping it back truncates the field at the window
-    edge, which moves the spectrum by an amount that has nothing to do with components.
+    The propagation runs on the sampled grid, so that what is measured is the
+    commuting alone. Padding the canvas and cropping it back truncates the
+    field at the window edge, which moves the spectrum by an amount that has
+    nothing to do with components.
     """
     vector = _physical_vector()
     propagator = AngularSpectrumMethod(DISTANCE, padded_resolution=RESOLUTION)

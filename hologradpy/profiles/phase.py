@@ -15,7 +15,9 @@ from ..grids import get_pixel_grid
 from ..utils import ArrayOrTensor, as_resolution
 
 TiltUnits = Literal["degrees", "radians", "metres", "lines_per_mm"]
-CurvatureUnits = Literal["radians_per_pixel_squared", "radians_per_metre_squared"]
+CurvatureUnits = Literal[
+    "radians_per_pixel_squared", "radians_per_metre_squared"
+]
 
 
 def tilt_to_angle(
@@ -24,17 +26,20 @@ def tilt_to_angle(
     wavenumber: float | torch.Tensor | None = None,
     focal_length: float | torch.Tensor | None = None,
 ) -> float | torch.Tensor:
-    """Convert a tilt in ``tilt_units`` to the beam deflection angle in radians.
+    """Convert a tilt in ``tilt_units`` to the beam deflection angle in
+    radians.
 
-    A linear phase ramp ``k * angle * x`` steers the focal spot. This is the single
-    place that maps every supported tilt representation onto that angle:
+    A linear phase ramp ``k * angle * x`` steers the focal spot. This is the
+    single place that maps every supported tilt representation onto that angle:
 
     - ``"radians"``: the beam deflection angle directly.
-    - ``"degrees"``: the angle in degrees (small-angle, consistent with ``"radians"``).
+    - ``"degrees"``: the angle in degrees (small-angle, consistent with
+      ``"radians"``).
     - ``"metres"``: a focal-plane displacement ``d``. Paraxially
       ``angle = d / focal_length``.
-    - ``"lines_per_mm"``: a grating spatial frequency ``nu``. The first order deflects
-      by ``angle = nu * 1e3 * wavelength`` with ``wavelength = 2 * pi / wavenumber``.
+    - ``"lines_per_mm"``: a grating spatial frequency ``nu``. The first order
+      deflects by ``angle = nu * 1e3 * wavelength`` with
+      ``wavelength = 2 * pi / wavenumber``.
 
     Args:
         tilt: Tilt value(s) in ``tilt_units``.
@@ -42,15 +47,15 @@ def tilt_to_angle(
             ``"lines_per_mm"``.
         wavenumber: Wavenumber ``2 * pi / wavelength`` [rad/m]. Required for
             ``"lines_per_mm"``.
-        focal_length: Focal length of the downstream Fourier lens [m]. Required for
-            ``"metres"``.
+        focal_length: Focal length of the downstream Fourier lens [m]. Required
+            for ``"metres"``.
 
     Returns:
         float | torch.Tensor: The beam deflection angle in radians.
 
     Raises:
-        ValueError: when an argument required by ``tilt_units`` is missing, or when
-            ``tilt_units`` is not one of the supported values.
+        ValueError: when an argument required by ``tilt_units`` is missing, or
+            when ``tilt_units`` is not one of the supported values.
     """
     match tilt_units:
         case "radians":
@@ -60,7 +65,8 @@ def tilt_to_angle(
         case "metres":
             if focal_length is None:
                 raise ValueError(
-                    'focal_length must be provided when tilt_units is "metres".'
+                    "focal_length must be provided when tilt_units is "
+                    '"metres".'
                 )
             return tilt / focal_length
         case "lines_per_mm":
@@ -101,8 +107,8 @@ def lens_phase(
 def hyperbolic_lens_phase(
     x: ArrayOrTensor, y: ArrayOrTensor, focal_length: float, wavenumber: float
 ) -> ArrayOrTensor:
-    """Calculates the phase of a lens that focuses a plane wave onto its focal point
-    without aberration, on a 2D grid.
+    """Calculates the phase of a lens that focuses a plane wave onto its focal
+    point without aberration, on a 2D grid.
 
     The phase is ``-k (sqrt(r^2 + f^2) - f)``.
 
@@ -117,8 +123,10 @@ def hyperbolic_lens_phase(
     """
     radius_squared = x**2 + y**2
     xp = array_namespace(radius_squared)
-    return -wavenumber * radius_squared / (
-        xp.sqrt(radius_squared + focal_length**2) + focal_length
+    return (
+        -wavenumber
+        * radius_squared
+        / (xp.sqrt(radius_squared + focal_length**2) + focal_length)
     )
 
 
@@ -132,9 +140,9 @@ def defocus_phase(
     """Calculates the SLM phase that moves the focus of the Fourier lens by
     ``defocus`` along the beam.
 
-    A positive ``defocus`` moves the focus away from the SLM, so the camera's plane
-    lies ``defocus`` before the focus. To second order in the radius, the phase is a
-    lens of focal length ``-focal_length**2 / defocus``.
+    A positive ``defocus`` moves the focus away from the SLM, so the camera's
+    plane lies ``defocus`` before the focus. To second order in the radius, the
+    phase is a lens of focal length ``-focal_length**2 / defocus``.
 
     Args:
         x: X coordinates on the SLM from the optical axis, in metres.
@@ -148,7 +156,9 @@ def defocus_phase(
     """
     sine_squared = (x**2 + y**2) / focal_length**2
     xp = array_namespace(sine_squared)
-    return wavenumber * defocus * sine_squared / (1 + xp.sqrt(1 - sine_squared))
+    return (
+        wavenumber * defocus * sine_squared / (1 + xp.sqrt(1 - sine_squared))
+    )
 
 
 def spherical_surface(
@@ -198,8 +208,8 @@ def doublet_lens(
         refractive_index_flint: Refractive index of flint.
         refractive_index_crown: Refractive index of crown.
         radius_crown: Radius of curvature of the first crown surface [m].
-        radius_crown_flint: Radius of curvature of the second crown surface / first
-            flint surface [m].
+        radius_crown_flint: Radius of curvature of the second crown surface /
+            first flint surface [m].
         radius_flint: Radius of curvature of the second flint surface [m].
         shift_x: X-offset of lens [m].
         shift_y: Y-offset of lens [m].
@@ -209,7 +219,9 @@ def doublet_lens(
     """
     crown_surface = spherical_surface(x, y, radius_crown, shift_x, shift_y)
 
-    crown_flint_surface = spherical_surface(x, y, radius_crown_flint, shift_x, shift_y)
+    crown_flint_surface = spherical_surface(
+        x, y, radius_crown_flint, shift_x, shift_y
+    )
 
     flint_surface = spherical_surface(x, y, radius_flint, shift_x, shift_y)
 
@@ -217,7 +229,8 @@ def doublet_lens(
     delta2 = flint_surface - crown_flint_surface
 
     return wavenumber * (
-        (refractive_index_flint - 1) * delta1 + (refractive_index_crown - 1) * delta2
+        (refractive_index_flint - 1) * delta1
+        + (refractive_index_crown - 1) * delta2
     )
 
 
@@ -241,10 +254,10 @@ def linear_phase(
         tilt_x: Tilt in the x direction.
         tilt_y: Tilt in the y direction.
         tilt_units: Units for tilt. Defaults to "metres".
-        wavenumber: Wavenumber ``2 * pi / wavelength``. Always required. Also sets
-            the wavelength for "lines_per_mm". Defaults to None.
-        focal_length: Focal length required if `tilt_units` is "metres". Defaults to
-            None.
+        wavenumber: Wavenumber ``2 * pi / wavelength``. Always required. Also
+            sets the wavelength for "lines_per_mm". Defaults to None.
+        focal_length: Focal length required if `tilt_units` is "metres".
+            Defaults to None.
 
     Returns:
         ArrayOrTensor: Linear phase.
@@ -310,7 +323,8 @@ def analytic_phase_guess(
         tilt_units: Units for tilt. Defaults to "metres".
         curvature_units: Units for curvature. Defaults to
             "radians_per_metre_squared".
-        wavenumber: Wavenumber for linear phase. Always required. Defaults to None.
+        wavenumber: Wavenumber for linear phase. Always required. Defaults to
+            None.
         focal_length: Focal length for linear phase. Required if tilt_units is
             "metres". Defaults to None.
 
@@ -336,25 +350,26 @@ def gaussian_phase_guess(
     output_beam_shift: tuple[float, float] = (0.0, 0.0),
     angle_degrees: float = 0.0,
 ) -> ArrayOrTensor:
-    """A lens that shapes a Gaussian beam with ``input_beam_radius`` into a Gaussian
-    spot in the Fourier plane with the specified ``output_beam_radius``, placed at
-    ``output_beam_shift``.
+    """A lens that shapes a Gaussian beam with ``input_beam_radius`` into a
+    Gaussian spot in the Fourier plane with the specified
+    ``output_beam_radius``, placed at ``output_beam_shift``.
 
-    The lens is a cylindrical lens along each of two axes. The axes are x and y,
-    turned by ``angle_degrees`` about the SLM's centre. Both radius pairs run along
-    these axes.
+    The lens is a cylindrical lens along each of two axes. The axes are x and
+    y, turned by ``angle_degrees`` about the SLM's centre. Both radius pairs
+    run along these axes.
 
     Args:
         x: X coordinates in the SLM plane, in metres.
         y: Y coordinates in the SLM plane, in metres.
-        input_beam_radius: Radius of the incident Gaussian beam in metres, along each
-            axis, as a pair.
-        output_beam_radius: Wanted radius in the Fourier plane in metres, along each
-            axis, as a pair. ``None`` leaves that axis unshaped.
+        input_beam_radius: Radius of the incident Gaussian beam in metres,
+            along each axis, as a pair.
+        output_beam_radius: Wanted radius in the Fourier plane in metres, along
+            each axis, as a pair. ``None`` leaves that axis unshaped.
         focal_length: Focal length of the Fourier lens in metres.
         wavenumber: Wavenumber ``2 * pi / wavelength``.
         output_beam_shift: Where to place the spot in the Fourier plane, as an
-            ``(x, y)`` displacement from the optical axis in metres. It is not turned.
+            ``(x, y)`` displacement from the optical axis in metres. It is not
+            turned.
         angle_degrees: The angle of the axes from +x towards +y, in degrees.
 
     Returns:
@@ -385,10 +400,13 @@ def gaussian_phase_guess(
         focal_spot = get_focal_spot_radius(radius, wavelength, focal_length)
         if output <= focal_spot:
             raise ValueError(
-                f"An output radius of {output} m is at or below the diffraction "
-                f"limit of {focal_spot} m, which no lens can reach."
+                f"An output radius of {output} m is at or below the "
+                f"diffraction limit of {focal_spot} m, which no lens can "
+                "reach."
             )
-        lens = beam_shaping_focal_length(radius, focal_length, output, wavelength)
+        lens = beam_shaping_focal_length(
+            radius, focal_length, output, wavelength
+        )
         # TODO: Make lens_phase() accept different focal lengths for x and y.
         phase = phase + lens_phase(
             coordinate, xp.zeros_like(coordinate), lens, wavenumber
@@ -417,13 +435,13 @@ def binary_phase_grating(
     """A period-2-pixel binary phase grating (the SLM Nyquist grating).
 
     Every other line along ``axis`` is set to ``high`` and the rest to ``low``.
-    Applied to the unmodulated SLM area it deflects the light into the plus and minus
-    first Nyquist orders, away from the bright zeroth order.
+    Applied to the unmodulated SLM area it deflects the light into the plus and
+    minus first Nyquist orders, away from the bright zeroth order.
 
     Args:
         shape: Output shape (height, width).
-        axis: Axis whose lines alternate. ``1`` (the default) alternates columns for a
-            vertical grating, ``0`` alternates rows.
+        axis: Axis whose lines alternate. ``1`` (the default) alternates
+            columns for a vertical grating, ``0`` alternates rows.
         high: Phase of every other line. Defaults to ``np.pi``.
         low: Phase of the remaining lines. Defaults to ``0.0``.
 
@@ -473,24 +491,25 @@ def random_diversity_phase(
     rms: float,
     generator: torch.Generator | None = None,
 ) -> torch.Tensor:
-    """Smooth random phase with its diffracted light inside ``band_mask`` in the
-    Fourier plane.
+    """Smooth random phase with its diffracted light inside ``band_mask`` in
+    the Fourier plane.
 
-    Real white noise is filtered by the band. The piston and the tilt are removed by a
-    least-squares fit weighted by ``weights``. The result is scaled to the weighted
-    RMS, ``rms``. A tilt only moves the pattern the phase diffracts, so the phase lies
-    in the band up to the plane removed.
+    Real white noise is filtered by the band. The piston and the tilt are
+    removed by a least-squares fit weighted by ``weights``. The result is
+    scaled to the weighted RMS, ``rms``. A tilt only moves the pattern the
+    phase diffracts, so the phase lies in the band up to the plane removed.
 
     Args:
         band_mask: The band-limiting mask, in the centred layout of
             :func:`~hologradpy.fourier_transforms.fft_2d`.
-        weights: The weight of every pixel, such as the intensity of the beam, in the
-            shape of ``band_mask``.
+        weights: The weight of every pixel, such as the intensity of the beam,
+            in the shape of ``band_mask``.
         rms: The RMS of the phase over ``weights``, in radians.
         generator: Random number generator, the global one for None.
 
     Returns:
-        torch.Tensor: The phase in radians, in float64 and shaped like ``band_mask``.
+        torch.Tensor: The phase in radians, in float64 and shaped like
+        ``band_mask``.
     """
     white = torch.randn(
         band_mask.shape,
@@ -503,7 +522,9 @@ def random_diversity_phase(
     grid_x, grid_y = get_pixel_grid(
         as_resolution(phase.shape), phase.device, phase.dtype
     )
-    plane_basis = torch.stack((torch.ones_like(grid_x), grid_x, grid_y)).reshape(3, -1)
+    plane_basis = torch.stack(
+        (torch.ones_like(grid_x), grid_x, grid_y)
+    ).reshape(3, -1)
     # The weighted least-squares plane, from its 3 x 3 normal equations.
     weighted_basis = plane_basis * weights
     plane = torch.linalg.solve(
@@ -511,7 +532,9 @@ def random_diversity_phase(
     )
     phase = phase - (plane @ plane_basis).reshape(phase.shape)
 
-    weighted_rms = torch.sqrt((weights * phase.reshape(-1) ** 2).sum() / weights.sum())
+    weighted_rms = torch.sqrt(
+        (weights * phase.reshape(-1) ** 2).sum() / weights.sum()
+    )
     return phase * (rms / float(weighted_rms))
 
 
@@ -559,8 +582,8 @@ def vortex_field(
         charges: Charges of the vortices.
 
     Returns:
-        torch.Tensor: The resulting electric field with vortices, one everywhere when
-        there are none.
+        torch.Tensor: The resulting electric field with vortices, one
+        everywhere when there are none.
     """
     if vortex_coordinates.shape[0] == 0:
         return torch.ones_like(x + 1j * y)
@@ -581,16 +604,18 @@ def hermite_gaussian_phase(
     n: int,
     beam_radius: float | None = None,
 ) -> ArrayOrTensor:
-    """The phase of the Hermite-Gaussian mode HG(m, n), about (0, 0) of ``x`` and ``y``.
+    """The phase of the Hermite-Gaussian mode HG(m, n), about (0, 0) of ``x``
+    and ``y``.
 
     Args:
         x: x coordinates of the grid.
         y: y coordinates of the grid.
         m: The order along x, 0 or above.
         n: The order along y, 0 or above.
-        beam_radius: The 1/e^2 intensity radius of the beam. Orders of 2 and above
-            need it, since their dark lines lie at multiples of it. Orders 0 and 1 have
-            their dark lines on the axes, so they need none.
+        beam_radius: The 1/e^2 intensity radius of the beam. Orders of 2 and
+            above need it, since their dark lines lie at multiples of it.
+            Orders 0 and 1 have their dark lines on the axes, so they need
+            none.
 
     Returns:
         ArrayOrTensor: The phase, 0 or pi, in the type and dtype of ``x``.
@@ -600,11 +625,13 @@ def hermite_gaussian_phase(
             ``beam_radius``.
     """
     if m < 0 or n < 0:
-        raise ValueError(f"The orders are 0 or above, got m = {m} and n = {n}.")
+        raise ValueError(
+            f"The orders are 0 or above, got m = {m} and n = {n}."
+        )
     if max(m, n) > 1 and beam_radius is None:
         raise ValueError(
-            f"HG({m}, {n}) has dark lines off the axes, at multiples of the beam "
-            "radius, so give beam_radius."
+            f"HG({m}, {n}) has dark lines off the axes, at multiples of the "
+            "beam radius, so give beam_radius."
         )
     scale = 1.0 if beam_radius is None else np.sqrt(2.0) / beam_radius
     sign = _hermite(m, x * scale) * _hermite(n, y * scale)
@@ -613,8 +640,8 @@ def hermite_gaussian_phase(
 
 
 def _hermite(order: int, u: ArrayOrTensor) -> ArrayOrTensor:
-    """The physicists' Hermite polynomial ``H_order`` at ``u``, from its recurrence
-    ``H_(k+1) = 2 u H_k - 2 k H_(k-1)``.
+    """The physicists' Hermite polynomial ``H_order`` at ``u``, from its
+    recurrence ``H_(k+1) = 2 u H_k - 2 k H_(k-1)``.
     """
     previous, current = u * 0 + 1, 2 * u
     if order == 0:

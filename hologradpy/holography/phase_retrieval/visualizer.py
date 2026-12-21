@@ -30,32 +30,35 @@ if TYPE_CHECKING:
 
 TWO_PI = 2 * np.pi
 
-#: Fraction of the peak intensity below which the image-plane phase is left undrawn.
+#: Fraction of the peak intensity below which the image-plane phase is left
+#: undrawn.
 PHASE_VISIBLE_FRACTION = 0.05
 
 
 @record_type("phase_retrieval_visualization")
 @dataclass
 class PhaseRetrievalVisualizationData(VisualizationData):
-    """What a retrieval records for plotting, beyond the fields of its own record.
+    """What a retrieval records for plotting, beyond the fields of its own
+    record.
 
-    ``PhaseRetrievalData`` already carries the SLM phase, the target, the signal region
-    and the loss history, so this holds only what has to be computed by running the
-    model: the intensity and image-plane phase the retrieved SLM phase produces, and
-    optionally the intensity the starting phase produced.
+    ``PhaseRetrievalData`` already carries the SLM phase, the target, the
+    signal region and the loss history, so this holds only what has to be
+    computed by running the model: the intensity and image-plane phase the
+    retrieved SLM phase produces, and optionally the intensity the starting
+    phase produced.
 
-    ``retrieved_phase`` is the phase in the image plane, which is what an intensity-only
-    cost leaves free. It is distinct from ``PhaseRetrievalData.phase``, the pattern on
-    the SLM.
+    ``retrieved_phase`` is the phase in the image plane, which is what an
+    intensity-only cost leaves free. It is distinct from
+    ``PhaseRetrievalData.phase``, the pattern on the SLM.
 
-    ``target_phase`` is the image-plane phase the cost asked for, and is only present
-    when the cost constrained phase at all. Its presence is what adds the phase row to
-    default layout.
+    ``target_phase`` is the image-plane phase the cost asked for, and is only
+    present when the cost constrained phase at all. Its presence is what adds
+    the phase row to default layout.
 
 
-    ``metric_history`` holds each metric recorded at every objective evaluation, on the
-    same footing as the loss, so convergence can be read in the units the result is
-    judged in as well as in the cost.
+    ``metric_history`` holds each metric recorded at every objective
+    evaluation, on the same footing as the loss, so convergence can be read in
+    the units the result is judged in as well as in the cost.
     """
 
     retrieved_intensity: NDArray
@@ -64,17 +67,20 @@ class PhaseRetrievalVisualizationData(VisualizationData):
     metric_history: dict[str, list[float]] = field(default_factory=dict)
     initial_intensity: NDArray | None = None
 
-    def visualizer(self, retrieval: PhaseRetrievalData) -> PhaseRetrievalVisualizer:
+    def visualizer(
+        self, retrieval: PhaseRetrievalData
+    ) -> PhaseRetrievalVisualizer:
         """The visualizer that renders this payload, bound to its record."""
         return PhaseRetrievalVisualizer(retrieval)
 
 
 class PhaseRetrievalVisualizer(BaseVisualizer):
-    """Render a phase retrieval: what was asked for, what came out, and the cost.
+    """Render a phase retrieval: what was asked for, what came out, and the
+    cost.
 
-    Takes the :class:`PhaseRetrievalData` record rather than a payload on its own,
-    since the record holds most of what is drawn. The predicted intensity comes from
-    the record's ``visualization_data``.
+    Takes the :class:`PhaseRetrievalData` record rather than a payload on its
+    own, since the record holds most of what is drawn. The predicted intensity
+    comes from the record's ``visualization_data``.
     """
 
     def __init__(self, retrieval: PhaseRetrievalData) -> None:
@@ -89,15 +95,15 @@ class PhaseRetrievalVisualizer(BaseVisualizer):
         """The plotting payload, or a message naming what is missing.
 
         Raises:
-            RuntimeError: The record carries no payload, so the retrieval was run
-                without one and the predicted intensity was never computed.
+            RuntimeError: The record carries no payload, so the retrieval was
+                run without one and the predicted intensity was never computed.
         """
         extras = self.retrieval.visualization_data
         if not isinstance(extras, PhaseRetrievalVisualizationData):
             raise RuntimeError(
-                "This retrieval carries no PhaseRetrievalVisualizationData, so the "
-                "intensity its phase produces was never recorded. Run the retriever "
-                "through run_and_record, which computes it."
+                "This retrieval carries no PhaseRetrievalVisualizationData, "
+                "so the intensity its phase produces was never recorded. Run "
+                "the retriever through run_and_record, which computes it."
             )
         return extras
 
@@ -106,7 +112,9 @@ class PhaseRetrievalVisualizer(BaseVisualizer):
         return shape[0] / shape[1]
 
     def _region(self) -> NDArray:
-        """The signal region as a boolean mask, or the whole plane if there is none."""
+        """The signal region as a boolean mask, or the whole plane if there is
+        none.
+        """
         target = np.asarray(self.retrieval.target)
         if self.retrieval.signal_region is None:
             return np.ones(target.shape, dtype=bool)
@@ -117,7 +125,9 @@ class PhaseRetrievalVisualizer(BaseVisualizer):
         return region_bounding_box(self._region())
 
     def _constrains_phase(self) -> bool:
-        """Whether the cost asked for an image-plane phase to compare against."""
+        """Whether the cost asked for an image-plane phase to compare
+        against.
+        """
         return (
             self.extras.target_phase is not None
             and self.extras.retrieved_phase is not None
@@ -130,52 +140,78 @@ class PhaseRetrievalVisualizer(BaseVisualizer):
         plane_aspect = self._aspect(target)
         slm_aspect = self._aspect(self.retrieval.phase)
 
-        # Six columns, so a row of three and a row of two both divide it evenly and
-        # line up. The default left / bottom margins assume image cells, which carry no
-        # tick labels, so widen them for the loss curve axis labels.
+        # Six columns, so a row of three and a row of two both divide it evenly
+        # and line up. The default left / bottom margins assume image cells,
+        # which carry no tick labels, so widen them for the loss curve axis
+        # labels.
         layout = PlotLayout(column_width=1.8, margins=(1.0, 0.15, 0.5, 0.5))
-        # The close-up: what was asked for, what came out, and the error between them,
-        # over the region the cost constrained.
+        # The close-up: what was asked for, what came out, and the error
+        # between them, over the region the cost constrained.
         layout.add_row(
             [
-                GridCell("target", colspan=2, aspect=close_aspect, colorbar=True),
-                GridCell("retrieved", colspan=2, aspect=close_aspect, colorbar=True),
-                GridCell("residual", colspan=2, aspect=close_aspect, colorbar=True),
+                GridCell(
+                    "target", colspan=2, aspect=close_aspect, colorbar=True
+                ),
+                GridCell(
+                    "retrieved", colspan=2, aspect=close_aspect, colorbar=True
+                ),
+                GridCell(
+                    "residual", colspan=2, aspect=close_aspect, colorbar=True
+                ),
             ]
         )
         # The same three for phase, but only when a cost constrained it. An
-        # cost leaves the image-plane phase free, so there is nothing to compare to.
+        # cost leaves the image-plane phase free, so there is nothing to
+        # compare to.
         if self._constrains_phase():
             layout.add_row(
                 [
                     GridCell(
-                        "target_phase", colspan=2, aspect=close_aspect, colorbar=True
+                        "target_phase",
+                        colspan=2,
+                        aspect=close_aspect,
+                        colorbar=True,
                     ),
                     GridCell(
-                        "output_phase", colspan=2, aspect=close_aspect, colorbar=True
+                        "output_phase",
+                        colspan=2,
+                        aspect=close_aspect,
+                        colorbar=True,
                     ),
                     GridCell(
-                        "phase_error", colspan=2, aspect=close_aspect, colorbar=True
+                        "phase_error",
+                        colspan=2,
+                        aspect=close_aspect,
+                        colorbar=True,
                     ),
                 ]
             )
         # The two full planes, where the light that missed the region shows up.
         layout.add_row(
             [
-                GridCell("slm_phase", colspan=3, aspect=slm_aspect, colorbar=True),
-                GridCell("output", colspan=3, aspect=plane_aspect, colorbar=True),
+                GridCell(
+                    "slm_phase", colspan=3, aspect=slm_aspect, colorbar=True
+                ),
+                GridCell(
+                    "output", colspan=3, aspect=plane_aspect, colorbar=True
+                ),
             ]
         )
-        layout.add_row([GridCell("loss", colspan=6, aspect="auto", height=2.2)])
-        # The same run in the units it is judged in. The cost is what was minimized,
-        # which is not always what the result is measured by.
+        layout.add_row(
+            [GridCell("loss", colspan=6, aspect="auto", height=2.2)]
+        )
+        # The same run in the units it is judged in. The cost is what was
+        # minimized, which is not always what the result is measured by.
         tracked = self._tracked_metrics()
         if tracked:
             span = max(1, 6 // len(tracked))
             layout.add_row(
                 [
                     GridCell(
-                        f"metric_{index}", colspan=span, aspect="auto", height=2.0,
+                        f"metric_{index}",
+                        colspan=span,
+                        aspect="auto",
+                        height=2.0,
                         sharex="loss",
                     )
                     for index in range(len(tracked))
@@ -194,7 +230,9 @@ class PhaseRetrievalVisualizer(BaseVisualizer):
         limit = float(np.nanmax(target))
 
         cells = {
-            "target": self._image_panel(target[rows, columns], "target", vmax=limit),
+            "target": self._image_panel(
+                target[rows, columns], "target", vmax=limit
+            ),
             "retrieved": self._image_panel(
                 retrieved[rows, columns], "retrieved", vmax=limit
             ),
@@ -206,7 +244,9 @@ class PhaseRetrievalVisualizer(BaseVisualizer):
                 "retrieved SLM phase [rad]",
                 cmap=PHASE_CMAP,
             ),
-            "output": self._image_panel(retrieved, "full output plane", vmax=limit),
+            "output": self._image_panel(
+                retrieved, "full output plane", vmax=limit
+            ),
             "loss": self._loss_panel,
         }
         if self._constrains_phase():
@@ -218,8 +258,8 @@ class PhaseRetrievalVisualizer(BaseVisualizer):
     def _metric_panel(self, name: str) -> Panel:
         """One metric against the objective evaluation it was recorded at.
 
-        Linear, since a metric already in decibels is logarithmic and plotting it on a
-        log axis twice over says nothing.
+        Linear, since a metric already in decibels is logarithmic and plotting
+        it on a log axis twice over says nothing.
         """
         values = list(self.extras.metric_history[name])
 
@@ -247,20 +287,24 @@ class PhaseRetrievalVisualizer(BaseVisualizer):
         """The phase asked for, the phase produced, and how far apart they are.
 
         All three are masked to the pixels holding at least
-        :data:`PHASE_VISIBLE_FRACTION` of the peak intensity. The phase of a dark pixel
-        is numerical noise, and a signal region that is mostly dark would otherwise fill
-        the panels with it.
+        :data:`PHASE_VISIBLE_FRACTION` of the peak intensity. The phase of a
+        dark pixel is numerical noise, and a signal region that is mostly dark
+        would otherwise fill the panels with it.
         """
         peak = float(np.nanmax(intensity[region])) if region.any() else 0.0
         lit = region & (intensity >= PHASE_VISIBLE_FRACTION * peak)
 
         wanted = _wrapped(np.asarray(self.extras.target_phase))
         produced = _wrapped(np.asarray(self.extras.retrieved_phase))
-        # Wrapped, so a pair straddling the cut reads as the small difference it is
-        # rather than a whole cycle.
+        # Wrapped, so a pair straddling the cut reads as the small difference
+        # it is rather than a whole cycle.
         error = _wrapped(produced - wanted)
 
-        inside = np.nanmax(np.abs(np.where(lit, error, np.nan))) if lit.any() else 1.0
+        inside = (
+            np.nanmax(np.abs(np.where(lit, error, np.nan)))
+            if lit.any()
+            else 1.0
+        )
         spread = float(inside) if np.isfinite(inside) else 1.0
 
         def shown(image: NDArray) -> NDArray:
@@ -268,25 +312,35 @@ class PhaseRetrievalVisualizer(BaseVisualizer):
 
         return {
             "target_phase": self._image_panel(
-                shown(wanted), "target phase [rad]", cmap=PHASE_CMAP,
-                vmin=-np.pi, vmax=np.pi,
+                shown(wanted),
+                "target phase [rad]",
+                cmap=PHASE_CMAP,
+                vmin=-np.pi,
+                vmax=np.pi,
             ),
             "output_phase": self._image_panel(
-                shown(produced), "image-plane phase [rad]", cmap=PHASE_CMAP,
-                vmin=-np.pi, vmax=np.pi,
+                shown(produced),
+                "image-plane phase [rad]",
+                cmap=PHASE_CMAP,
+                vmin=-np.pi,
+                vmax=np.pi,
             ),
             "phase_error": self._image_panel(
-                shown(error), f"phase error [rad] (max {spread:.2f})",
-                cmap=DIFFERENCE_CMAP, vmin=-spread, vmax=spread,
+                shown(error),
+                f"phase error [rad] (max {spread:.2f})",
+                cmap=DIFFERENCE_CMAP,
+                vmin=-spread,
+                vmax=spread,
             ),
         }
 
     def _compared(self) -> tuple[NDArray, NDArray, NDArray, NDArray]:
-        """Target and retrieved intensity on one scale, their difference, the region.
+        """Target and retrieved intensity on one scale, their difference, the
+        region.
 
-        Both are normalized over the signal region, which is the only place the cost
-        constrained them, so the residual shows the error the retrieval is still
-        paying rather than an overall scale difference.
+        Both are normalized over the signal region, which is the only place the
+        cost constrained them, so the residual shows the error the retrieval is
+        still paying rather than an overall scale difference.
         """
         target = np.asarray(self.retrieval.target, dtype=float)
         retrieved = np.asarray(self.extras.retrieved_intensity, dtype=float)
@@ -307,8 +361,8 @@ class PhaseRetrievalVisualizer(BaseVisualizer):
     ) -> Panel:
         """One image cell, bound to its data and title.
 
-        Given only a `vmax`, the scale starts at zero, which is what an intensity
-        wants. Phase panels pass both ends.
+        Given only a `vmax`, the scale starts at zero, which is what an
+        intensity wants. Phase panels pass both ends.
         """
         if vmin is None and vmax is not None:
             vmin = 0.0
@@ -319,12 +373,14 @@ class PhaseRetrievalVisualizer(BaseVisualizer):
     def _residual_panel(self, residual: NDArray, region: NDArray) -> Panel:
         """The error inside the signal region, symmetric about zero.
 
-        Symmetric limits are what make the neutral colour mean agreement, and the
-        residual is small next to the intensity it came from, so it needs its own
-        scale to be visible at all.
+        Symmetric limits are what make the neutral colour mean agreement, and
+        the residual is small next to the intensity it came from, so it needs
+        its own scale to be visible at all.
         """
         inside = residual[region]
-        rms = float(np.sqrt(np.mean(inside**2))) if inside.size else float("nan")
+        rms = (
+            float(np.sqrt(np.mean(inside**2))) if inside.size else float("nan")
+        )
         limit = float(np.nanmax(np.abs(inside))) if inside.size else 1.0
         return lambda axs: self.draw_image(
             axs,
@@ -352,7 +408,8 @@ class PhaseRetrievalVisualizer(BaseVisualizer):
                     "label": "total",
                 }
             ],
-            # The metric panels below carry the shared axis label when they exist.
+            # The metric panels below carry the shared axis label when they
+            # exist.
             xlabel=None if self._tracked_metrics() else "iteration",
             ylabel="loss",
             title="convergence",
@@ -367,8 +424,8 @@ class PhaseRetrievalVisualizer(BaseVisualizer):
         """
         if self.extras.initial_intensity is None:
             raise RuntimeError(
-                "This retrieval recorded no initial intensity, so there is nothing to "
-                "compare the starting point against."
+                "This retrieval recorded no initial intensity, so there is "
+                "nothing to compare the starting point against."
             )
         target, retrieved, _, region = self._compared()
         initial = _normalized_in(
@@ -390,7 +447,9 @@ class PhaseRetrievalVisualizer(BaseVisualizer):
             "initial": self._image_panel(
                 initial[rows, columns], "initial", vmax=limit
             ),
-            "target": self._image_panel(target[rows, columns], "target", vmax=limit),
+            "target": self._image_panel(
+                target[rows, columns], "target", vmax=limit
+            ),
             "retrieved": self._image_panel(
                 retrieved[rows, columns], "retrieved", vmax=limit
             ),
@@ -404,6 +463,8 @@ def _wrapped(phase: NDArray) -> NDArray:
 
 
 def _normalized_in(image: NDArray, region: NDArray) -> NDArray:
-    """``image`` scaled so its signal region sums to one, as the cost saw it."""
+    """``image`` scaled so its signal region sums to one, as the cost saw
+    it.
+    """
     total = float(image[region].sum())
     return image / total if total > 0 else image

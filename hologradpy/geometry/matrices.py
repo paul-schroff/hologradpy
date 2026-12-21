@@ -1,9 +1,9 @@
 """Rotation and homogeneous matrices for the 2D transforms.
 
-The functions follow the array API, so a NumPy array gives a NumPy matrix and a torch
-tensor gives a torch matrix on the same device, differentiable in its inputs. Leading
-``*batch`` axes build a stack of matrices, one per entry. Points are ``(x, y)``, as
-everywhere in :mod:`hologradpy.geometry`.
+The functions follow the array API, so a NumPy array gives a NumPy matrix and a
+torch tensor gives a torch matrix on the same device, differentiable in its
+inputs. Leading ``*batch`` axes build a stack of matrices, one per entry.
+Points are ``(x, y)``, as everywhere in :mod:`hologradpy.geometry`.
 """
 
 from __future__ import annotations
@@ -21,8 +21,8 @@ def rotation_matrix_from_angle(
 ) -> Float[ArrayOrTensor, "*batch 2 2"]:
     """The 2x2 matrix rotating ``(x, y)`` points by an angle.
 
-    The matrix is ``[[cos, -sin], [sin, cos]]``, so a positive angle turns the x axis
-    towards the y axis.
+    The matrix is ``[[cos, -sin], [sin, cos]]``, so a positive angle turns the
+    x axis towards the y axis.
 
     Args:
         angle_deg: The rotation angle in degrees.
@@ -43,10 +43,11 @@ def homogeneous_matrix(
     shift: Float[ArrayOrTensor, "*batch 2"],
     center: Float[ArrayOrTensor, "*batch 2"],
 ) -> Float[ArrayOrTensor, "*batch 3 3"]:
-    """The 3x3 homogeneous matrix of a linear map about a centre, followed by a shift.
+    """The 3x3 homogeneous matrix of a linear map about a centre, followed by a
+    shift.
 
-    A point ``p`` maps to ``linear @ (p - center) + center + shift``, so the centre
-    moves by ``shift`` alone.
+    A point ``p`` maps to ``linear @ (p - center) + center + shift``, so the
+    centre moves by ``shift`` alone.
 
     Args:
         linear: The 2x2 linear part.

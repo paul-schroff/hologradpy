@@ -1,5 +1,5 @@
-"""The beam profiler's fits of a Gaussian beam, a top hat, a line or a function of the
-user's, in a box around the beam.
+"""The beam profiler's fits of a Gaussian beam, a top hat, a line or a function
+of the user's, in a box around the beam.
 """
 
 from __future__ import annotations
@@ -27,7 +27,8 @@ from ..roi import ROI
 
 # The window's fits, as the Fit box names them, the default first.
 _FITS = ("Gaussian", "Top hat", "Line")
-# Default half side of a Gaussian beam's box in beam radii, as in find_camera_focus.
+# Default half side of a Gaussian beam's box in beam radii, as in
+# find_camera_focus.
 _BOX_RADII = 4.0
 # Smallest half side of a box in pixels.
 _SMALLEST_HALF_SIDE = 10
@@ -38,25 +39,28 @@ _START_RADIUS = 10.0
 _FWHM_PER_RADIUS = math.sqrt(2 * math.log(2))
 # Approximate square blocks of pixels per beam radius in the Gaussian fit.
 _BLOCKS_PER_RADIUS = 10
-# Default least rise of a beam's peak above the background, as a fraction of full
-# scale, as in has_prominent_peak.
+# Default least rise of a beam's peak above the background, as a fraction of
+# full scale, as in has_prominent_peak.
 _PEAK_FRACTION = 0.1
-# Step between the pixels of the background's median, odd to mix even and odd rows.
+# Step between the pixels of the background's median, odd to mix even and odd
+# rows.
 _BACKGROUND_STEP = 5
 # Reach of a top hat or a line past its plateau, in shoulder radii.
 _EDGE_SHOULDERS = 2.0
 # Reach of a line across its axis, in its radii.
 _ACROSS_RADII = 2.0
-# Half sides of a top hat's or a line's box, in half sides of the shape's bounding box.
+# Half sides of a top hat's or a line's box, in half sides of the shape's
+# bounding box.
 _SHAPE_MARGIN = 1.5
 # A shape fit's start plateau, in radii of the Gaussian beam it starts from.
 _PLATEAU_PER_RADIUS = 1.27
 # Shoulder radius in pixels that a shape's fit starts at.
 _START_SHOULDER = 2.0
-# Minor over major radius under which a top hat's fit starts at the beam's angle.
+# Minor over major radius under which a top hat's fit starts at the beam's
+# angle.
 _ELONGATED = 0.9
-# Most evaluations in a top hat's or a line's fit, about 4 times the most on simulated
-# frames.
+# Most evaluations in a top hat's or a line's fit, about 4 times the most on
+# simulated frames.
 _MAX_EVALUATIONS = 400
 # Points on the drawn ellipse.
 _ELLIPSE_POINTS = 100
@@ -107,8 +111,8 @@ class _GaussianFields:
             return self.intensity * np.exp(-2 * exponent) + self.offset
 
     def normalised(self) -> _GaussianFields:
-        """Return the same beam with positive radii, each on its own axis, and an angle
-        from -90 to 90 degrees.
+        """Return the same beam with positive radii, each on its own axis, and
+        an angle from -90 to 90 degrees.
         """
         return replace(
             self,
@@ -119,10 +123,13 @@ class _GaussianFields:
 
     @property
     def beam(self) -> GaussianBeam:
-        """The same beam, with its major radius along its long axis and an angle from
-        -90 to 90 degrees.
+        """The same beam, with its major radius along its long axis and an
+        angle from -90 to 90 degrees.
         """
-        along, across = abs(self.beam_radius_along), abs(self.beam_radius_across)
+        along, across = (
+            abs(self.beam_radius_along),
+            abs(self.beam_radius_across),
+        )
         angle = self.angle_degrees
         if across > along:
             along, across, angle = across, along, angle + 90.0
@@ -139,8 +146,8 @@ class _GaussianFields:
 
 @dataclass(frozen=True)
 class _TopHat:
-    """A top hat on axes turned by ``angle_degrees``, in metres on the sensor, on top of
-    ``offset`` counts.
+    """A top hat on axes turned by ``angle_degrees``, in metres on the sensor,
+    on top of ``offset`` counts.
     """
 
     shift_x: float
@@ -174,8 +181,8 @@ class _TopHat:
 
     @property
     def half_extents(self) -> tuple[float, float]:
-        """The top hat's half extents along its turned axes: half the plateau, and 2
-        shoulder radii.
+        """The top hat's half extents along its turned axes: half the plateau,
+        and 2 shoulder radii.
         """
         edge_x = _EDGE_SHOULDERS * abs(self.shoulder_radius_x)
         edge_y = _EDGE_SHOULDERS * abs(self.shoulder_radius_y)
@@ -185,11 +192,11 @@ class _TopHat:
         )
 
     def normalised(self, held: Collection[str] = ()) -> _TopHat:
-        """Return the same top hat with positive widths and radii, and an angle from -45
-        to 45 degrees.
+        """Return the same top hat with positive widths and radii, and an angle
+        from -45 to 45 degrees.
 
-        - If ``held`` names a width, a shoulder or the angle, keep the widths and the
-          radii on their axes, with an angle from -90 to 90 degrees.
+        - If ``held`` names a width, a shoulder or the angle, keep the widths
+          and the radii on their axes, with an angle from -90 to 90 degrees.
         """
         widths = (abs(self.plateau_width_x), abs(self.plateau_width_y))
         radii = (abs(self.shoulder_radius_x), abs(self.shoulder_radius_y))
@@ -213,8 +220,8 @@ class _TopHat:
 
 @dataclass(frozen=True)
 class _Line:
-    """A line along an axis turned by ``angle_degrees``, in metres on the sensor, on top
-    of ``offset`` counts.
+    """A line along an axis turned by ``angle_degrees``, in metres on the
+    sensor, on top of ``offset`` counts.
     """
 
     shift_x: float
@@ -245,17 +252,18 @@ class _Line:
 
     @property
     def half_extents(self) -> tuple[float, float]:
-        """The line's half extents: half the plateau and 2 shoulder radii along it, and
-        2 of its radii across it.
+        """The line's half extents: half the plateau and 2 shoulder radii along
+        it, and 2 of its radii across it.
         """
         return (
-            abs(self.plateau_width) / 2 + _EDGE_SHOULDERS * abs(self.shoulder_radius),
+            abs(self.plateau_width) / 2
+            + _EDGE_SHOULDERS * abs(self.shoulder_radius),
             _ACROSS_RADII * abs(self.beam_radius),
         )
 
     def normalised(self) -> _Line:
-        """Return the same line with a positive length and radii, and an angle from 0 to
-        180 degrees.
+        """Return the same line with a positive length and radii, and an angle
+        from 0 to 180 degrees.
         """
         return _Line(
             self.shift_x,
@@ -271,7 +279,8 @@ class _Line:
 
 # The shape each fit but the Gaussian fits.
 _SHAPES = {"Top hat": _TopHat, "Line": _Line}
-# The numbers a recording keeps for each fit, by their keys, in the Plot box's order.
+# The numbers a recording keeps for each fit, by their keys, in the Plot box's
+# order.
 _FIT_KEYS = {
     "Gaussian": _COMMON_KEYS
     + (
@@ -301,9 +310,15 @@ _FIT_KEYS = {
 }
 # The numbers measured on the frame, with no fit error.
 _UNFITTED = ("power", "rms_error")
-# The attribute of a fitted beam that holds a number, where it isn't the number's key.
-_ATTRIBUTES = {"centre_x": "shift_x", "centre_y": "shift_y", "peak": "intensity"}
-# The parameters of each of the window's own fits, in the Parameters table's order.
+# The attribute of a fitted beam that holds a number, where it isn't the
+# number's key.
+_ATTRIBUTES = {
+    "centre_x": "shift_x",
+    "centre_y": "shift_y",
+    "peak": "intensity",
+}
+# The parameters of each of the window's own fits, in the Parameters table's
+# order.
 _PARAMETERS = {
     "Gaussian": (
         "centre_x",
@@ -348,8 +363,8 @@ _TOP_HAT_AXES = (
 
 @dataclass(frozen=True, eq=False)
 class _FitFunction:
-    """The user's fit function ``function`` of x and y, in micrometres from the Gaussian
-    beam's centre, and of its parameters, which start at ``starts``.
+    """The user's fit function ``function`` of x and y, in micrometres from the
+    Gaussian beam's centre, and of its parameters, which start at ``starts``.
     """
 
     name: str
@@ -364,18 +379,24 @@ class _FitFunction:
     def evaluate(
         self, x: NDArray[np.float64], y: NDArray[np.float64], values: ArrayLike
     ) -> NDArray[np.float64]:
-        """Return the function at the points ``x`` and ``y``, with its parameters at
-        ``values``, in the points' shape.
+        """Return the function at the points ``x`` and ``y``, with its
+        parameters at ``values``, in the points' shape.
         """
-        named = dict(zip(self.parameters, np.asarray(values, dtype=np.float64)))
+        named = dict(
+            zip(self.parameters, np.asarray(values, dtype=np.float64))
+        )
         with np.errstate(all="ignore"):
             counts = self.function(x, y, **named)
-        return np.broadcast_to(np.asarray(counts, dtype=np.float64), np.shape(x))
+        return np.broadcast_to(
+            np.asarray(counts, dtype=np.float64), np.shape(x)
+        )
 
 
-def _fit_function(name: str, function: Callable[..., ArrayLike]) -> _FitFunction:
-    """Check the user's fit ``function``, and return it as a ``_FitFunction`` named
-    ``name``.
+def _fit_function(
+    name: str, function: Callable[..., ArrayLike]
+) -> _FitFunction:
+    """Check the user's fit ``function``, and return it as a ``_FitFunction``
+    named ``name``.
     """
     if name in _FITS:
         raise ValueError(f"{name} is already a fit. Choose another name.")
@@ -386,26 +407,28 @@ def _fit_function(name: str, function: Callable[..., ArrayLike]) -> _FitFunction
         parameter.kind in (kinds.VAR_POSITIONAL, kinds.VAR_KEYWORD)
         for parameter in parameters
     ):
-        raise ValueError(f"The function of {name} may not take *args or **kwargs.")
+        raise ValueError(
+            f"The function of {name} may not take *args or **kwargs."
+        )
     if len(parameters) < 3 or any(
         parameter.kind is kinds.KEYWORD_ONLY for parameter in parameters[:2]
     ):
         raise ValueError(
-            f"The function of {name} must take x and y first, then at least one "
-            "parameter."
+            f"The function of {name} must take x and y first, then at least "
+            "one parameter."
         )
     recorded = {key for keys in _FIT_KEYS.values() for key in keys}
     starts = {}
     for parameter in parameters[2:]:
         if parameter.kind is kinds.POSITIONAL_ONLY:
             raise ValueError(
-                f"The parameter {parameter.name} of {name} must be passable by its "
-                "name."
+                f"The parameter {parameter.name} of {name} must be passable "
+                "by its name."
             )
         if parameter.name in recorded:
             raise ValueError(
-                f"The parameter {parameter.name} of {name} has the name of a number "
-                "that the window records. Rename it."
+                f"The parameter {parameter.name} of {name} has the name of a "
+                "number that the window records. Rename it."
             )
         start = parameter.default
         if start is kinds.empty:
@@ -416,7 +439,8 @@ def _fit_function(name: str, function: Callable[..., ArrayLike]) -> _FitFunction
             )
         if not math.isfinite(start):
             raise ValueError(
-                f"The default of {parameter.name} in {name} is not a finite number."
+                f"The default of {parameter.name} in {name} is not a finite "
+                f"number."
             )
         starts[parameter.name] = float(start)
     return _FitFunction(name, function, starts)
@@ -433,16 +457,18 @@ class _Analysis:
         profile_x: The box summed over its rows, less the background.
         profile_y: The box summed over its columns, less the background.
         background: The frame's background, in counts.
-        beam: The fitted beam in metres on the sensor, or None without a beam. A user's
-            function and a failed fit keep the tracked Gaussian beam.
-        fitted: The fit over the box, less the background, or None without a fit.
+        beam: The fitted beam in metres on the sensor, or None without a beam.
+            A user's function and a failed fit keep the tracked Gaussian beam.
+        fitted: The fit over the box, less the background, or None without a
+            fit.
         fitted_x: The fit summed as ``profile_x`` is, or None without a fit.
         fitted_y: The fit summed as ``profile_y`` is, or None without a fit.
-        plateau_rms: The plateau's RMS error, or None without a top hat or a line.
-        numbers: The fit's numbers with their errors, by their keys, empty without a
-            beam.
-        parameters: The fitted value of each parameter in the Parameters table, by its
-            key, or None without a fit of the chosen fit.
+        plateau_rms: The plateau's RMS error, or None without a top hat or a
+            line.
+        numbers: The fit's numbers with their errors, by their keys, empty
+            without a beam.
+        parameters: The fitted value of each parameter in the Parameters table,
+            by its key, or None without a fit of the chosen fit.
     """
 
     box: ROI
@@ -474,12 +500,12 @@ def _analyse(
     values: Mapping[str, float] | None = None,
     held: Collection[str] = (),
 ) -> _Analysis:
-    """Search ``frame`` for the beam in a box, and fit ``fit`` to it. A top hat, a line
-    and a user's function start from a Gaussian fit.
+    """Search ``frame`` for the beam in a box, and fit ``fit`` to it. A top
+    hat, a line and a user's function start from a Gaussian fit.
 
     Raises:
-        ValueError: ``held`` names parameters of the window's own fit, and ``values``
-            is None.
+        ValueError: ``held`` names parameters of the window's own fit, and
+            ``values`` is None.
     """
     background = _background(frame)
     least_peak = peak_fraction * full_scale
@@ -494,7 +520,13 @@ def _analyse(
         fixed = {key: values[key] for key in held}
     if kind is not None and isinstance(previous, kind):
         shape = _fit_shape(
-            frame, pixel_size, least_peak, background, previous, rms_width, fixed
+            frame,
+            pixel_size,
+            least_peak,
+            background,
+            previous,
+            rms_width,
+            fixed,
         )
         if shape is not None and shape.beam is not None:
             return shape
@@ -542,7 +574,9 @@ def _unfitted(
 ) -> _Analysis:
     """Return the analysis of the whole sensor, without a fit."""
     height, width = frame.shape
-    return _summed(frame, ROI(0, 0, height, width), pixel_size, _background(frame))
+    return _summed(
+        frame, ROI(0, 0, height, width), pixel_size, _background(frame)
+    )
 
 
 def _summed(
@@ -554,10 +588,14 @@ def _summed(
     """Return the analysis of ``box`` without a beam."""
     top, bottom, left, right = box.to_bounds()
     x, y = pixel_to_metres(
-        (np.arange(left, right), np.arange(top, bottom)), pixel_size, frame.shape
+        (np.arange(left, right), np.arange(top, bottom)),
+        pixel_size,
+        frame.shape,
     )
     signal = box.crop(frame) - background
-    return _Analysis(box, x, y, signal.sum(axis=0), signal.sum(axis=1), background)
+    return _Analysis(
+        box, x, y, signal.sum(axis=0), signal.sum(axis=1), background
+    )
 
 
 def _without_fit(analysis: _Analysis) -> _Analysis:
@@ -579,8 +617,8 @@ def _searched(
     least_peak: float,
     background: float,
 ) -> tuple[_Analysis, NDArray[np.float64] | None]:
-    """Return the analysis of ``box`` without a beam, as :func:`_summed` gives it, and
-    the box's counts.
+    """Return the analysis of ``box`` without a beam, as :func:`_summed` gives
+    it, and the box's counts.
     """
     searched = _summed(frame, box, pixel_size, background)
     crop = box.crop(frame)
@@ -599,14 +637,16 @@ def _track_gaussian(
     box_radii: float,
     held: Mapping[str, float],
 ) -> _Analysis:
-    """Fit a Gaussian beam to ``frame`` in a box around ``previous``, else around
-    ``start``, else around the brightest pixel.
+    """Fit a Gaussian beam to ``frame`` in a box around ``previous``, else
+    around ``start``, else around the brightest pixel.
     """
     pitch_y, pitch_x = (float(value) for value in pixel_size)
     pitch = (pitch_x + pitch_y) / 2
     if previous is None:
         centre = brightest_pixel(frame) if start is None else start
-        radius_x = radius_y = _start_radius(frame, least_peak, background, centre)
+        radius_x = radius_y = _start_radius(
+            frame, least_peak, background, centre
+        )
         radius = radius_x * pitch
     else:
         centre = metres_to_pixel(
@@ -617,7 +657,9 @@ def _track_gaussian(
         radius = previous.mean_radius
     half_x = max(math.ceil(box_radii * radius_x), _SMALLEST_HALF_SIDE)
     half_y = max(math.ceil(box_radii * radius_y), _SMALLEST_HALF_SIDE)
-    box = ROI.centered(centre, (2 * half_y + 1, 2 * half_x + 1)).trimmed_to(frame.shape)
+    box = ROI.centered(centre, (2 * half_y + 1, 2 * half_x + 1)).trimmed_to(
+        frame.shape
+    )
     searched, crop = _searched(frame, box, pixel_size, least_peak, background)
     if crop is None:
         return searched
@@ -630,21 +672,27 @@ def _track_gaussian(
         .mean(axis=(1, 3))
     )
     block_pitch = (side * pitch_y, side * pitch_x)
-    # The fit's peak search blurs over half the radius, as find_camera_focus does.
+    # The fit's peak search blurs over half the radius, as find_camera_focus
+    # does.
     blur = radius / (side * pitch) / 2
     try:
-        fit = Gaussian(blocks.shape, block_pitch).fit(blocks, radius, blur_sigma=blur)
+        fit = Gaussian(blocks.shape, block_pitch).fit(
+            blocks, radius, blur_sigma=blur
+        )
     except (RuntimeError, ValueError):
         return searched
-    # The fit's grid centres on its middle block. A block's centre lies (side - 1) / 2
-    # pixels past its first pixel.
+    # The fit's grid centres on its middle block. A block's centre lies
+    # (side - 1) / 2 pixels past its first pixel.
     block_column, block_row = metres_to_pixel(
         (fit.beam.shift_x, fit.beam.shift_y), block_pitch, blocks.shape
     )
     column = box.left_column + side * block_column + (side - 1) / 2
     row = box.top_row + side * block_row + (side - 1) / 2
     longer_side = _longer_side(pixel_size, frame.shape)
-    if not (_lies_in(box, column, row) and fit.beam.beam_radius_major <= longer_side):
+    if not (
+        _lies_in(box, column, row)
+        and fit.beam.beam_radius_major <= longer_side
+    ):
         return searched
     shift_x, shift_y = pixel_to_metres((column, row), pixel_size, frame.shape)
     beam = replace(fit.beam, shift_x=shift_x, shift_y=shift_y)
@@ -655,8 +703,8 @@ def _track_gaussian(
         fit.covariance,
         "Gaussian",
     )
-    # The fit's centre lies in the blocks' grid. Moving it onto the sensor leaves its
-    # errors unchanged.
+    # The fit's centre lies in the blocks' grid. Moving it onto the sensor
+    # leaves its errors unchanged.
     numbers["centre_x"] = (shift_x, numbers["centre_x"][1])
     numbers["centre_y"] = (shift_y, numbers["centre_y"][1])
     numbers["power"] = (float(searched.profile_x.sum()), math.nan)
@@ -671,7 +719,9 @@ def _track_gaussian(
     )
     if not held:
         return analysis
-    return _refit_gaussian(analysis, beam, blocks, side, pixel_size, frame.shape, held)
+    return _refit_gaussian(
+        analysis, beam, blocks, side, pixel_size, frame.shape, held
+    )
 
 
 def _refit_gaussian(
@@ -683,18 +733,23 @@ def _refit_gaussian(
     resolution: tuple[int, int],
     held: Mapping[str, float],
 ) -> _Analysis:
-    """Fit the ``tracked`` Gaussian beam of ``analysis`` again, with the parameters
-    ``held`` at their values.
+    """Fit the ``tracked`` Gaussian beam of ``analysis`` again, with the
+    parameters ``held`` at their values.
     """
     top, left = analysis.box.top_row, analysis.box.left_column
     rows, columns = np.indices(blocks.shape)
     # A block's centre lies (side - 1) / 2 pixels past its first pixel.
     block_x, block_y = pixel_to_metres(
-        (left + side * columns + (side - 1) / 2, top + side * rows + (side - 1) / 2),
+        (
+            left + side * columns + (side - 1) / 2,
+            top + side * rows + (side - 1) / 2,
+        ),
         pixel_size,
         resolution,
     )
-    attributes = {_ATTRIBUTES.get(key, key): value for key, value in held.items()}
+    attributes = {
+        _ATTRIBUTES.get(key, key): value for key, value in held.items()
+    }
     start = replace(_GaussianFields.from_beam(tracked), **attributes)
 
     def model(
@@ -705,7 +760,9 @@ def _refit_gaussian(
     fit = _fit_parameters(
         model,
         np.array(astuple(start), dtype=np.float64),
-        np.array([field.name in attributes for field in fields(_GaussianFields)]),
+        np.array(
+            [field.name in attributes for field in fields(_GaussianFields)]
+        ),
         np.stack((block_x.ravel(), block_y.ravel())),
         blocks.ravel(),
     )
@@ -715,12 +772,17 @@ def _refit_gaussian(
     values, covariance = fit
     shape = _GaussianFields(*(float(value) for value in values))
     beam = shape.beam
-    column, row = metres_to_pixel((beam.shift_x, beam.shift_y), pixel_size, resolution)
+    column, row = metres_to_pixel(
+        (beam.shift_x, beam.shift_y), pixel_size, resolution
+    )
     if not _lies_in(analysis.box, column, row) or beam.beam_radius_minor == 0:
         return failed
     if beam.beam_radius_major > _longer_side(pixel_size, resolution):
         return failed
-    fitted = beam.evaluate(*np.meshgrid(analysis.x, analysis.y)) - analysis.background
+    fitted = (
+        beam.evaluate(*np.meshgrid(analysis.x, analysis.y))
+        - analysis.background
+    )
     numbers = _fit_numbers(
         lambda stepped: _GaussianFields(*stepped).beam,
         values,
@@ -746,16 +808,18 @@ def _start_radius(
     background: float,
     centre: tuple[float, float],
 ) -> float:
-    """Return the radius in pixels of the beam that a search without a last fit starts
-    at, from the 3x3 mean at the ``(column, row)`` pixel ``centre``.
+    """Return the radius in pixels of the beam that a search without a last fit
+    starts at, from the 3x3 mean at the ``(column, row)`` pixel ``centre``.
 
-    - If the mean rises less than ``least_peak`` above ``background``, or ``centre``
-      lies below halfway to it, return 10 pixels.
-    - Otherwise return the size of the region around ``centre`` above halfway, divided
-      by 1.18, and at least 10 pixels.
+    - If the mean rises less than ``least_peak`` above ``background``, or
+      ``centre`` lies below halfway to it, return 10 pixels.
+    - Otherwise return the size of the region around ``centre`` above halfway,
+      divided by 1.18, and at least 10 pixels.
     """
     column, row = (int(round(value)) for value in centre)
-    peak = frame[max(row - 1, 0) : row + 2, max(column - 1, 0) : column + 2].mean()
+    peak = frame[
+        max(row - 1, 0) : row + 2, max(column - 1, 0) : column + 2
+    ].mean()
     if peak - background < least_peak:
         return _START_RADIUS
     regions, _ = label(frame >= (peak + background) / 2)
@@ -773,8 +837,8 @@ def _shape_from(
     pitch: float,
     background: float,
 ) -> _TopHat | _Line:
-    """Return the top hat or the line, as ``kind`` says, that a fit starts at from the
-    Gaussian ``beam``.
+    """Return the top hat or the line, as ``kind`` says, that a fit starts at
+    from the Gaussian ``beam``.
     """
     major, minor = beam.beam_radius_major, beam._minor
     shoulder = _START_SHOULDER * pitch
@@ -815,12 +879,14 @@ def _fit_shape(
     rms_width: float | None,
     held: Mapping[str, float],
 ) -> _Analysis | None:
-    """Fit a top hat or a line to ``frame`` in a box around ``start``, starting at
-    ``start``, with the parameters ``held`` at their values.
+    """Fit a top hat or a line to ``frame`` in a box around ``start``, starting
+    at ``start``, with the parameters ``held`` at their values.
 
     - If the box lies off the sensor, as a held centre can put it, return None.
     """
-    attributes = {_ATTRIBUTES.get(key, key): value for key, value in held.items()}
+    attributes = {
+        _ATTRIBUTES.get(key, key): value for key, value in held.items()
+    }
     start = replace(start, **attributes)
     box = _shape_box(start, pixel_size, frame.shape, rms_width)
     if box is None:
@@ -858,7 +924,10 @@ def _fit_shape(
         (shape.shift_x, shape.shift_y), pixel_size, frame.shape
     )
     longer_side = _longer_side(pixel_size, frame.shape)
-    if not (_lies_in(box, column, row) and 2 * max(shape.half_extents) <= longer_side):
+    if not (
+        _lies_in(box, column, row)
+        and 2 * max(shape.half_extents) <= longer_side
+    ):
         return searched
     fitted = shape.evaluate(grid_x, grid_y) - background
     plateau_rms = _plateau_rms(
@@ -883,14 +952,16 @@ def _fit_shape(
 
 
 def _fit_parameters(
-    model: Callable[[NDArray[np.float64], NDArray[np.float64]], NDArray[np.float64]],
+    model: Callable[
+        [NDArray[np.float64], NDArray[np.float64]], NDArray[np.float64]
+    ],
     start: NDArray[np.float64],
     held: NDArray[np.bool_],
     points: NDArray[np.float64],
     data: NDArray[np.float64],
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]] | None:
-    """Fit ``model`` to ``data`` at ``points``, and return every parameter's value and
-    their covariance.
+    """Fit ``model`` to ``data`` at ``points``, and return every parameter's
+    value and their covariance.
 
     - If every parameter is held, return ``start`` without a fit.
     - If the fit raises a RuntimeError or a ValueError, or a fitted value isn't
@@ -902,18 +973,24 @@ def _fit_parameters(
     if not free.any():
         return start.copy(), np.zeros((size, size))
 
-    def free_model(points: NDArray[np.float64], *free_values: float) -> NDArray:
+    def free_model(
+        points: NDArray[np.float64], *free_values: float
+    ) -> NDArray:
         values = start.copy()
         values[free] = free_values
         return model(points, values)
 
     with warnings.catch_warnings():
-        # A parameter that the data don't depend on leaves the covariance unknown. Its
-        # error is then infinite.
+        # A parameter that the data don't depend on leaves the covariance
+        # unknown. Its error is then infinite.
         warnings.simplefilter("ignore", OptimizeWarning)
         try:
             fitted, covariance = curve_fit(
-                free_model, points, data, p0=start[free], maxfev=_MAX_EVALUATIONS
+                free_model,
+                points,
+                data,
+                p0=start[free],
+                maxfev=_MAX_EVALUATIONS,
             )
         except (RuntimeError, ValueError):
             return None
@@ -937,8 +1014,8 @@ def _fit_own(
     """Fit the user's ``function`` to the box of ``analysis``, which holds the
     ``tracked`` Gaussian beam.
 
-    - If the fit fails, or the function isn't finite at the fitted values, return the
-      beam's centre and the box's power, without a fit.
+    - If the fit fails, or the function isn't finite at the fitted values,
+      return the beam's centre and the box's power, without a fit.
     """
     grid_x, grid_y = np.meshgrid(
         (analysis.x - tracked.shift_x) / 1e-6,
@@ -999,25 +1076,34 @@ def _fit_numbers(
     fit: str,
     held: Collection[str] = (),
 ) -> dict[str, tuple[float, float]]:
-    """Return the fitted numbers of the fit ``fit``, by their keys, each with its
-    standard deviation.
+    """Return the fitted numbers of the fit ``fit``, by their keys, each with
+    its standard deviation.
     """
     keys = [key for key in _FIT_KEYS[fit] if key not in _UNFITTED]
     lengths = [key for key in keys if key != "angle_degrees"]
 
-    def read(chosen: list[str]) -> Callable[[NDArray[np.float64]], list[float]]:
+    def read(
+        chosen: list[str],
+    ) -> Callable[[NDArray[np.float64]], list[float]]:
         def values(stepped: NDArray[np.float64]) -> list[float]:
             shape = shape_of(stepped)
-            return [getattr(shape, _ATTRIBUTES.get(key, key)) for key in chosen]
+            return [
+                getattr(shape, _ATTRIBUTES.get(key, key)) for key in chosen
+            ]
 
         return values
 
     variances = np.concatenate(
         (
-            np.diag(propagate_covariance(read(lengths), parameters, covariance)),
+            np.diag(
+                propagate_covariance(read(lengths), parameters, covariance)
+            ),
             np.diag(
                 propagate_covariance(
-                    read(["angle_degrees"]), parameters, covariance, _PERIODS[fit]
+                    read(["angle_degrees"]),
+                    parameters,
+                    covariance,
+                    _PERIODS[fit],
                 )
             ),
         )
@@ -1026,9 +1112,13 @@ def _fit_numbers(
     return {
         key: (
             float(value),
-            math.sqrt(variance) if variance >= 0 and key not in held else math.nan,
+            math.sqrt(variance)
+            if variance >= 0 and key not in held
+            else math.nan,
         )
-        for key, value, variance in zip(ordered, read(ordered)(parameters), variances)
+        for key, value, variance in zip(
+            ordered, read(ordered)(parameters), variances
+        )
     }
 
 
@@ -1038,7 +1128,8 @@ def _shape_box(
     resolution: tuple[int, int],
     rms_width: float | None,
 ) -> ROI | None:
-    """Return the box a top hat's or a line's fit runs in, trimmed to the sensor.
+    """Return the box a top hat's or a line's fit runs in, trimmed to the
+    sensor.
 
     - If no part of the box lies on the sensor, return None.
     """
@@ -1052,7 +1143,9 @@ def _shape_box(
     reach_y = _SHAPE_MARGIN * (half_along * sin + half_across * cos) / pitch_y
     half_x = max(math.ceil(reach_x), _SMALLEST_HALF_SIDE)
     half_y = max(math.ceil(reach_y), _SMALLEST_HALF_SIDE)
-    centre = metres_to_pixel((shape.shift_x, shape.shift_y), pixel_size, resolution)
+    centre = metres_to_pixel(
+        (shape.shift_x, shape.shift_y), pixel_size, resolution
+    )
     box = ROI.centered(centre, (2 * half_y + 1, 2 * half_x + 1))
     try:
         return box.trimmed_to(resolution)
@@ -1063,8 +1156,8 @@ def _shape_box(
 def _rms_half_sides(
     shape: _TopHat | _Line, rms_width: float | None
 ) -> tuple[float, float]:
-    """Return the half sides of the plateau that the RMS error covers, along the shape's
-    turned axes.
+    """Return the half sides of the plateau that the RMS error covers, along
+    the shape's turned axes.
     """
     if isinstance(shape, _TopHat):
         if rms_width is None:
@@ -1081,8 +1174,8 @@ def _plateau_rms(
     shape: _TopHat | _Line,
     rms_width: float | None,
 ) -> float | None:
-    """Return the RMS error of the plateau in ``signal`` from a flat top, or None if the
-    plateau holds no value.
+    """Return the RMS error of the plateau in ``signal`` from a flat top, or
+    None if the plateau holds no value.
     """
     half_along, half_across = _rms_half_sides(shape, rms_width)
     angle = math.radians(shape.angle_degrees)
@@ -1105,14 +1198,16 @@ def _plateau_rms(
         values = signal.sum(axis=0)[np.abs(along) <= half_along]
     if values.size == 0:
         return None
-    # Against a flat target, rmse is the values' standard deviation over their mean.
+    # Against a flat target, rmse is the values' standard deviation over their
+    # mean.
     flat = np.ones_like(values)
     return float(rmse(flat, flat, values))
 
 
 def _within_half_turn(angle_degrees: float) -> float:
-    """Return ``angle_degrees`` plus or less whole half turns, from -90 to 90 degrees,
-    as :meth:`~hologradpy.profiles.gaussian.Gaussian.fit` gives a beam's angle.
+    """Return ``angle_degrees`` plus or less whole half turns, from -90 to 90
+    degrees, as :meth:`~hologradpy.profiles.gaussian.Gaussian.fit` gives a
+    beam's angle.
     """
     return 90.0 - (90.0 - angle_degrees) % 180.0
 
@@ -1120,8 +1215,8 @@ def _within_half_turn(angle_degrees: float) -> float:
 def _parameters(
     shape: _GaussianFields | _TopHat | _Line, fit: str
 ) -> dict[str, float]:
-    """Return the value of each parameter that the Parameters table lists for the fit
-    ``fit``, from its ``shape``, by its key.
+    """Return the value of each parameter that the Parameters table lists for
+    the fit ``fit``, from its ``shape``, by its key.
     """
     return {
         key: float(getattr(shape, _ATTRIBUTES.get(key, key)))
@@ -1130,15 +1225,22 @@ def _parameters(
 
 
 def _lies_in(box: ROI, column: float, row: float) -> bool:
-    """Return whether the pixel position ``(column, row)`` lies within ``box``'s outer
-    edge.
+    """Return whether the pixel position ``(column, row)`` lies within
+    ``box``'s outer edge.
     """
     top, bottom, left, right = box.to_bounds()
-    return left - 0.5 <= column <= right - 0.5 and top - 0.5 <= row <= bottom - 0.5
+    return (
+        left - 0.5 <= column <= right - 0.5
+        and top - 0.5 <= row <= bottom - 0.5
+    )
 
 
-def _longer_side(pixel_size: tuple[float, float], resolution: tuple[int, int]) -> float:
-    """Return the longer side of a sensor of ``resolution`` pixels, in metres."""
+def _longer_side(
+    pixel_size: tuple[float, float], resolution: tuple[int, int]
+) -> float:
+    """Return the longer side of a sensor of ``resolution`` pixels, in
+    metres.
+    """
     pitch_y, pitch_x = (float(value) for value in pixel_size)
     return max(resolution[0] * pitch_y, resolution[1] * pitch_x)
 
@@ -1147,8 +1249,8 @@ def _turned(
     x: NDArray[np.float64], y: NDArray[np.float64], angle_degrees: float
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """Return the positions ``x`` and ``y`` on axes turned counterclockwise by
-    ``angle_degrees``: first along the axis turned from x, then along the axis turned
-    from y.
+    ``angle_degrees``: first along the axis turned from x, then along the axis
+    turned from y.
     """
     angle = math.radians(angle_degrees)
     cos, sin = math.cos(angle), math.sin(angle)
@@ -1158,7 +1260,9 @@ def _turned(
 def _outline(
     box: ROI, pixel_size: tuple[float, float], resolution: tuple[int, int]
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Return the ``(x, y)`` corners of ``box``'s outer edge in metres, closed."""
+    """Return the ``(x, y)`` corners of ``box``'s outer edge in metres,
+    closed.
+    """
     top, bottom, left, right = box.to_bounds()
     columns = np.array([left, right, right, left, left]) - 0.5
     rows = np.array([top, top, bottom, bottom, top]) - 0.5
@@ -1168,8 +1272,8 @@ def _outline(
 def _plateau_outline(
     shape: _TopHat | _Line, rms_width: float | None
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Return the ``(x, y)`` corners of the plateau that the RMS error covers in metres,
-    closed.
+    """Return the ``(x, y)`` corners of the plateau that the RMS error covers
+    in metres, closed.
     """
     half_along, half_across = _rms_half_sides(shape, rms_width)
     along = half_along * np.array([-1.0, 1.0, 1.0, -1.0, -1.0])
@@ -1179,8 +1283,12 @@ def _plateau_outline(
     return shape.shift_x + x, shape.shift_y + y
 
 
-def _ellipse(beam: GaussianBeam) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Return ``(x, y)`` points on the 1/e^2 ellipse of ``beam`` in metres, closed."""
+def _ellipse(
+    beam: GaussianBeam,
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """Return ``(x, y)`` points on the 1/e^2 ellipse of ``beam`` in metres,
+    closed.
+    """
     return _ellipse_outline(
         beam.shift_x,
         beam.shift_y,
@@ -1191,10 +1299,15 @@ def _ellipse(beam: GaussianBeam) -> tuple[NDArray[np.float64], NDArray[np.float6
 
 
 def _ellipse_outline(
-    centre_x: float, centre_y: float, major: float, minor: float, angle_degrees: float
+    centre_x: float,
+    centre_y: float,
+    major: float,
+    minor: float,
+    angle_degrees: float,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Return ``(x, y)`` points on the ellipse with the radii ``major`` and ``minor``,
-    closed. The major axis lies at ``angle_degrees`` counterclockwise from x.
+    """Return ``(x, y)`` points on the ellipse with the radii ``major`` and
+    ``minor``, closed. The major axis lies at ``angle_degrees``
+    counterclockwise from x.
     """
     turn = np.linspace(0.0, 2 * np.pi, _ELLIPSE_POINTS)
     # Turning back by the angle gives the positions along x and y.
@@ -1202,9 +1315,11 @@ def _ellipse_outline(
     return centre_x + x, centre_y + y
 
 
-def _residual(frame: NDArray[np.float64], analysis: _Analysis) -> NDArray[np.float64]:
-    """Return ``frame`` less the analysis' background, and within its box less the fit
-    too.
+def _residual(
+    frame: NDArray[np.float64], analysis: _Analysis
+) -> NDArray[np.float64]:
+    """Return ``frame`` less the analysis' background, and within its box less
+    the fit too.
 
     - If the analysis holds no beam, return ``frame`` less the background.
     """
@@ -1215,7 +1330,15 @@ def _residual(frame: NDArray[np.float64], analysis: _Analysis) -> NDArray[np.flo
     return residual
 
 
-def _sample_numbers(analysis: _Analysis, fit: str) -> dict[str, tuple[float, float]]:
-    """Return the numbers a recording keeps from one update, each with its error."""
+def _sample_numbers(
+    analysis: _Analysis, fit: str
+) -> dict[str, tuple[float, float]]:
+    """Return the numbers a recording keeps from one update, each with its
+    error.
+    """
     numbers = analysis.numbers
-    return numbers if isinstance(analysis.beam, _SHAPES.get(fit, GaussianBeam)) else {}
+    return (
+        numbers
+        if isinstance(analysis.beam, _SHAPES.get(fit, GaussianBeam))
+        else {}
+    )

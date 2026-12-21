@@ -1,5 +1,6 @@
-"""The texts of the beam profiler's panel: the fit's numbers, the offset from a marker,
-the status line, the camera's device line, and counts with a power of ten.
+"""The texts of the beam profiler's panel: the fit's numbers, the offset from a
+marker, the status line, the camera's device line, and counts with a power of
+ten.
 """
 
 from __future__ import annotations
@@ -15,9 +16,10 @@ from .markers import _Marker
 # Superscript digits and minus, for powers of ten in plain text.
 _SUPERSCRIPTS = str.maketrans(
     "-0123456789",
-    "\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT ZERO}\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT TWO}"
-    "\N{SUPERSCRIPT THREE}\N{SUPERSCRIPT FOUR}\N{SUPERSCRIPT FIVE}\N{SUPERSCRIPT SIX}"
-    "\N{SUPERSCRIPT SEVEN}\N{SUPERSCRIPT EIGHT}\N{SUPERSCRIPT NINE}",
+    "\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT ZERO}\N{SUPERSCRIPT ONE}"
+    "\N{SUPERSCRIPT TWO}\N{SUPERSCRIPT THREE}\N{SUPERSCRIPT FOUR}"
+    "\N{SUPERSCRIPT FIVE}\N{SUPERSCRIPT SIX}\N{SUPERSCRIPT SEVEN}"
+    "\N{SUPERSCRIPT EIGHT}\N{SUPERSCRIPT NINE}",
 )
 
 
@@ -29,12 +31,14 @@ def _numbers_text(
     diameters: bool,
     offset_marker: _Marker | None,
 ) -> str:
-    """Return the panel's numbers for ``analysis``: the fit's numbers, "No beam", "Fit
-    failed" or "Fitting off". ``function`` is the user's fit function that the Fit box
-    chose, or None for the window's own fits. The peak and the power per millisecond
-    are taken over the frame's ``equivalent_exposure`` in seconds.
+    """Return the panel's numbers for ``analysis``: the fit's numbers, "No
+    beam", "Fit failed" or "Fitting off". ``function`` is the user's fit
+    function that the Fit box chose, or None for the window's own fits. The
+    peak and the power per millisecond are taken over the frame's
+    ``equivalent_exposure`` in seconds.
 
-    - If ``offset_marker`` isn't None, add the fit's centre less the marker's position.
+    - If ``offset_marker`` isn't None, add the fit's centre less the marker's
+      position.
     - If ``diameters`` is True, give the beam's 1/e^2 diameters.
     - If ``fitting`` is False, return "Fitting off".
     - If the fit failed after the window found the beam, return "Fit failed".
@@ -69,8 +73,8 @@ def _numbers_text(
 
 
 def _offset_text(beam: GaussianBeam | _TopHat | _Line, marker: _Marker) -> str:
-    """Return the centre of the fitted ``beam`` less the position of ``marker``,
-    along x and y, as an HTML table.
+    """Return the centre of the fitted ``beam`` less the position of
+    ``marker``, along x and y, as an HTML table.
     """
     rows = (
         ("x", _micrometres(beam.shift_x - marker.x)),
@@ -87,11 +91,13 @@ def _status_text(
     progress: str | None,
     message: str,
 ) -> str:
-    """Return the status line: the frame's ``peak`` of the camera's ``full_scale``, the
-    update ``rate`` per second, a warning for an ``overexposed`` frame, the recording's
-    ``progress``, and ``message``, which names the last file saved.
+    """Return the status line: the frame's ``peak`` of the camera's
+    ``full_scale``, the update ``rate`` per second, a warning for an
+    ``overexposed`` frame, the recording's ``progress``, and ``message``, which
+    names the last file saved.
 
-    - If ``rate`` or ``progress`` is None, or ``message`` is empty, leave it out.
+    - If ``rate`` or ``progress`` is None, or ``message`` is empty, leave it
+      out.
     """
     lines = [f"Peak {peak:.0f} of {full_scale}"]
     if rate is not None:
@@ -110,10 +116,11 @@ def _beam_text(
     extra_rows: tuple[tuple[str, str], ...],
     diameters: bool = False,
 ) -> str:
-    """Return the numbers of the fitted Gaussian ``beam``, then ``extra_rows``, as an
-    HTML table.
+    """Return the numbers of the fitted Gaussian ``beam``, then ``extra_rows``,
+    as an HTML table.
 
-    - If ``diameters`` is True, give the beam's 1/e^2 diameters, twice its radii.
+    - If ``diameters`` is True, give the beam's 1/e^2 diameters, twice its
+      radii.
     """
     size, factor = ("diameter", 2.0) if diameters else ("radius", 1.0)
     major, minor = beam.beam_radius_major, beam._minor
@@ -121,22 +128,32 @@ def _beam_text(
         (f"Major {size}", _micrometres(factor * major)),
         (f"Minor {size}", _micrometres(factor * minor)),
         ("Angle", f"{beam.angle_degrees:.1f}\N{DEGREE SIGN}"),
-        (f"{size.capitalize()} along x", _micrometres(factor * beam.beam_radius_x)),
-        (f"{size.capitalize()} along y", _micrometres(factor * beam.beam_radius_y)),
+        (
+            f"{size.capitalize()} along x",
+            _micrometres(factor * beam.beam_radius_x),
+        ),
+        (
+            f"{size.capitalize()} along y",
+            _micrometres(factor * beam.beam_radius_y),
+        ),
         ("Centre x", _micrometres(beam.shift_x)),
         ("Centre y", _micrometres(beam.shift_y)),
         ("Minor / major", f"{minor / major:.2f}"),
         ("Fitted peak", f"{beam.intensity:.0f} counts"),
     )
     sizes = "diameters" if diameters else "radii"
-    return _table(f"Gaussian fit, 1/e\N{SUPERSCRIPT TWO} {sizes}", rows + extra_rows)
+    return _table(
+        f"Gaussian fit, 1/e\N{SUPERSCRIPT TWO} {sizes}", rows + extra_rows
+    )
 
 
 def _top_hat_text(
-    top_hat: _TopHat, rms: float | None, extra_rows: tuple[tuple[str, str], ...]
+    top_hat: _TopHat,
+    rms: float | None,
+    extra_rows: tuple[tuple[str, str], ...],
 ) -> str:
-    """Return the plateau's RMS error ``rms``, the numbers of the fitted ``top_hat``,
-    then ``extra_rows``, as an HTML table.
+    """Return the plateau's RMS error ``rms``, the numbers of the fitted
+    ``top_hat``, then ``extra_rows``, as an HTML table.
     """
     rows = (
         ("RMS error", _rms_text(rms)),
@@ -158,11 +175,11 @@ def _line_text(
     extra_rows: tuple[tuple[str, str], ...],
     diameters: bool = False,
 ) -> str:
-    """Return the plateau's RMS error ``rms``, the numbers of the fitted ``line``, then
-    ``extra_rows``, as an HTML table.
+    """Return the plateau's RMS error ``rms``, the numbers of the fitted
+    ``line``, then ``extra_rows``, as an HTML table.
 
-    - If ``diameters`` is True, give the 1/e^2 diameter across the line, twice its
-      radius. The shoulder stays a radius.
+    - If ``diameters`` is True, give the 1/e^2 diameter across the line, twice
+      its radius. The shoulder stays a radius.
     """
     size, factor = ("Diameter", 2.0) if diameters else ("Radius", 1.0)
     rows = (
@@ -188,8 +205,8 @@ def _own_text(
     extra_rows: tuple[tuple[str, str], ...],
 ) -> str:
     """Return the fitted ``parameters`` of the user's fit ``name``, from its
-    ``numbers``, then ``extra_rows``, as an HTML table, each to 4 significant figures,
-    such as 96.00.
+    ``numbers``, then ``extra_rows``, as an HTML table, each to 4 significant
+    figures, such as 96.00.
     """
     rows = tuple(
         (html.escape(parameter), f"{numbers[parameter][0]:#.4g}")
@@ -212,7 +229,8 @@ def _counts_power(counts: float) -> int:
     """Return the power of ten that ``counts`` are written with.
 
     - If ``counts`` are 0, or from 1 to 999 in size, return 0.
-    - Otherwise, return their own power of ten, such as 3 for 8000 or -1 for 0.5.
+    - Otherwise, return their own power of ten, such as 3 for 8000 or -1 for
+      0.5.
     """
     size = abs(counts)
     if size == 0 or 1 <= size < 1000:
@@ -221,15 +239,17 @@ def _counts_power(counts: float) -> int:
 
 
 def _power_of_ten(power: int) -> str:
-    """Return 10 to the ``power`` with a superscript, such as "10^6" or "10^-1"."""
+    """Return 10 to the ``power`` with a superscript, such as "10^6" or
+    "10^-1".
+    """
     return "10" + str(power).translate(_SUPERSCRIPTS)
 
 
 def _counts_text(counts: float) -> str:
     """Return ``counts`` to 3 significant figures.
 
-    - If ``counts`` are 0, or from 1 to 999 in size, return them plain, such as "818
-      counts".
+    - If ``counts`` are 0, or from 1 to 999 in size, return them plain, such as
+      "818 counts".
     - Otherwise, return them with a power of ten, such as "1.18 x 10^6 counts".
     """
     # Rounding first makes 999.7 read "1 x 10^3 counts", not "1e+03 counts".
@@ -244,7 +264,8 @@ def _counts_text(counts: float) -> str:
 
 
 def _table(heading: str | None, rows: tuple[tuple[str, str], ...]) -> str:
-    """Return ``rows`` of names and values as an HTML table under a bold ``heading``.
+    """Return ``rows`` of names and values as an HTML table under a bold
+    ``heading``.
 
     - If ``heading`` is None, return the table alone.
     """
@@ -257,8 +278,8 @@ def _table(heading: str | None, rows: tuple[tuple[str, str], ...]) -> str:
 
 
 def _device_text(camera: Camera) -> str:
-    """Return the device line: the camera's name, its sensor's size and pixel pitch,
-    and its full scale, each on a line.
+    """Return the device line: the camera's name, its sensor's size and pixel
+    pitch, and its full scale, each on a line.
 
     - If the camera has no name, give its class's name.
     - If its pixels aren't square, give their pitch along y and along x.

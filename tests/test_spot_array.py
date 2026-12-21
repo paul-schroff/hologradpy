@@ -1,4 +1,6 @@
-"""Tests for SpotArray, the positions and the relative intensities of focal spots."""
+"""Tests for SpotArray, the positions and the relative intensities of focal
+spots.
+"""
 
 from __future__ import annotations
 
@@ -40,7 +42,10 @@ def test_a_spot_of_zero_intensity_is_kept():
         (np.zeros((3, 3)), r"\(N, 2\) array"),
         (np.zeros((0, 2)), r"\(N, 2\) array"),
         ([[0.0, 0.0], [np.nan, 1e-6]], r"Positions \[1\] are not finite"),
-        ([[0.0, 0.0], [1e-6, 0.0], [0.0, 0.0]], r"Positions \[0, 2\] each repeat"),
+        (
+            [[0.0, 0.0], [1e-6, 0.0], [0.0, 0.0]],
+            r"Positions \[0, 2\] each repeat",
+        ),
     ],
     ids=["three columns", "empty", "not finite", "repeated"],
 )
@@ -83,7 +88,9 @@ def test_scaling_and_moving_return_new_spot_arrays():
 def test_one_factor_or_offset_applies_to_every_spot():
     spot_array = SpotArray(POSITIONS)
 
-    np.testing.assert_array_equal(spot_array.scaled(3.0).intensities, np.full(3, 3.0))
+    np.testing.assert_array_equal(
+        spot_array.scaled(3.0).intensities, np.full(3, 3.0)
+    )
     np.testing.assert_array_equal(
         spot_array.moved([1e-6, -1e-6]).positions, POSITIONS + [1e-6, -1e-6]
     )
@@ -99,7 +106,9 @@ def test_spots_beyond_the_addressable_field_are_refused():
 
 def test_a_spot_array_survives_a_round_trip(tmp_path):
     path = tmp_path / "spot_array.asdf"
-    asdf.AsdfFile({"spot_array": SpotArray(POSITIONS, [1.0, 0.0, 4.0])}).write_to(path)
+    asdf.AsdfFile(
+        {"spot_array": SpotArray(POSITIONS, [1.0, 0.0, 4.0])}
+    ).write_to(path)
 
     with asdf.open(path) as file:
         loaded = file["spot_array"]

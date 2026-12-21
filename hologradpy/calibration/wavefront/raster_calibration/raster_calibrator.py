@@ -54,20 +54,25 @@ from ....analysis.fitting import (
 _LATTICE_FRAME_AVERAGES = 5
 _CORNER_MIN_SNR = 5.0
 _AUTOEXPOSURE_SET_FRACTION = 0.9
-# The phase unwrapping triangulates the superpixel centres, so it needs at least three.
+# The phase unwrapping triangulates the superpixel centres, so it needs at
+# least three.
 _MIN_VALID_FRINGE_FITS = 3
 
 
 @dataclass
 class _Lattice:
-    """The optical lattice that tracks the pointing of the beam over a phase scan.
+    """The optical lattice that tracks the pointing of the beam over a phase
+    scan.
 
     Attributes:
-        roi_size: The ``(height, width)`` of the camera region around the lattice.
+        roi_size: The ``(height, width)`` of the camera region around the
+            lattice.
         center: The ``(column, row)`` camera pixel of the lattice spot.
-        separation: The ``(x, y)`` separation of the corner superpixels in metres.
-        wavenumbers: The ``(x, y)`` wavenumbers of the lattice fringes in rad/m, which
-            turn a lattice phase into a displacement on the camera.
+        separation: The ``(x, y)`` separation of the corner superpixels in
+            metres.
+        wavenumbers: The ``(x, y)`` wavenumbers of the lattice fringes in
+            rad/m, which turn a lattice phase into a displacement on the
+            camera.
     """
 
     roi_size: tuple[int, int]
@@ -84,8 +89,8 @@ class _LatticeScan:
         lattice: The lattice.
         main_box: The region of the main spot in the frames of the scan.
         lattice_box: The region of the lattice in the frames of the scan.
-        grid: The focal-plane ``(x, y)`` grid of the lattice region, for the fringe
-            fits.
+        grid: The focal-plane ``(x, y)`` grid of the lattice region, for the
+            fringe fits.
         images: The captured lattice region for each superpixel.
         fitted_images: The fitted lattice fringes for each superpixel.
     """
@@ -119,8 +124,9 @@ class RasterCalibrator(WavefrontCalibratorBase):
     @property
     def _model(self) -> SLMFourierLensModel:
         """The model of the setup. Without a supplied one, an ideal model of
-        :attr:`focal_length` (:meth:`~hologradpy.optics.systems.SLMFFT.from_slm`)
-        samples the focal plane near the camera pitch.
+        :attr:`focal_length`
+        (:meth:`~hologradpy.optics.systems.SLMFFT.from_slm`) samples the focal
+        plane near the camera pitch.
         """
         if self._slm_camera_model is None:
             self._slm_camera_model = SLMFFT.from_slm(
@@ -133,16 +139,16 @@ class RasterCalibrator(WavefrontCalibratorBase):
 
     @property
     def camera_mapping(self) -> CameraMapping:
-        """The mapping between the camera pixels and the model's output pixels. A scan
-        measures a coarse mapping when none was supplied.
+        """The mapping between the camera pixels and the model's output pixels.
+        A scan measures a coarse mapping when none was supplied.
 
         Raises:
             RuntimeError: No mapping was supplied and no scan has run.
         """
         if self._camera_mapping is None:
             raise RuntimeError(
-                "The calibrator has no camera mapping. Pass one to a scan, or run a "
-                "scan to measure a coarse mapping."
+                "The calibrator has no camera mapping. Pass one to a scan, or "
+                "run a scan to measure a coarse mapping."
             )
         return self._camera_mapping
 
@@ -158,16 +164,18 @@ class RasterCalibrator(WavefrontCalibratorBase):
         """Populate ``self.camera_mapping``, running a :class:`CoarseMapper` on
         :attr:`_model` when no mapping is supplied.
 
-        A supplied model is kept in ``self._slm_camera_model``. It runs once if it has
-        not run yet, since its output geometry is built on the first pass.
+        A supplied model is kept in ``self._slm_camera_model``. It runs once if
+        it has not run yet, since its output geometry is built on the first
+        pass.
         """
         if slm_camera_model is not None:
             model_focal_length = slm_camera_model.focal_length
             if not np.isclose(model_focal_length, self.focal_length):
                 raise ValueError(
-                    f"slm_camera_model has focal_length {model_focal_length}, but this "
-                    f"calibrator was built with {self.focal_length}. They describe the "
-                    "same lens, so a difference means one of them is wrong."
+                    f"slm_camera_model has focal_length {model_focal_length}, "
+                    f"but this calibrator was built with {self.focal_length}. "
+                    "They describe the same lens, so a difference means one "
+                    "of them is wrong."
                 )
             self._slm_camera_model = slm_camera_model.build()
         if camera_mapping is not None:
@@ -179,44 +187,49 @@ class RasterCalibrator(WavefrontCalibratorBase):
         ).map_camera()
 
     def _addressable_half_extent(self) -> tuple[float, float]:
-        """The focal-plane addressable half-extent ``(x, y)`` in metres, computed from
-        the SLM pitch and the focal length directly.
+        """The focal-plane addressable half-extent ``(x, y)`` in metres,
+        computed from the SLM pitch and the focal length directly.
         """
         return addressable_half_extent(
             float(self.slm.wavelength), self.focal_length, self.slm.pixel_size
         )
 
     def _orientation_matrix(self) -> NDArray[np.float64]:
-        """The ``(2, 2)`` map from camera-plane metres to focal-plane metres along the
-        model axes.
+        """The ``(2, 2)`` map from camera-plane metres to focal-plane metres
+        along the model axes.
 
         It is the inverse of the linear part of :attr:`camera_mapping`
         (:attr:`~hologradpy.calibration.camera_mapping.CameraMapping.sensor_pixels_per_metre`),
         taken in camera-plane metres. A step of one sensor column moves the
         camera-plane x by the camera pitch, and a step of one row moves the
         camera-plane y by minus the pitch
-        (:func:`~hologradpy.grids.pixel_frame_vector`). It carries the rotation, the
-        mirror and the magnification between the focal plane and the sensor. The tilts,
-        the corner steering and the fringe and lattice fit grids all use it.
+        (:func:`~hologradpy.grids.pixel_frame_vector`). It carries the
+        rotation, the mirror and the magnification between the focal plane and
+        the sensor. The tilts, the corner steering and the fringe and lattice
+        fit grids all use it.
 
         Raises:
             ValueError: The camera mapping records no output plane.
         """
-        # Sensor (column, row) pixels per focal-plane metre along the focal-plane x
-        # and y.
-        pixels_per_metre = np.asarray(self.camera_mapping.sensor_pixels_per_metre)
+        # Sensor (column, row) pixels per focal-plane metre along the
+        # focal-plane x and y.
+        pixels_per_metre = np.asarray(
+            self.camera_mapping.sensor_pixels_per_metre
+        )
         # Camera-plane metres (x, y) per sensor (column, row) step.
         camera_metres_per_pixel = np.diag(
-            pixel_frame_vector((self.camera.pixel_size[1], self.camera.pixel_size[0]))
+            pixel_frame_vector(
+                (self.camera.pixel_size[1], self.camera.pixel_size[0])
+            )
         )
         return np.linalg.inv(camera_metres_per_pixel @ pixels_per_metre)
 
     def _orient_grid(self, grid: Sequence[NDArray]) -> tuple[NDArray, NDArray]:
-        """Carry a camera-plane ``(x, y)`` grid in metres into focal-plane metres along
-        the model axes, through :meth:`_orientation_matrix`.
+        """Carry a camera-plane ``(x, y)`` grid in metres into focal-plane
+        metres along the model axes, through :meth:`_orientation_matrix`.
 
-        The fringe and lattice models take focal-plane coordinates, since the focal
-        length and the superpixel separation set their fringe frequency.
+        The fringe and lattice models take focal-plane coordinates, since the
+        focal length and the superpixel separation set their fringe frequency.
         """
         matrix = self._orientation_matrix()
         grid_x, grid_y = grid
@@ -226,15 +239,16 @@ class RasterCalibrator(WavefrontCalibratorBase):
         )
 
     def _diagonal_direction(self) -> NDArray[np.float64]:
-        """Unit 45/135/225/315 deg diagonal pointing from the zeroth order toward the
-        sensor center (away from the DC). Shared by the main and lattice placements
-        so both sit at the same angle.
+        """Unit 45/135/225/315 deg diagonal pointing from the zeroth order
+        toward the sensor center (away from the DC). Shared by the main and
+        lattice placements so both sit at the same angle.
         """
         zeroth = np.asarray(self.camera_mapping.zeroth_order_position)
         height, width = self.camera.sensor_resolution
         center = np.array(plane_center((height, width)), dtype=float)
         signs = np.sign(center - zeroth)
-        signs[signs == 0] = 1.0  # tie (DC on a center line) -> positive diagonal
+        # tie (DC on a center line) -> positive diagonal
+        signs[signs == 0] = 1.0
         return signs / np.sqrt(2.0)
 
     def _auto_phase_tilt(
@@ -244,22 +258,24 @@ class RasterCalibrator(WavefrontCalibratorBase):
         direction: NDArray[np.float64],
         or_farthest: bool = False,
     ) -> tuple[tuple[float, float], tuple[float, float]]:
-        """The linear-phase tilt in focal-plane metres that places the pattern on the
-        sensor along ``direction`` from the zeroth order.
+        """The linear-phase tilt in focal-plane metres that places the pattern
+        on the sensor along ``direction`` from the zeroth order.
 
         The pattern sits as close to the sensor centre as ``clearance`` allows.
-        ``clearance`` is the minimum distance of the pattern from the zeroth order, in
-        camera pixels. The tilt is the image-plane position of the target, measured
-        from the zeroth order
+        ``clearance`` is the minimum distance of the pattern from the zeroth
+        order, in camera pixels. The tilt is the image-plane position of the
+        target, measured from the zeroth order
         (:meth:`~hologradpy.calibration.camera_mapping.CameraMapping.sensor_to_image_plane`).
 
-        If no place along ``direction`` clears the zeroth order and fits on the sensor:
+        If no place along ``direction`` clears the zeroth order and fits on the
+        sensor:
 
-        - If ``or_farthest`` is True, the pattern sits at the place that fits farthest
-          from the zeroth order, with a warning.
+        - If ``or_farthest`` is True, the pattern sits at the place that fits
+          farthest from the zeroth order, with a warning.
         - Otherwise, the method raises a ValueError.
 
-        Returns ``(tilt, target_camera_pixel)``, the pixel as ``(column, row)``.
+        Returns ``(tilt, target_camera_pixel)``, the pixel as
+        ``(column, row)``.
         """
         mapping = self.camera_mapping
         zeroth = np.asarray(mapping.zeroth_order_position)
@@ -280,33 +296,38 @@ class RasterCalibrator(WavefrontCalibratorBase):
         high = np.array([width - 1, height - 1]) - margin
         if np.any(high < low):
             raise ValueError(
-                "The interference-pattern ROI does not fit on the sensor. Use larger "
-                "superpixels or a smaller camera_roi_size."
+                "The interference-pattern ROI does not fit on the sensor. Use "
+                "larger superpixels or a smaller camera_roi_size."
             )
 
-        # The stretch of the diagonal inside that box. direction has +-1/sqrt(2)
-        # components, so there is no zero-division.
-        crossings = np.stack([(low - zeroth) / direction, (high - zeroth) / direction])
+        # The stretch of the diagonal inside that box. direction has
+        # +-1/sqrt(2) components, so there is no zero-division.
+        crossings = np.stack(
+            [(low - zeroth) / direction, (high - zeroth) / direction]
+        )
         t_enter = max(float(crossings.min(axis=0).max()), clearance)
         t_exit = float(crossings.max(axis=0).min())
         if t_enter <= t_exit:
             # As close to the sensor center as the clearance and sensor allow.
             t_center = float(direction @ (center - zeroth))
-            target = zeroth + float(np.clip(t_center, t_enter, t_exit)) * direction
+            target = (
+                zeroth + float(np.clip(t_center, t_enter, t_exit)) * direction
+            )
         elif or_farthest:
             # Along each axis, the farther bound.
             target = np.where(high - zeroth > zeroth - low, high, low)
             warnings.warn(
-                f"No place on the diagonal clears the zeroth order by {clearance:.0f} "
-                "px and fits on the sensor. The pattern sits "
-                f"{np.linalg.norm(target - zeroth):.0f} px from it, as far as fits.",
+                "No place on the diagonal clears the zeroth order by "
+                f"{clearance:.0f} px and fits on the sensor. The pattern sits "
+                f"{np.linalg.norm(target - zeroth):.0f} px from it, as far as "
+                "fits.",
                 stacklevel=3,
             )
         else:
             raise ValueError(
-                f"No diagonal location clears the zeroth order by {clearance:.0f} "
-                "px and still fits on the sensor. Use a larger sensor or a smaller "
-                "ROI."
+                "No diagonal location clears the zeroth order by "
+                f"{clearance:.0f} px and still fits on the sensor. Use a "
+                "larger sensor or a smaller ROI."
             )
 
         tilt = mapping.sensor_to_image_plane([target])[0]
@@ -314,9 +335,14 @@ class RasterCalibrator(WavefrontCalibratorBase):
         # Clamp into the SLM's Nyquist-addressable reach (direction preserved).
         # TODO: Remove hardcoded 0.9
         limit = 0.9 * np.asarray(self._addressable_half_extent())
-        scale = min(1.0, float(np.min(limit / np.maximum(np.abs(tilt), 1e-12))))
+        scale = min(
+            1.0, float(np.min(limit / np.maximum(np.abs(tilt), 1e-12)))
+        )
         tilt = tilt * scale
-        return (float(tilt[0]), float(tilt[1])), (float(target[0]), float(target[1]))
+        return (float(tilt[0]), float(tilt[1])), (
+            float(target[0]),
+            float(target[1]),
+        )
 
     def _ensure_and_place_main(
         self,
@@ -324,12 +350,13 @@ class RasterCalibrator(WavefrontCalibratorBase):
         camera_mapping: CameraMapping | None,
         slm_camera_model: SLMFourierLensModel | None,
     ) -> tuple[tuple[float, float], tuple[float, float], NDArray[np.float64]]:
-        """Ensure a coarse mapping and place the main interference pattern centrally
-        along the shared diagonal, clearing the zeroth order by two interference-
-        pattern ROI widths (``camera_roi_size``, not the combined lattice+pattern
-        window). If no place on the diagonal does, the pattern sits as far from the
-        zeroth order as fits. Returns ``(tilt, target, direction)`` so the lattice can
-        reuse the direction and the main target.
+        """Ensure a coarse mapping and place the main interference pattern
+        centrally along the shared diagonal, clearing the zeroth order by two
+        interference- pattern ROI widths (``camera_roi_size``, not the combined
+        lattice+pattern window). If no place on the diagonal does, the pattern
+        sits as far from the zeroth order as fits. Returns
+        ``(tilt, target, direction)`` so the lattice can reuse the direction
+        and the main target.
         """
         if self._camera_mapping is None:
             self._ensure_camera_mapping(camera_mapping, slm_camera_model)
@@ -347,8 +374,8 @@ class RasterCalibrator(WavefrontCalibratorBase):
         lattice_roi_size: tuple[int, int],
     ) -> tuple[tuple[float, float], tuple[float, float]]:
         """Place a spot on the same diagonal from the zeroth order as the main
-        pattern but beyond it, so its detection window clears the DC. Used for the
-        optical lattice (measure_phase) and the power-reference spot
+        pattern but beyond it, so its detection window clears the DC. Used for
+        the optical lattice (measure_phase) and the power-reference spot
         (measure_intensity). Returns ``(tilt, target)``.
 
         ``main_target`` is the main spot's camera pixel, used to sit beyond it;
@@ -363,8 +390,9 @@ class RasterCalibrator(WavefrontCalibratorBase):
             if main_target is not None
             else 1.0 * max(camera_roi_size)
         )
-        # Beyond the main ROI, and far enough that the corner-steering detection
-        # window (~4 * the lattice ROI, so ~2 * its half-width) clears the DC.
+        # Beyond the main ROI, and far enough that the corner-steering
+        # detection window (~4 * the lattice ROI, so ~2 * its half-width)
+        # clears the DC.
         lattice_clearance = (
             main_distance + max(camera_roi_size) + 2.0 * max(lattice_roi_size)
         )
@@ -376,8 +404,8 @@ class RasterCalibrator(WavefrontCalibratorBase):
         self,
         linear_phase_tilt: tuple[float, float],
     ) -> NDArray[np.float64]:
-        """The linear phase that steers the spot by ``linear_phase_tilt``, ``(x, y)`` in
-        focal-plane metres
+        """The linear phase that steers the spot by ``linear_phase_tilt``,
+        ``(x, y)`` in focal-plane metres
         (:meth:`~hologradpy.optics.systems.SLMFourierLensModel.steering_phase`).
         """
         return gpu_to_numpy(self._model.steering_phase(linear_phase_tilt))
@@ -394,31 +422,35 @@ class RasterCalibrator(WavefrontCalibratorBase):
         """Per-corner linear phase tilts that steer all four corner superpixels
         onto the same camera spot.
 
-        Local SLM wavefront aberration gives each corner a slightly different effective
-        tilt, so with a single shared grating the four corner beams land at slightly
-        different camera positions and do not interfere cleanly. Each corner is
-        displayed on its own and its diffraction spot is located, then the tilt that
-        brings it onto the common spot is returned.
+        Local SLM wavefront aberration gives each corner a slightly different
+        effective tilt, so with a single shared grating the four corner beams
+        land at slightly different camera positions and do not interfere
+        cleanly. Each corner is displayed on its own and its diffraction spot
+        is located, then the tilt that brings it onto the common spot is
+        returned.
 
         Each spot offset is measured in camera-plane metres and converted into
         focal-plane metres through the camera mapping, since the tilts are in
-        focal-plane metres. A coarse mapping is measured when the calibrator holds
-        none. The camera's exposure, gain and region of interest are put back
-        afterwards.
+        focal-plane metres. A coarse mapping is measured when the calibrator
+        holds none. The camera's exposure, gain and region of interest are put
+        back afterwards.
 
-        The detection window is centered on ``spot_center_pixels`` (the camera spot the
-        full SLM produces for ``lattice_phase_tilt``, i.e. the real, aberrated lattice
-        position) and is four times the lattice ROI, so a single corner's dim, offset
-        spot is captured. A single corner against the otherwise flat SLM throws a
-        bright zeroth-order spot at the sensor center; the exposure for each corner is
-        set with ``autoexposure(window=...)`` restricted to the detection window so it
-        exposes the (much dimmer) corner spot rather than that zeroth-order spot.
+        The detection window is centered on ``spot_center_pixels`` (the camera
+        spot the full SLM produces for ``lattice_phase_tilt``, i.e. the real,
+        aberrated lattice position) and is four times the lattice ROI, so a
+        single corner's dim, offset spot is captured. A single corner against
+        the otherwise flat SLM throws a bright zeroth-order spot at the sensor
+        center; the exposure for each corner is set with
+        ``autoexposure(window=...)`` restricted to the detection window so it
+        exposes the (much dimmer) corner spot rather than that zeroth-order
+        spot.
 
-        Steering stays robust to camera noise: each corner frame is averaged over
-        ``frame_averages`` exposures, its noise pedestal (the window median) is
-        subtracted before the Gaussian fit, and a fit whose centroid leaves the
-        window or whose peak fails to clear the residual noise is discarded in favour
-        of the shared lattice tilt (no per-corner steering) for that corner.
+        Steering stays robust to camera noise: each corner frame is averaged
+        over ``frame_averages`` exposures, its noise pedestal (the window
+        median) is subtracted before the Gaussian fit, and a fit whose centroid
+        leaves the window or whose peak fails to clear the residual noise is
+        discarded in favour of the shared lattice tilt (no per-corner steering)
+        for that corner.
         """
         if self._camera_mapping is None:
             self._ensure_camera_mapping(None, None)
@@ -426,7 +458,10 @@ class RasterCalibrator(WavefrontCalibratorBase):
 
         base_grating = self.get_blazed_grating(lattice_phase_tilt)
 
-        center_x, center_y = int(spot_center_pixels[0]), int(spot_center_pixels[1])
+        center_x, center_y = (
+            int(spot_center_pixels[0]),
+            int(spot_center_pixels[1]),
+        )
         sensor_height, sensor_width = self.camera.sensor_resolution
         # TODO: Remove hardcoded 4x window size
         window_width = min(4 * roi_size[1], sensor_width)
@@ -440,8 +475,8 @@ class RasterCalibrator(WavefrontCalibratorBase):
             autoexposure_roi = window
 
             # The fit runs on the window of the sensor's physical grid, as the
-            # orientation matrix takes it. The fitted center minus the spot center is
-            # the spot's offset, also when the window was clamped.
+            # orientation matrix takes it. The fitted center minus the spot
+            # center is the spot's offset, also when the window was clamped.
             gaussian = Gaussian(
                 self.camera.sensor_resolution,
                 torch.tensor(self.camera.pixel_size, dtype=torch.float64),
@@ -471,8 +506,8 @@ class RasterCalibrator(WavefrontCalibratorBase):
 
                 corner_exposure = exposure_time
                 if corner_exposure is None:
-                    # A corner spot too bright at the shortest exposure, or too dim at
-                    # the longest, settles the exposure at that bound.
+                    # A corner spot too bright at the shortest exposure, or too
+                    # dim at the longest, settles the exposure at that bound.
                     corner_exposure = self.camera.autoexpose(
                         set_fraction=_AUTOEXPOSURE_SET_FRACTION,
                         roi=autoexposure_roi,
@@ -490,7 +525,8 @@ class RasterCalibrator(WavefrontCalibratorBase):
                     spot = gaussian.fit(
                         denoised, beam_radius_guess=spot_radius_guess
                     ).beam
-                    # Spot offset from the lattice spot. Steer it back by that much.
+                    # Spot offset from the lattice spot. Steer it back by that
+                    # much.
                     offset_x = spot.shift_x - spot_center_x
                     offset_y = spot.shift_y - spot_center_y
                     peak = spot.intensity
@@ -498,15 +534,18 @@ class RasterCalibrator(WavefrontCalibratorBase):
                         x_min <= spot.shift_x <= x_max
                         and y_min <= spot.shift_y <= y_max
                     )
-                    if not inside_window or peak < _CORNER_MIN_SNR * noise_sigma:
+                    if (
+                        not inside_window
+                        or peak < _CORNER_MIN_SNR * noise_sigma
+                    ):
                         # Safeguard against bad fit
                         offset_x, offset_y = 0.0, 0.0
                 except (RuntimeError, ValueError):
-                    # Use nominal tilt if fit fails rather than aborting the whole
-                    # calibration.
+                    # Use nominal tilt if fit fails rather than aborting the
+                    # whole calibration.
                     offset_x, offset_y = 0.0, 0.0
-                # The offset was measured in camera-plane metres, and the tilts are
-                # in focal-plane metres.
+                # The offset was measured in camera-plane metres, and the tilts
+                # are in focal-plane metres.
                 focal_plane_offset = camera_to_focal_plane @ np.array(
                     [offset_x, offset_y]
                 )
@@ -519,11 +558,11 @@ class RasterCalibrator(WavefrontCalibratorBase):
             return corner_tilts
 
     def get_roi_size(self, aperture_size: tuple[int, int]) -> tuple[int, int]:
-        """Return the ``(height, width)`` in camera pixels of the central lobe of the
-        sinc^2 that a rectangular aperture forms on the camera.
+        """Return the ``(height, width)`` in camera pixels of the central lobe
+        of the sinc^2 that a rectangular aperture forms on the camera.
 
-        ``aperture_size`` is the ``(height, width)`` of the aperture in SLM pixels, and
-        the lobe is measured from zero to zero
+        ``aperture_size`` is the ``(height, width)`` of the aperture in SLM
+        pixels, and the lobe is measured from zero to zero
         (:func:`~hologradpy.fourier_optics.central_lobe_width`).
         """
         aperture_height, aperture_width = aperture_size
@@ -531,7 +570,9 @@ class RasterCalibrator(WavefrontCalibratorBase):
         pitch_y, pitch_x = self.slm.pixel_size
         camera_pitch_y, camera_pitch_x = self.camera.pixel_size
         roi_width = int(
-            central_lobe_width(wavelength, self.focal_length, aperture_width * pitch_x)
+            central_lobe_width(
+                wavelength, self.focal_length, aperture_width * pitch_x
+            )
             / camera_pitch_x
         )
         roi_height = int(
@@ -545,18 +586,18 @@ class RasterCalibrator(WavefrontCalibratorBase):
     def _set_scan_window(
         self, main: ROI, second: ROI | None, refusal: str
     ) -> tuple[ROI, ROI] | None:
-        """Read out the region of the main spot, or the smallest region that holds the
-        regions of both spots.
+        """Read out the region of the main spot, or the smallest region that
+        holds the regions of both spots.
 
         Args:
             main: The region of the main spot on the sensor.
-            second: The region of the second spot, or None for a scan of the main
-                spot alone.
+            second: The region of the second spot, or None for a scan of the
+                main spot alone.
             refusal: The message of the ValueError.
 
         Returns:
-            tuple[ROI, ROI] | None: The regions of the two spots in the frames of the
-            scan, or None when the frames hold the main region alone.
+            tuple[ROI, ROI] | None: The regions of the two spots in the frames
+            of the scan, or None when the frames hold the main region alone.
 
         Raises:
             ValueError: The two regions do not fit on the sensor together.
@@ -581,39 +622,42 @@ class RasterCalibrator(WavefrontCalibratorBase):
         normalize_power: bool = False,
         verbose: bool = True,
     ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-        """Measure the intensity profile of the laser beam incident on the SLM by
-        displaying a sequence of rectangular phase masks.
+        """Measure the intensity profile of the laser beam incident on the SLM
+        by displaying a sequence of rectangular phase masks.
 
-        Each mask holds a linear phase, which forms a diffraction spot on the camera.
-        The mask is moved across the whole SLM, and the intensity of each spot is
-        measured on the camera. The supplementary information of
+        Each mask holds a linear phase, which forms a diffraction spot on the
+        camera. The mask is moved across the whole SLM, and the intensity of
+        each spot is measured on the camera. The supplementary information of
         https://doi.org/10.1038/s41598-023-30296-6 gives the details.
 
-        The camera's exposure, gain and region of interest are put back when the scan
-        ends, whether it finishes or raises
+        The camera's exposure, gain and region of interest are put back when
+        the scan ends, whether it finishes or raises
         (:meth:`~hologradpy.hardware.camera.Camera.preserve_settings`).
 
         Args:
-            number_of_superpixels: The ``(rows, columns)`` of the superpixel grid.
-            superpixel_size: The ``(height, width)`` of a superpixel in SLM pixels.
-            linear_phase_tilt: The gradient of the linear phase, given as the ``(x, y)``
-                displacement of the spot in the Fourier plane in metres. If None, the
-                spot is placed automatically from the camera mapping.
-            camera_roi_size: Height and width of the region of interest on the camera
-                around each diffraction spot. If None, it is the central lobe of the
-                superpixel's sinc^2 (:meth:`get_roi_size`).
-            camera_mapping: Coordinate mapping between the camera pixels and the
-                simulated image, used to place the diffraction spot and the power
-                reference on the sensor. If None, a :class:`CoarseMapper` run
-                provides one where it is needed.
-            slm_camera_model: Model of the SLM and the Fourier lens. It seeds the
-                coarse mapping when none is supplied.
+            number_of_superpixels: The ``(rows, columns)`` of the superpixel
+                grid.
+            superpixel_size: The ``(height, width)`` of a superpixel in SLM
+                pixels.
+            linear_phase_tilt: The gradient of the linear phase, given as the
+                ``(x, y)`` displacement of the spot in the Fourier plane in
+                metres. If None, the spot is placed automatically from the
+                camera mapping.
+            camera_roi_size: Height and width of the region of interest on the
+                camera around each diffraction spot. If None, it is the central
+                lobe of the superpixel's sinc^2 (:meth:`get_roi_size`).
+            camera_mapping: Coordinate mapping between the camera pixels and
+                the simulated image, used to place the diffraction spot and the
+                power reference on the sensor. If None, a :class:`CoarseMapper`
+                run provides one where it is needed.
+            slm_camera_model: Model of the SLM and the Fourier lens. It seeds
+                the coarse mapping when none is supplied.
             normalize_power: If True, correct laser-power drift over the scan.
             verbose: If True, prints the progress of the measurement.
 
         Returns:
-            tuple[NDArray, NDArray]: The intensity profile of the beam across the
-            SLM, and the camera image recorded for each superpixel.
+            tuple[NDArray, NDArray]: The intensity profile of the beam across
+            the SLM, and the camera image recorded for each superpixel.
         """
         timer = Timer(verbose=verbose)
         timer.start()
@@ -626,7 +670,8 @@ class RasterCalibrator(WavefrontCalibratorBase):
                     f"{camera_roi_size} px."
                 )
 
-        # Auto-place the diffraction spot from a coarse mapping when no tilt is given.
+        # Auto-place the diffraction spot from a coarse mapping when no tilt is
+        # given.
         if linear_phase_tilt is None:
             linear_phase_tilt, _, _ = self._ensure_and_place_main(
                 camera_roi_size, camera_mapping, slm_camera_model
@@ -644,18 +689,21 @@ class RasterCalibrator(WavefrontCalibratorBase):
                 verbose=verbose,
             )
             main_region = ROI.centered(spot_center, camera_roi_size)
-            # Optional laser-power reference: hold the central superpixel on a second
-            # linear phase so a fixed reference spot sits elsewhere on the sensor.
+            # Optional laser-power reference: hold the central superpixel on a
+            # second linear phase so a fixed reference spot sits elsewhere on
+            # the sensor.
             reference_grating = None
             reference_region = None
             if normalize_power:
                 if self._camera_mapping is None:
-                    self._ensure_camera_mapping(camera_mapping, slm_camera_model)
-                # A second linear phase places a bright fixed reference spot on the
-                # opposite diagonal from the main pattern (across the zeroth order), one
-                # ROI clear of the DC. The main sits two ROI out on its diagonal, so the
-                # reference stays well clear of it while fitting closer to the center on
-                # the opposite side.
+                    self._ensure_camera_mapping(
+                        camera_mapping, slm_camera_model
+                    )
+                # A second linear phase places a bright fixed reference spot on
+                # the opposite diagonal from the main pattern (across the
+                # zeroth order), one ROI clear of the DC. The main sits two ROI
+                # out on its diagonal, so the reference stays well clear of it
+                # while fitting closer to the center on the opposite side.
                 reference_tilt, _ = self._auto_phase_tilt(
                     camera_roi_size,
                     1.0 * max(camera_roi_size),
@@ -670,12 +718,14 @@ class RasterCalibrator(WavefrontCalibratorBase):
                     units="pixels",
                     verbose=verbose,
                 )
-                reference_region = ROI.centered(reference_center, camera_roi_size)
+                reference_region = ROI.centered(
+                    reference_center, camera_roi_size
+                )
             boxes = self._set_scan_window(
                 main_region,
                 reference_region,
-                "The main and reference spots do not both fit on the sensor. Reduce "
-                "camera_roi_size.",
+                "The main and reference spots do not both fit on the sensor. "
+                "Reduce camera_roi_size.",
             )
 
             slicer = SuperpixelSlicer(
@@ -690,21 +740,24 @@ class RasterCalibrator(WavefrontCalibratorBase):
 
             linear_slm_phase = self.get_blazed_grating(linear_phase_tilt)
 
-            # Background: a vertical binary 0/pi grating (every other pixel column)
-            # instead of a flat zero phase, so the unmodulated SLM area diffracts into
-            # higher diffraction orders instead of the bright central zeroth-order.
+            # Background: a vertical binary 0/pi grating (every other pixel
+            # column) instead of a flat zero phase, so the unmodulated SLM area
+            # diffracts into higher diffraction orders instead of the bright
+            # central zeroth-order.
             base_phase = binary_phase_grating(self.slm.resolution)
             if reference_grating is not None:
-                # Central superpixel holds the reference grating on every frame.
+                # Central superpixel holds the reference grating on every
+                # frame.
                 base_phase[slicer.central_slice] = reference_grating[
                     slicer.central_slice
                 ]
 
-            # Display central sub-aperture on SLM and check if camera is over-exposed.
+            # Display central sub-aperture on SLM and check if camera is
+            # over-exposed.
             slm_phase_central_superpixel = np.copy(base_phase)
-            slm_phase_central_superpixel[slicer.central_slice] = linear_slm_phase[
-                slicer.central_slice
-            ]
+            slm_phase_central_superpixel[slicer.central_slice] = (
+                linear_slm_phase[slicer.central_slice]
+            )
 
             self.slm.set_phase(slm_phase_central_superpixel)
 
@@ -720,8 +773,8 @@ class RasterCalibrator(WavefrontCalibratorBase):
                 roi=autoexposure_roi,
                 max_iterations=self.autoexposure_max_iterations,
             )
-            # The counts are divided by the equivalent exposure, so the profile keeps
-            # its scale when the autoexposure raises the gain.
+            # The counts are divided by the equivalent exposure, so the profile
+            # keeps its scale when the autoexposure raises the gain.
             equivalent_exposure = self.camera.get_equivalent_exposure()
 
             camera_images = np.zeros(
@@ -736,17 +789,22 @@ class RasterCalibrator(WavefrontCalibratorBase):
             # Take camera images
             for i, superpixel_slice in enumerate(
                 progress(
-                    slicer.slices, description="Measuring intensity", verbose=verbose
+                    slicer.slices,
+                    description="Measuring intensity",
+                    verbose=verbose,
                 )
             ):
                 superpixel_slice = slicer.get_slice(i)
                 is_reference = (
-                    normalize_power and superpixel_slice == slicer.central_slice
+                    normalize_power
+                    and superpixel_slice == slicer.central_slice
                 )
 
                 masked_phase = np.copy(base_phase)
                 if not is_reference:
-                    masked_phase[superpixel_slice] = linear_slm_phase[superpixel_slice]
+                    masked_phase[superpixel_slice] = linear_slm_phase[
+                        superpixel_slice
+                    ]
                 if reference_grating is not None:
                     # Keep the reference spot intact even if this superpixel
                     # overlaps it.
@@ -763,12 +821,14 @@ class RasterCalibrator(WavefrontCalibratorBase):
                     reference_power = float(np.sum(reference_box.crop(image)))
                     power_reference.append(reference_power)
                     if is_reference:
-                        # The center is its own reference: relative intensity is 1.
+                        # The center is its own reference: relative intensity
+                        # is 1.
                         superpixel_powers.append(1.0)
                     else:
                         main_power = float(np.sum(main_box.crop(image)))
                         superpixel_powers.append(
-                            main_power / max(reference_power, np.finfo(float).eps)
+                            main_power
+                            / max(reference_power, np.finfo(float).eps)
                         )
                 else:
                     camera_images[i, ...] = image
@@ -804,28 +864,32 @@ class RasterCalibrator(WavefrontCalibratorBase):
     ) -> _Lattice:
         """Set up the optical lattice that tracks the pointing of the beam.
 
-        Four constant corner superpixels share a steeper grating and form the lattice.
-        They are sized so the lattice is about as bright as the interference fringes.
-        Each corner shows the tilt that steers it onto the common lattice spot
-        (:meth:`calibrate_lattice_corner_tilts`). The tilts are written into
-        ``base_phase``. The scanned superpixels that overlap a corner are removed from
-        ``slicer``.
+        Four constant corner superpixels share a steeper grating and form the
+        lattice. They are sized so the lattice is about as bright as the
+        interference fringes. Each corner shows the tilt that steers it onto
+        the common lattice spot (:meth:`calibrate_lattice_corner_tilts`). The
+        tilts are written into ``base_phase``. The scanned superpixels that
+        overlap a corner are removed from ``slicer``.
 
         Args:
             slicer: The superpixels of the phase scan.
             base_phase: The phase the SLM shows around the scanned superpixels.
-            main_target: The ``(column, row)`` camera pixel the main pattern was placed
-                at, or None when its tilt was given.
-            camera_roi_size: The ``(height, width)`` of the region of the main spot.
-            lattice_phase_tilt: The tilt of the lattice in focal-plane metres, or None
-                to place it on the diagonal of the main pattern, beyond it.
-            lattice_superpixel_size: The side of the corner superpixels in pixels, or
-                None to size them from the measured intensity.
-            lattice_roi_size: The ``(height, width)`` of the region of the lattice, or
-                None for the central lobe of a corner superpixel.
+            main_target: The ``(column, row)`` camera pixel the main pattern
+                was placed at, or None when its tilt was given.
+            camera_roi_size: The ``(height, width)`` of the region of the main
+                spot.
+            lattice_phase_tilt: The tilt of the lattice in focal-plane metres,
+                or None to place it on the diagonal of the main pattern, beyond
+                it.
+            lattice_superpixel_size: The side of the corner superpixels in
+                pixels, or None to size them from the measured intensity.
+            lattice_roi_size: The ``(height, width)`` of the region of the
+                lattice, or None for the central lobe of a corner superpixel.
             verbose: Print the automatic choices.
         """
-        corner_size = lattice_superpixel_size or slicer.get_lattice_corner_size()
+        corner_size = (
+            lattice_superpixel_size or slicer.get_lattice_corner_size()
+        )
 
         if lattice_roi_size is None:
             lattice_roi_size = self.get_roi_size((corner_size, corner_size))
@@ -839,10 +903,11 @@ class RasterCalibrator(WavefrontCalibratorBase):
 
         height, width = self.slm.resolution
         corner_slices = slicer.lattice_corner_slices(corner_size)
-        # The camera spot the full SLM produces for the lattice tilt, at the real,
-        # aberrated lattice position. The corner-steering detection window and the
-        # lattice ROI are both centred on it. The dim corner beams then fall inside
-        # the window, and the steered lattice sits at the centre of the ROI.
+        # The camera spot the full SLM produces for the lattice tilt, at the
+        # real, aberrated lattice position. The corner-steering detection
+        # window and the lattice ROI are both centred on it. The dim corner
+        # beams then fall inside the window, and the steered lattice sits at
+        # the centre of the ROI.
         lattice_center, _, _, _ = get_diffraction_spot_position(
             self.slm,
             self.camera,
@@ -875,7 +940,9 @@ class RasterCalibrator(WavefrontCalibratorBase):
                 "The lattice corner superpixels overlap the reference "
                 "(brightest) superpixel. Reduce lattice_superpixel_size."
             )
-        return _Lattice(lattice_roi_size, lattice_center, separation, wavenumbers)
+        return _Lattice(
+            lattice_roi_size, lattice_center, separation, wavenumbers
+        )
 
     def _lattice_shift(
         self,
@@ -887,10 +954,10 @@ class RasterCalibrator(WavefrontCalibratorBase):
         """Fit the lattice fringes of ``image`` from ``phase_guess``.
 
         Returns:
-            tuple[NDArray, tuple[float, float]]: The fitted ``(phase_x, phase_y,
-            amplitude)``, and the uncertainty in metres of the ``(x, y)`` displacement
-            that the phases give. A failed fit keeps ``phase_guess`` and gives an
-            uncertainty of NaN.
+            tuple[NDArray, tuple[float, float]]: The fitted
+            ``(phase_x, phase_y, amplitude)``, and the uncertainty in metres of
+            the ``(x, y)`` displacement that the phases give. A failed fit
+            keeps ``phase_guess`` and gives an uncertainty of NaN.
         """
         try:
             popt, pcov = fit_optical_lattice_fringes(
@@ -925,10 +992,10 @@ class RasterCalibrator(WavefrontCalibratorBase):
         """The SLM-plane phase from the fitted phase of every superpixel.
 
         The superpixels with a valid fit are unwrapped together
-        (:func:`~hologradpy.analysis.unwrapping.unwrap_nonuniform`) and averaged where
-        they overlap. The SLM pixels that no valid fit covers are inpainted from the
-        measured pixels around them, and the map is blurred over half the superpixel
-        separation.
+        (:func:`~hologradpy.analysis.unwrapping.unwrap_nonuniform`) and
+        averaged where they overlap. The SLM pixels that no valid fit covers
+        are inpainted from the measured pixels around them, and the map is
+        blurred over half the superpixel separation.
 
         Raises:
             RuntimeError: Fewer than ``_MIN_VALID_FRINGE_FITS`` fits are valid.
@@ -937,14 +1004,15 @@ class RasterCalibrator(WavefrontCalibratorBase):
         valid_fits = int(np.count_nonzero(valid_fit_mask))
         if valid_fits < _MIN_VALID_FRINGE_FITS:
             raise RuntimeError(
-                f"Only {valid_fits} of {number_of_fits} fringe fits are valid, and the "
-                f"phase unwrapping needs at least {_MIN_VALID_FRINGE_FITS}. Check the "
-                "exposure and the interference-pattern window."
+                f"Only {valid_fits} of {number_of_fits} fringe fits are "
+                "valid, and the phase unwrapping needs at least "
+                f"{_MIN_VALID_FRINGE_FITS}. Check the exposure and the "
+                "interference-pattern window."
             )
         if valid_fits < number_of_fits:
             warnings.warn(
-                f"{number_of_fits - valid_fits} of {number_of_fits} fringe fits "
-                "failed and were left out of the phase unwrapping.",
+                f"{number_of_fits - valid_fits} of {number_of_fits} fringe "
+                "fits failed and were left out of the phase unwrapping.",
                 stacklevel=3,
             )
 
@@ -979,62 +1047,69 @@ class RasterCalibrator(WavefrontCalibratorBase):
         rectangular phase masks.
 
         The scheme is adapted from Phillip Zupancic's work
-        (https://doi.org/10.1364/OE.24.013881). The supplementary information of
-        https://doi.org/10.1038/s41598-023-30296-6 describes this implementation.
+        (https://doi.org/10.1364/OE.24.013881). The supplementary information
+        of https://doi.org/10.1038/s41598-023-30296-6 describes this
+        implementation.
 
-        A fringe fit that fails or returns non-finite parameters is left out of the
-        phase unwrapping, with a warning. The SLM pixels that no valid fit covers are
-        inpainted from the measured pixels around them.
+        A fringe fit that fails or returns non-finite parameters is left out of
+        the phase unwrapping, with a warning. The SLM pixels that no valid fit
+        covers are inpainted from the measured pixels around them.
 
-        The camera's exposure, gain and region of interest are put back when the scan
-        ends, whether it finishes or raises
+        The camera's exposure, gain and region of interest are put back when
+        the scan ends, whether it finishes or raises
         (:meth:`~hologradpy.hardware.camera.Camera.preserve_settings`).
 
         Args:
-            number_of_superpixels: The ``(rows, columns)`` of the superpixel grid.
-            superpixel_size: The ``(height, width)`` of a superpixel in SLM pixels.
-            linear_phase_tilt: The gradient of the linear phase, given as the ``(x, y)``
-                displacement of the spot in the Fourier plane in metres. If None, the
-                interference pattern is placed automatically from the camera mapping.
-            camera_roi_size: Height and width of the region of interest on the camera
-                around the main interference spot. If None, it is the central lobe of
-                the superpixel's sinc^2 (:meth:`get_roi_size`).
-            measured_intensity: Intensity profile of the beam incident onto the SLM,
-                as returned by :meth:`measure_intensity`. A Gaussian beam is fitted to
-                it, enlarging the superpixels in dim regions of the SLM and setting the
-                size of the lattice corner superpixels. If None, a uniform intensity is
-                assumed.
-            compensate_pointing: If True, also display four corner superpixels forming
-                a 2D optical lattice and use its phase to correct for beam pointing
-                drift.
-            lattice_phase_tilt: The ``(x, y)`` gradient that steers the optical lattice
-                to a separate camera region, in metres in the Fourier plane. Required
-                if ``compensate_pointing`` is True.
+            number_of_superpixels: The ``(rows, columns)`` of the superpixel
+                grid.
+            superpixel_size: The ``(height, width)`` of a superpixel in SLM
+                pixels.
+            linear_phase_tilt: The gradient of the linear phase, given as the
+                ``(x, y)`` displacement of the spot in the Fourier plane in
+                metres. If None, the interference pattern is placed
+                automatically from the camera mapping.
+            camera_roi_size: Height and width of the region of interest on the
+                camera around the main interference spot. If None, it is the
+                central lobe of the superpixel's sinc^2 (:meth:`get_roi_size`).
+            measured_intensity: Intensity profile of the beam incident onto the
+                SLM, as returned by :meth:`measure_intensity`. A Gaussian beam
+                is fitted to it, enlarging the superpixels in dim regions of
+                the SLM and setting the size of the lattice corner superpixels.
+                If None, a uniform intensity is assumed.
+            compensate_pointing: If True, also display four corner superpixels
+                forming a 2D optical lattice and use its phase to correct for
+                beam pointing drift.
+            lattice_phase_tilt: The ``(x, y)`` gradient that steers the optical
+                lattice to a separate camera region, in metres in the Fourier
+                plane. Required if ``compensate_pointing`` is True.
             lattice_superpixel_size: Side length in pixels of the square corner
-                superpixels. If None, sized automatically from the measured intensity
-                to match the fringe brightness.
-            lattice_roi_size: Height and width of the camera region of interest around
-                the optical lattice. If None, it is the central lobe of a corner
-                superpixel's sinc^2 (:meth:`get_roi_size`).
-            camera_mapping: Coordinate mapping between the camera pixels and the
-                simulated image, used to orient the fringe fits and to place the
-                interference pattern and the optical lattice on the sensor. If None,
-                the calibrator's mapping is used, or a :class:`CoarseMapper` run
-                measures one.
-            slm_camera_model: Model of the SLM and the Fourier lens. It seeds the
-                coarse mapping when none is supplied.
+                superpixels. If None, sized automatically from the measured
+                intensity to match the fringe brightness.
+            lattice_roi_size: Height and width of the camera region of interest
+                around the optical lattice. If None, it is the central lobe of
+                a corner superpixel's sinc^2 (:meth:`get_roi_size`).
+            camera_mapping: Coordinate mapping between the camera pixels and
+                the simulated image, used to orient the fringe fits and to
+                place the interference pattern and the optical lattice on the
+                sensor. If None, the calibrator's mapping is used, or a
+                :class:`CoarseMapper` run measures one.
+            slm_camera_model: Model of the SLM and the Fourier lens. It seeds
+                the coarse mapping when none is supplied.
             verbose: If True, prints the progress of the measurement.
             record_displayed_phases: If True, keep the displayed SLM levels
-                (``slm.display``) of every scanned superpixel and a full-sensor snapshot
-                in ``self.visualization_data``. The animation and
-                :meth:`RasterCalibratorVisualizer.plot_full_frame` need them. Off by
-                default, since it keeps a full-resolution frame per superpixel.
+                (``slm.display``) of every scanned superpixel and a full-sensor
+                snapshot in ``self.visualization_data``. The animation and
+                :meth:`RasterCalibratorVisualizer.plot_full_frame` need them.
+                Off by default, since it keeps a full-resolution frame per
+                superpixel.
 
         Returns:
-            tuple[NDArray, NDArray, NDArray]: The measured SLM-plane phase in radians,
-            the camera images, and the fitted fringe images. The phase is that of the
-            incident field relative to the reference superpixel. Pass it to
-            :meth:`~hologradpy.hardware.slm.SLM.load_measured_wavefront` to correct it.
+            tuple[NDArray, NDArray, NDArray]: The measured SLM-plane phase in
+            radians, the camera images, and the fitted fringe images. The phase
+            is that of the incident field relative to the reference superpixel.
+            Pass it to
+            :meth:`~hologradpy.hardware.slm.SLM.load_measured_wavefront` to
+            correct it.
 
         Raises:
             RuntimeError: Fewer than three fringe fits are valid.
@@ -1049,8 +1124,8 @@ class RasterCalibrator(WavefrontCalibratorBase):
                 "corner superpixels) or an explicit lattice_superpixel_size."
             )
 
-        # The fringe fits are oriented by the camera mapping, so a coarse mapping is
-        # measured when none is supplied.
+        # The fringe fits are oriented by the camera mapping, so a coarse
+        # mapping is measured when none is supplied.
         if camera_mapping is not None or slm_camera_model is not None:
             self._ensure_camera_mapping(camera_mapping, slm_camera_model)
         elif self._camera_mapping is None:
@@ -1066,7 +1141,9 @@ class RasterCalibrator(WavefrontCalibratorBase):
         else:
             # The fitted beam's shape, with a unit peak and no offset.
             beam = replace(
-                self.fit_gaussian_beam(measured_intensity), intensity=1.0, offset=0.0
+                self.fit_gaussian_beam(measured_intensity),
+                intensity=1.0,
+                offset=0.0,
             )
             slm_pitch = torch.tensor(self.slm.pixel_size, dtype=torch.float64)
             intensity = gpu_to_numpy(
@@ -1087,8 +1164,8 @@ class RasterCalibrator(WavefrontCalibratorBase):
             max_correction_factor=4,
         )
 
-        # Size the camera ROI (before the lattice setup so the main tilt can be placed
-        # and its diagonal shared with the lattice).
+        # Size the camera ROI (before the lattice setup so the main tilt can be
+        # placed and its diagonal shared with the lattice).
         if camera_roi_size is None:
             largest_width = max(
                 slice_[1].stop - slice_[1].start for slice_ in slicer.slices
@@ -1096,15 +1173,18 @@ class RasterCalibrator(WavefrontCalibratorBase):
             largest_height = max(
                 slice_[0].stop - slice_[0].start for slice_ in slicer.slices
             )
-            camera_roi_size = self.get_roi_size((largest_height, largest_width))
+            camera_roi_size = self.get_roi_size(
+                (largest_height, largest_width)
+            )
             if verbose:
                 print(
                     "Auto camera ROI size (height, width): "
                     f"{camera_roi_size} px."
                 )
 
-        # Auto-place the interference pattern from a coarse mapping when no tilt is
-        # given, along a diagonal from the zeroth order that the lattice reuses.
+        # Auto-place the interference pattern from a coarse mapping when no
+        # tilt is given, along a diagonal from the zeroth order that the
+        # lattice reuses.
         main_target = None
         if linear_phase_tilt is None:
             linear_phase_tilt, main_target, _ = self._ensure_and_place_main(
@@ -1141,22 +1221,22 @@ class RasterCalibrator(WavefrontCalibratorBase):
                 None
                 if lattice is None
                 else ROI.centered(lattice.center, lattice.roi_size),
-                "The main and lattice spots do not both fit on the sensor. Reduce "
-                "lattice_phase_tilt or the ROI sizes.",
+                "The main and lattice spots do not both fit on the sensor. "
+                "Reduce lattice_phase_tilt or the ROI sizes.",
             )
 
             linear_slm_phase = self.get_blazed_grating(linear_phase_tilt)
 
             reference_superpixel_phase = np.copy(base_phase)
-            reference_superpixel_phase[slicer.reference_slice] = linear_slm_phase[
-                slicer.reference_slice
-            ]
+            reference_superpixel_phase[slicer.reference_slice] = (
+                linear_slm_phase[slicer.reference_slice]
+            )
             reference_center_x, reference_center_y = SuperpixelSlicer.center(
                 slicer.reference_slice
             )
 
-            # Pick a second superpixel (neighbour of the reference within the kept
-            # slices) so the exposure test sees two-beam interference.
+            # Pick a second superpixel (neighbour of the reference within the
+            # kept slices) so the exposure test sees two-beam interference.
             reference_position = slicer.slices.index(slicer.reference_slice)
             test_position = (reference_position + 1) % len(slicer.slices)
             test_slice = slicer.slices[test_position]
@@ -1174,15 +1254,20 @@ class RasterCalibrator(WavefrontCalibratorBase):
 
             camera_images = np.zeros((len(slicer.slices), *camera_roi_size))
             fitted_images = np.zeros((len(slicer.slices), *camera_roi_size))
-            camera_pitch = torch.tensor(self.camera.pixel_size, dtype=torch.float64)
+            camera_pitch = torch.tensor(
+                self.camera.pixel_size, dtype=torch.float64
+            )
             # Grid centered on the main-spot crop.
-            main_grid = self._orient_grid([
-                gpu_to_numpy(grid)
-                for grid in get_spatial_grid(camera_roi_size, camera_pitch)
-            ])
+            main_grid = self._orient_grid(
+                [
+                    gpu_to_numpy(grid)
+                    for grid in get_spatial_grid(camera_roi_size, camera_pitch)
+                ]
+            )
 
-            # Per-superpixel lattice-drift series (filled only when compensating) and
-            # the captured/fitted lattice image buffers, pre-allocated in scan order.
+            # Per-superpixel lattice-drift series (filled only when
+            # compensating) and the captured/fitted lattice image buffers,
+            # pre-allocated in scan order.
             lattice_shift_x = np.zeros(slicer.number_of_superpixels)
             lattice_shift_y = np.zeros(slicer.number_of_superpixels)
             lattice_shift_x_err = np.zeros(slicer.number_of_superpixels)
@@ -1191,12 +1276,17 @@ class RasterCalibrator(WavefrontCalibratorBase):
 
             if lattice is not None and boxes is not None:
                 main_box, lattice_box = boxes
-                lattice_grid = self._orient_grid([
-                    gpu_to_numpy(grid)
-                    for grid in get_spatial_grid(lattice.roi_size, camera_pitch)
-                ])
-                # Captured and fitted lattice ROI images, kept for troubleshooting and
-                # plotting (mirrors camera_images / fitted_images).
+                lattice_grid = self._orient_grid(
+                    [
+                        gpu_to_numpy(grid)
+                        for grid in get_spatial_grid(
+                            lattice.roi_size, camera_pitch
+                        )
+                    ]
+                )
+                # Captured and fitted lattice ROI images, kept for
+                # troubleshooting and plotting (mirrors camera_images /
+                # fitted_images).
                 lattice_scan = _LatticeScan(
                     lattice,
                     main_box,
@@ -1209,11 +1299,11 @@ class RasterCalibrator(WavefrontCalibratorBase):
                         (slicer.number_of_superpixels, *lattice.roi_size)
                     ),
                 )
-                # Baseline lattice phase from the displayed reference/exposure pattern
-                # (which already shows the constant lattice). This anchors the
-                # measured drift to zero at the un-drifted reference state, so it is
-                # averaged over several frames to keep the anchor phase robust to
-                # camera noise.
+                # Baseline lattice phase from the displayed reference/exposure
+                # pattern (which already shows the constant lattice). This
+                # anchors the measured drift to zero at the un-drifted
+                # reference state, so it is averaged over several frames to
+                # keep the anchor phase robust to camera noise.
                 baseline_image = lattice_box.crop(
                     self.camera.get_averaged_image(
                         exposure_time, _LATTICE_FRAME_AVERAGES
@@ -1230,27 +1320,38 @@ class RasterCalibrator(WavefrontCalibratorBase):
                 phase_x0, phase_y0 = popt_lattice[0], popt_lattice[1]
                 phase_x_prev, phase_y_prev = phase_x0, phase_y0
 
-            superpixel_coordinates = np.zeros((2, slicer.number_of_superpixels))
+            superpixel_coordinates = np.zeros(
+                (2, slicer.number_of_superpixels)
+            )
             superpixel_phase = np.zeros(slicer.number_of_superpixels)
             valid_fit_mask = np.zeros(slicer.number_of_superpixels, dtype=bool)
 
-            # Optionally keep the displayed SLM phase for each superpixel (the actual
-            # grayscale shown, so any drift / quantization is captured) for plotting.
+            # Optionally keep the displayed SLM phase for each superpixel (the
+            # actual grayscale shown, so any drift / quantization is captured)
+            # for plotting.
             displayed_slm_phases = [] if record_displayed_phases else None
             full_frame_image = None  # Saved later for diagnostocs/visualizer
 
             # Take camera images
             for i, superpixel_slice in enumerate(
-                progress(slicer.slices, description="Measuring phase", verbose=verbose)
+                progress(
+                    slicer.slices,
+                    description="Measuring phase",
+                    verbose=verbose,
+                )
             ):
                 masked_phase = np.copy(reference_superpixel_phase)
 
-                masked_phase[superpixel_slice] = linear_slm_phase[superpixel_slice]
+                masked_phase[superpixel_slice] = linear_slm_phase[
+                    superpixel_slice
+                ]
 
                 self.slm.set_phase(masked_phase)
 
                 if displayed_slm_phases is not None:
-                    displayed_slm_phases.append(np.asarray(self.slm.display).copy())
+                    displayed_slm_phases.append(
+                        np.asarray(self.slm.display).copy()
+                    )
 
                 if record_displayed_phases and full_frame_image is None:
                     with self.camera.preserve_roi(full_sensor=True):
@@ -1260,36 +1361,45 @@ class RasterCalibrator(WavefrontCalibratorBase):
 
                 full_image = self.camera.get_image(exposure_time)
 
-                superpixel_center_x, superpixel_center_y = SuperpixelSlicer.center(
-                    superpixel_slice
+                superpixel_center_x, superpixel_center_y = (
+                    SuperpixelSlicer.center(superpixel_slice)
                 )
                 # The separation is physical, like the fit grid.
-                superpixel_separation_x, superpixel_separation_y = pixel_frame_vector(
-                    (
-                        (superpixel_center_x - reference_center_x)
-                        * self.slm.pixel_size[1],
-                        (superpixel_center_y - reference_center_y)
-                        * self.slm.pixel_size[0],
+                superpixel_separation_x, superpixel_separation_y = (
+                    pixel_frame_vector(
+                        (
+                            (superpixel_center_x - reference_center_x)
+                            * self.slm.pixel_size[1],
+                            (superpixel_center_y - reference_center_y)
+                            * self.slm.pixel_size[0],
+                        )
                     )
                 )
 
-                # Measure the camera-plane displacement from beam pointing drift via the
-                # optical lattice, then fit the main fringes on shifted coordinates to
-                # remove it (shift stays 0 when not compensating).
+                # Measure the camera-plane displacement from beam pointing
+                # drift via the optical lattice, then fit the main fringes on
+                # shifted coordinates to remove it (shift stays 0 when not
+                # compensating).
                 shift_x = 0.0
                 shift_y = 0.0
                 if lattice_scan is not None:
                     lattice_image = lattice_scan.lattice_box.crop(full_image)
-                    popt_lattice, (
-                        lattice_shift_x_err[i],
-                        lattice_shift_y_err[i],
+                    (
+                        popt_lattice,
+                        (
+                            lattice_shift_x_err[i],
+                            lattice_shift_y_err[i],
+                        ),
                     ) = self._lattice_shift(
                         lattice_scan.lattice,
                         lattice_scan.grid,
                         lattice_image,
                         (phase_x_prev, phase_y_prev),
                     )
-                    phase_x_prev, phase_y_prev = popt_lattice[0], popt_lattice[1]
+                    phase_x_prev, phase_y_prev = (
+                        popt_lattice[0],
+                        popt_lattice[1],
+                    )
 
                     wavenumbers = lattice_scan.lattice.wavenumbers
                     shift_x = (phase_x0 - phase_x_prev) / wavenumbers[0]
@@ -1297,12 +1407,14 @@ class RasterCalibrator(WavefrontCalibratorBase):
                     lattice_shift_x[i] = shift_x
                     lattice_shift_y[i] = shift_y
                     lattice_scan.images[i, ...] = lattice_image
-                    lattice_scan.fitted_images[i, ...] = optical_lattice_fringes(
-                        *lattice_scan.grid,
-                        *lattice_scan.lattice.separation,
-                        wavenumber,
-                        self.focal_length,
-                        *popt_lattice,
+                    lattice_scan.fitted_images[i, ...] = (
+                        optical_lattice_fringes(
+                            *lattice_scan.grid,
+                            *lattice_scan.lattice.separation,
+                            wavenumber,
+                            self.focal_length,
+                            *popt_lattice,
+                        )
                     )
                     main_image = lattice_scan.main_box.crop(full_image)
                 else:
@@ -1326,16 +1438,20 @@ class RasterCalibrator(WavefrontCalibratorBase):
                     )
                 except (RuntimeError, ValueError):
                     popt = None
-                fit_succeeded = popt is not None and bool(np.all(np.isfinite(popt)))
+                fit_succeeded = popt is not None and bool(
+                    np.all(np.isfinite(popt))
+                )
 
                 if superpixel_slice == slicer.reference_slice:
-                    # The reference interferes with itself, so its phase is zero.
+                    # The reference interferes with itself, so its phase is
+                    # zero.
                     valid_fit_mask[i] = True
                     fitted_phase = 0
                 else:
                     valid_fit_mask[i] = fit_succeeded
-                    # The fitted phase is that of the displayed pattern relative to the
-                    # reference, the negative of the phase of the incident field.
+                    # The fitted phase is that of the displayed pattern
+                    # relative to the reference, the negative of the phase of
+                    # the incident field.
                     fitted_phase = -popt[0] if fit_succeeded else 0.0
 
                 if fit_succeeded:
@@ -1362,7 +1478,9 @@ class RasterCalibrator(WavefrontCalibratorBase):
             fitted_images=fitted_images,
             measured_phase=phase,
             superpixel_coordinates=superpixel_coordinates,
-            lattice_images=None if lattice_scan is None else lattice_scan.images,
+            lattice_images=None
+            if lattice_scan is None
+            else lattice_scan.images,
             fitted_lattice_images=(
                 None if lattice_scan is None else lattice_scan.fitted_images
             ),
@@ -1417,33 +1535,36 @@ class RasterCalibrator(WavefrontCalibratorBase):
     ) -> WavefrontCalibrationData:
         """Measure the SLM-plane intensity, then the phase, by raster scans.
 
-        ``number_of_superpixels`` is the ``(rows, columns)`` of the superpixel grid.
-        ``superpixel_size`` is the ``(height, width)`` of a superpixel in SLM pixels.
+        ``number_of_superpixels`` is the ``(rows, columns)`` of the superpixel
+        grid. ``superpixel_size`` is the ``(height, width)`` of a superpixel in
+        SLM pixels.
 
-        - If only one of them is given, the superpixel size is rounded to divisors of
-          the SLM's height and width (:meth:`SuperpixelSlicer.size_for_counts`,
-          :meth:`SuperpixelSlicer.counts_for_size`). The grid then tiles the SLM, and
-          the given pair can change.
+        - If only one of them is given, the superpixel size is rounded to
+          divisors of the SLM's height and width
+          (:meth:`SuperpixelSlicer.size_for_counts`,
+          :meth:`SuperpixelSlicer.counts_for_size`). The grid then tiles the
+          SLM, and the given pair can change.
         - If neither is given, the grid has about ``(16, 16)`` superpixels.
         - If both are given, the scans use them as they are.
 
-        The phase scan uses the same grid with superpixels of half the height and
-        width.
+        The phase scan uses the same grid with superpixels of half the height
+        and width.
 
         If ``intensity_only`` is True, only the intensity scan runs:
 
-        - The field has the measured amplitude and a flat phase, so the Zernike terms
-          of the fitted beam are 0.
+        - The field has the measured amplitude and a flat phase, so the Zernike
+          terms of the fitted beam are 0.
         - The calibration is named "Intensity Raster", and has no
           ``visualization_data``.
         - The arguments of the phase scan do nothing.
 
-        The arguments not described here are those of :meth:`measure_intensity` and
-        :meth:`measure_phase`.
+        The arguments not described here are those of :meth:`measure_intensity`
+        and :meth:`measure_phase`.
 
         Returns:
-            WavefrontCalibrationData: The measured SLM-plane field, with the beam
-            :meth:`fit_beam` fits to it, and the phase scan as ``visualization_data``.
+            WavefrontCalibrationData: The measured SLM-plane field, with the
+            beam :meth:`fit_beam` fits to it, and the phase scan as
+            ``visualization_data``.
         """
         slm_shape = tuple(self.slm.resolution)
         height, width = self.slm.resolution
@@ -1451,25 +1572,40 @@ class RasterCalibrator(WavefrontCalibratorBase):
             rows, columns = number_of_superpixels
             superpixel_height, superpixel_width = superpixel_size
         elif superpixel_size is not None:
-            rows, columns = SuperpixelSlicer.counts_for_size(slm_shape, superpixel_size)
-            superpixel_height, superpixel_width = height // rows, width // columns
+            rows, columns = SuperpixelSlicer.counts_for_size(
+                slm_shape, superpixel_size
+            )
+            superpixel_height, superpixel_width = (
+                height // rows,
+                width // columns,
+            )
         elif number_of_superpixels is not None:
-            superpixel_height, superpixel_width = SuperpixelSlicer.size_for_counts(
-                slm_shape, number_of_superpixels
+            superpixel_height, superpixel_width = (
+                SuperpixelSlicer.size_for_counts(
+                    slm_shape, number_of_superpixels
+                )
             )
-            rows, columns = height // superpixel_height, width // superpixel_width
+            rows, columns = (
+                height // superpixel_height,
+                width // superpixel_width,
+            )
         else:
-            superpixel_height, superpixel_width = SuperpixelSlicer.size_for_counts(
-                slm_shape, (16, 16)
+            superpixel_height, superpixel_width = (
+                SuperpixelSlicer.size_for_counts(slm_shape, (16, 16))
             )
-            rows, columns = height // superpixel_height, width // superpixel_width
+            rows, columns = (
+                height // superpixel_height,
+                width // superpixel_width,
+            )
 
         if camera_roi_size is None:
-            camera_roi_size = self.get_roi_size((superpixel_height, superpixel_width))
+            camera_roi_size = self.get_roi_size(
+                (superpixel_height, superpixel_width)
+            )
 
         # The camera mapping is used to orient the fringe fits and to place the
-        # automatic tilts. A coarse mapping is measured once up front when none is
-        # supplied, so both scans reuse it.
+        # automatic tilts. A coarse mapping is measured once up front when none
+        # is supplied, so both scans reuse it.
         if camera_mapping is not None or slm_camera_model is not None:
             self._ensure_camera_mapping(camera_mapping, slm_camera_model)
         elif self._camera_mapping is None:
@@ -1513,8 +1649,8 @@ class RasterCalibrator(WavefrontCalibratorBase):
         calibration_name = f"{kind} - {rows}x{columns}"
 
         if save_metadata:
-            # Scan parameters, the measured intensity map, and the intensity-scan
-            # images.
+            # Scan parameters, the measured intensity map, and the
+            # intensity-scan images.
             metadata = {
                 "camera_images_intensity": camera_images_intensity,
                 "intensity": intensity,

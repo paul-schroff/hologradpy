@@ -16,7 +16,10 @@ from .....visualizer import (
     Panel,
     PlotLayout,
 )
-from ....speckle.visualizer import SpeckleVisualizationDataBase, SpeckleVisualizerBase
+from ....speckle.visualizer import (
+    SpeckleVisualizationDataBase,
+    SpeckleVisualizerBase,
+)
 from .....serialization import record_type
 
 if TYPE_CHECKING:
@@ -28,14 +31,15 @@ if TYPE_CHECKING:
 class SpeckleVisualizationData(SpeckleVisualizationDataBase):
     """Everything ``SpeckleCalibrator`` records for visualization.
 
-    The fields of :class:`SpeckleVisualizationDataBase` feed the shared speckle panels.
-    ``recovered_amplitude`` and ``recovered_phase`` are the SLM-plane field the fit
-    recovered.
+    The fields of :class:`SpeckleVisualizationDataBase` feed the shared speckle
+    panels. ``recovered_amplitude`` and ``recovered_phase`` are the SLM-plane
+    field the fit recovered.
 
-    ``injected_field`` is the SLM-plane field the bench was built with, recorded only
-    when the calibration ran against simulated hardware, and ``beam_mask`` the region
-    the comparison covers: the injected beam when there is one, so the region does not
-    move with the fit's own errors, and the recovered beam otherwise.
+    ``injected_field`` is the SLM-plane field the bench was built with,
+    recorded only when the calibration ran against simulated hardware, and
+    ``beam_mask`` the region the comparison covers: the injected beam when
+    there is one, so the region does not move with the fit's own errors, and
+    the recovered beam otherwise.
     """
 
     recovered_amplitude: NDArray | None = None
@@ -49,14 +53,16 @@ class SpeckleVisualizationData(SpeckleVisualizationDataBase):
 
 
 class SpeckleCalibratorVisualizer(SpeckleVisualizerBase):
-    """Render a speckle calibration from its :class:`SpeckleVisualizationData`."""
+    """Render a speckle calibration from its
+    :class:`SpeckleVisualizationData`.
+    """
 
     def default_layout(self) -> PlotLayout:
         roi_aspect = self._aspect(self._require("measured_roi"))
         slm_aspect = self._aspect(self._require("recovered_phase"))
 
-        # The default left / bottom margins assume image cells, which carry no tick
-        # labels. Widen them so the loss curve's axis labels fit.
+        # The default left / bottom margins assume image cells, which carry no
+        # tick labels. Widen them so the loss curve's axis labels fit.
         layout = PlotLayout(column_width=3.6, margins=(1.0, 0.15, 0.5, 0.5))
         layout.add_row(self._dataset_cells())
         layout.add_row(
@@ -72,8 +78,8 @@ class SpeckleCalibratorVisualizer(SpeckleVisualizerBase):
                 GridCell("phase", aspect=slm_aspect, colorbar=True),
             ]
         )
-        # The loss curve gets its own row: sharing one with the image cells puts its y
-        # tick labels hard against the neighbouring colorbar.
+        # The loss curve gets its own row: sharing one with the image cells
+        # puts its y tick labels hard against the neighbouring colorbar.
         layout.add_row(
             [GridCell("loss", colspan=3, aspect="auto", height=2.2)]
         )
@@ -93,8 +99,8 @@ class SpeckleCalibratorVisualizer(SpeckleVisualizerBase):
             "predicted": self._image_panel(
                 predicted, "predicted speckle (ROI)", vmax=roi_vmax
             ),
-            # Both are normalized to unit sum, exactly as the loss compares them, so
-            # this is the mismatch the fit is still paying for.
+            # Both are normalized to unit sum, exactly as the loss compares
+            # them, so this is the mismatch the fit is still paying for.
             "residual": self._difference_panel(
                 residual,
                 "measured - predicted",
@@ -102,26 +108,29 @@ class SpeckleCalibratorVisualizer(SpeckleVisualizerBase):
                 residual_rms=float(np.sqrt(np.mean(residual**2))),
             ),
             "amplitude": self._image_panel(
-                self._require("recovered_amplitude"), "recovered amplitude",
+                self._require("recovered_amplitude"),
+                "recovered amplitude",
                 cmap=INTENSITY_CMAP,
             ),
             "phase": self._image_panel(
-                self._require("recovered_phase"), "recovered phase", cmap=PHASE_CMAP
+                self._require("recovered_phase"),
+                "recovered phase",
+                cmap=PHASE_CMAP,
             ),
             "loss": self._loss_panel,
         }
 
     def render_comparison(self, **kwargs) -> Figure:
-        """Draw the recovered field against the one that was injected. Only possible for
-        a calibration run against simulated hardware.
+        """Draw the recovered field against the one that was injected. Only
+        possible for a calibration run against simulated hardware.
 
         Both phases are unwrapped and have piston and tilt removed, by
-        :func:`~hologradpy.analysis.fitting.remove_tilt`, since a constant or a ramp
-        displaces the focus rather than aberrating it.
+        :func:`~hologradpy.analysis.fitting.remove_tilt`, since a constant or a
+        ramp displaces the focus rather than aberrating it.
 
         Raises:
-            RuntimeError: If the payload carries no injected field, which means the
-                calibration ran against a camera that could not supply one.
+            RuntimeError: If the payload carries no injected field, which means
+                the calibration ran against a camera that could not supply one.
         """
         return self.render(
             layout=self._comparison_layout(),
@@ -129,23 +138,28 @@ class SpeckleCalibratorVisualizer(SpeckleVisualizerBase):
             **kwargs,
         )
 
-    def _comparison(self) -> tuple[NDArray, NDArray, NDArray, NDArray, NDArray]:
+    def _comparison(
+        self,
+    ) -> tuple[NDArray, NDArray, NDArray, NDArray, NDArray]:
         """The five aligned arrays the comparison panels share."""
         assert isinstance(self.data, SpeckleVisualizationData)
         if self.data.injected_field is None:
             raise RuntimeError(
-                "This calibration carries no injected field to compare against, so it "
-                "did not run on simulated hardware. Only a camera exposing "
-                "'static_slm_field' can supply one."
+                "This calibration carries no injected field to compare "
+                "against, so it did not run on simulated hardware. Only a "
+                "camera exposing 'static_slm_field' can supply one."
             )
 
         injected = np.asarray(self.data.injected_field)
         mask = (
-            None if self.data.beam_mask is None
+            None
+            if self.data.beam_mask is None
             else np.asarray(self.data.beam_mask, dtype=bool)
         )
 
-        unwrap_mask = np.ones(injected.shape, dtype=bool) if mask is None else mask
+        unwrap_mask = (
+            np.ones(injected.shape, dtype=bool) if mask is None else mask
+        )
 
         wrapped_recovered = np.asarray(self._require("recovered_phase"))
         recovered_phase = remove_tilt(
@@ -171,7 +185,9 @@ class SpeckleCalibratorVisualizer(SpeckleVisualizerBase):
             recovered_phase,
             injected_amplitude,
             recovered_amplitude,
-            np.ones_like(injected_amplitude, dtype=bool) if mask is None else mask,
+            np.ones_like(injected_amplitude, dtype=bool)
+            if mask is None
+            else mask,
         )
 
     def _comparison_layout(self) -> PlotLayout:
@@ -184,7 +200,9 @@ class SpeckleCalibratorVisualizer(SpeckleVisualizerBase):
                 [
                     GridCell(f"injected_{row}", aspect=aspect, colorbar=True),
                     GridCell(f"recovered_{row}", aspect=aspect, colorbar=True),
-                    GridCell(f"difference_{row}", aspect=aspect, colorbar=True),
+                    GridCell(
+                        f"difference_{row}", aspect=aspect, colorbar=True
+                    ),
                 ]
             )
         return layout
@@ -204,12 +222,18 @@ class SpeckleCalibratorVisualizer(SpeckleVisualizerBase):
 
         return {
             "injected_phase": self._image_panel(
-                injected_phase, "injected phase [rad]", cmap=PHASE_CMAP,
-                vmin=-phase_limit, vmax=phase_limit,
+                injected_phase,
+                "injected phase [rad]",
+                cmap=PHASE_CMAP,
+                vmin=-phase_limit,
+                vmax=phase_limit,
             ),
             "recovered_phase": self._image_panel(
-                recovered_phase, "recovered phase [rad]", cmap=PHASE_CMAP,
-                vmin=-phase_limit, vmax=phase_limit,
+                recovered_phase,
+                "recovered phase [rad]",
+                cmap=PHASE_CMAP,
+                vmin=-phase_limit,
+                vmax=phase_limit,
             ),
             "difference_phase": self._difference_panel(
                 phase_difference,
@@ -218,17 +242,25 @@ class SpeckleCalibratorVisualizer(SpeckleVisualizerBase):
                 residual_rms=wavefront_rms(phase_difference, mask),
             ),
             "injected_amplitude": self._image_panel(
-                injected_amplitude, "injected amplitude", cmap=INTENSITY_CMAP,
-                vmin=0.0, vmax=1.0,
+                injected_amplitude,
+                "injected amplitude",
+                cmap=INTENSITY_CMAP,
+                vmin=0.0,
+                vmax=1.0,
             ),
             "recovered_amplitude": self._image_panel(
-                recovered_amplitude, "recovered amplitude", cmap=INTENSITY_CMAP,
-                vmin=0.0, vmax=1.0,
+                recovered_amplitude,
+                "recovered amplitude",
+                cmap=INTENSITY_CMAP,
+                vmin=0.0,
+                vmax=1.0,
             ),
             "difference_amplitude": self._difference_panel(
                 amplitude_difference,
                 "amplitude difference",
                 "",
-                residual_rms=float(np.sqrt(np.mean(amplitude_difference[mask] ** 2))),
+                residual_rms=float(
+                    np.sqrt(np.mean(amplitude_difference[mask] ** 2))
+                ),
             ),
         }
