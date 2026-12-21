@@ -141,18 +141,21 @@ class _Search:
 @pytest.mark.parametrize("optimizer_class", OPTIMIZERS)
 def test_a_search_reaches_the_minimizer(optimizer_class, problem, dtype):
     """In float64, every search stops at the gradient tolerance. In float32, a search
-    can stop earlier, once its line search reaches the resolution of the parameters.
+    can stop earlier, once a line search along the negative gradient reaches the
+    resolution of the parameters.
     """
     cost, start = _problem(problem, dtype)
 
-    search = _Search(optimizer_class, cost, start).run()
+    # The longest search, the float32 conjugate gradient search on the
+    # ill-conditioned quadratic, took 1175 iterations with torch 2.16.
+    search = _Search(optimizer_class, cost, start, max_iterations=2000).run()
 
     if dtype == torch.float64:
         assert search.optimizer.stop_reason == "gradient"
     else:
         assert search.optimizer.stop_reason in {"gradient", "line search"}
-    # The largest errors on these problems were 6.8e-6 in float64 and 1.8e-4 in
-    # float32.
+    # The largest errors on these problems were 7.5e-6 in float64 and 5.3e-5 in
+    # float32, with torch 2.7.1, 2.14.1 and 2.16.
     tolerance = 1e-4 if dtype == torch.float64 else 1e-3
     assert float((search.parameter.detach() - 1.0).abs().max()) < tolerance
 
@@ -204,13 +207,19 @@ class _HostReadCounter(TorchFunctionMode):
         return func(*args, **(kwargs or {}))
 
 
+@pytest.mark.parametrize("problem", ["quadratic", "between floats"])
 @pytest.mark.parametrize("optimizer_class", OPTIMIZERS)
-def test_a_search_reads_the_device_once_per_evaluation(optimizer_class):
+def test_a_search_reads_the_device_once_per_evaluation(optimizer_class, problem):
     """The cost, the slope and the largest gradient magnitude of an evaluation reach
     the host in one transfer, with the slope at step zero of a new direction. A search
-    on a GPU therefore waits for the device once per evaluation.
+    on a GPU therefore waits for the device once per evaluation. The float32 search on
+    the cost between floats restarts, so the evaluations of a restart are counted as
+    well.
     """
-    cost, start = _problem("quadratic", torch.float64)
+    if problem == "quadratic":
+        cost, start = _problem("quadratic", torch.float64)
+    else:
+        cost, start = _quadratic_between_floats, torch.zeros(SIZE)
     search = _Search(optimizer_class, cost, start)
     counter = _HostReadCounter()
 
@@ -356,16 +365,41 @@ def _quadratic_between_floats(x: torch.Tensor) -> torch.Tensor:
 def test_a_float32_search_stops_once_its_line_search_reaches_the_parameter_resolution(
     optimizer_class,
 ):
-    """The gradient stays above the tolerance at every float32 point, so the search
-    ends once the bracket of a line search is narrower than the resolution of the
-    parameters, at the lowest cost that line search evaluated.
+    """The gradient stays above the tolerance at every float32 point. A line search
+    along a later direction can narrow its bracket below the resolution of the
+    parameters, and the search then restarts along the negative gradient. The search
+    ends once a line search along the negative gradient narrows its bracket below the
+    resolution, at the lowest cost evaluated from its last iteration on.
     """
     cost = _quadratic_between_floats
     search = _Search(optimizer_class, cost, torch.zeros(SIZE)).run()
 
     assert search.optimizer.stop_reason == "line search"
-    last_line_search = search.costs[search.iterate_evaluations[-1] :]
-    assert float(cost(search.parameter.detach())) == min(last_line_search)
+    assert search.optimizer.restarts >= 1
+    from_the_last_iteration = search.costs[search.iterate_evaluations[-1] :]
+    assert float(cost(search.parameter.detach())) == min(from_the_last_iteration)
+
+
+@pytest.mark.parametrize("optimizer_class", OPTIMIZERS)
+def test_a_restart_takes_no_iteration(optimizer_class):
+    """The float32 search on the cost between floats restarts after its last
+    iteration. A budget of one iteration more than the search accepted covers the
+    line search after its last iteration. The search then restarts and stops as with
+    the default budget.
+    """
+    cost = _quadratic_between_floats
+    full = _Search(optimizer_class, cost, torch.zeros(SIZE)).run()
+    # The start is the first entry, so the count of iterations is one less.
+    accepted = len(full.iterates) - 1
+
+    limited = _Search(
+        optimizer_class, cost, torch.zeros(SIZE), max_iterations=accepted + 1
+    ).run()
+
+    assert full.optimizer.restarts >= 1
+    assert limited.optimizer.stop_reason == "line search"
+    assert limited.optimizer.restarts == full.optimizer.restarts
+    assert torch.equal(limited.parameter.detach(), full.parameter.detach())
 
 
 def test_a_float32_conjugate_gradient_search_reaches_the_resolution():

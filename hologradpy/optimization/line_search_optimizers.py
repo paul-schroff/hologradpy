@@ -107,6 +107,14 @@ class LineSearchOptimizer(torch.optim.Optimizer, ABC):
     average of the cost magnitudes of the iterations so far, with weights that decay by
     0.7 per iteration (Hager and Zhang 2006, Eqs. 26 to 28).
 
+    When a line search along another direction than the negative gradient finds no
+    acceptable step, the search moves to the lowest finite cost evaluated by that line
+    search and restarts there along the negative gradient, as a search starts. The
+    first line search after a restart begins with the step I0 as well. The restart
+    takes no iteration from ``max_iterations`` and calls no ``iteration_callback``.
+    The L-BFGS-B code also clears its pairs and restarts after a failed line search
+    (Zhu et al. 1997).
+
     A search stops:
         - after ``max_iterations`` iterations
         - once the largest gradient magnitude falls to ``gradient_tolerance``
@@ -114,13 +122,16 @@ class LineSearchOptimizer(torch.optim.Optimizer, ABC):
         - when ``iteration_callback`` returns True
         - when the direction is not a descent direction, at the parameters it started
           from
-        - when the line search finds no acceptable step, at the lowest finite cost it
-          evaluated
+        - when the line search along the negative gradient finds no acceptable step,
+          at the lowest finite cost it evaluated
+        - when a line search finds no acceptable step after a non-finite trial step,
+          at the lowest finite cost it evaluated
         - when the cost or the gradient at the starting parameters is not finite
 
     A trial step with a non-finite cost or gradient is treated as a step that is too
     long, so the line search narrows towards the last finite step.
-    :attr:`stop_reason` says why the last search stopped.
+    :attr:`stop_reason` says why the last search stopped, and :attr:`restarts` counts
+    its restarts.
     """
 
     def __init__(
@@ -161,6 +172,7 @@ class LineSearchOptimizer(torch.optim.Optimizer, ABC):
         )
         self.evaluation_callback: Callable[[float], None] | None = evaluation_callback
         self.stop_reason: SearchStopReason | None = None
+        self.restarts: int = 0
         self._parameters: list[Tensor] = [
             parameter for group in self.param_groups for parameter in group["params"]
         ]
@@ -203,40 +215,11 @@ class LineSearchOptimizer(torch.optim.Optimizer, ABC):
 
     def _search(self) -> None:
         self.stop_reason = None
-        self._pending = []
-        self._start_search()
-        with torch.enable_grad():
-            loss = self.objective()
-        with torch.no_grad():
-            gradients = self._gradients()
-            initial_values = _read([
-                loss.detach(),
-                _largest_magnitude(gradients),
-                _largest_magnitude(self._parameters),
-                _dot(gradients, gradients),
-            ])
-        cost, largest_gradient, largest_parameter, gradient_norm_squared = (
-            initial_values
-        )
-        if self.evaluation_callback is not None:
-            self.evaluation_callback(cost)
-        if not all(math.isfinite(value) for value in initial_values):
-            self.stop_reason = "non-finite"
+        self.restarts = 0
+        start = self._start_along_negative_gradient()
+        if start is None:
             return
-        if largest_gradient <= self.gradient_tolerance:
-            self.stop_reason = "gradient"
-            return
-
-        with torch.no_grad():
-            self._starts = [
-                parameter.detach().clone() for parameter in self._parameters
-            ]
-            self._previous_gradients = [gradient.clone() for gradient in gradients]
-            self._directions = [-gradient for gradient in gradients]
-        self._origin_slope = -gradient_norm_squared
-        self._largest_direction = largest_gradient
-        typical_magnitude = largest_parameter if largest_parameter > 0.0 else 1.0
-        step = _FIRST_STEP_FRACTION * typical_magnitude / largest_gradient
+        cost, largest_gradient, step = start
         previous_cost = cost
         resolution = max(
             torch.finfo(parameter.dtype).eps for parameter in self._parameters
@@ -244,11 +227,15 @@ class LineSearchOptimizer(torch.optim.Optimizer, ABC):
         # The average cost magnitude, C_k, and the sum of its weights, Q_k.
         cost_average = abs(cost)
         weight_sum = 1.0
+        # Whether the line search is the first of the search or of a restart, along
+        # the direction a restart begins with.
+        at_start = True
+        iterations = 0
 
-        for iteration in range(self.max_iterations):
+        while iterations < self.max_iterations:
             first = (
-                self._first_iteration_trial(cost, step)
-                if iteration == 0
+                self._first_trial_without_previous_step(cost, step)
+                if at_start
                 else self._first_trial(cost, previous_cost, step)
             )
             if not self._origin_slope < 0.0:
@@ -265,10 +252,22 @@ class LineSearchOptimizer(torch.optim.Optimizer, ABC):
                 accepted = line_search.run(first)
             except _BracketCollapsed:
                 self._move_to(line_search.lowest.step)
-                self.stop_reason = (
-                    "non-finite" if line_search.met_non_finite else "line search"
-                )
-                return
+                if line_search.met_non_finite:
+                    self.stop_reason = "non-finite"
+                    return
+                # A restart repeats a line search at the start.
+                if at_start:
+                    self.stop_reason = "line search"
+                    return
+                self.restarts += 1
+                start = self._start_along_negative_gradient()
+                if start is None:
+                    return
+                cost, largest_gradient, step = start
+                at_start = True
+                continue
+            iterations += 1
+            at_start = False
             previous_cost = cost
             cost, largest_gradient, step = (
                 accepted.cost,
@@ -300,11 +299,59 @@ class LineSearchOptimizer(torch.optim.Optimizer, ABC):
                 ]
         self.stop_reason = "iterations"
 
-    def _start_search(self) -> None:
-        """Forget what an earlier search left, before a new one starts."""
+    def _start_along_negative_gradient(self) -> tuple[float, float, float] | None:
+        """Evaluate the objective at the current parameters and point the direction
+        along the negative gradient, as a search starts or restarts.
 
-    def _first_iteration_trial(self, cost: float, step: float) -> _TrialStep:
-        """The first trial step of the first line search, evaluated. It is the step I0.
+        Returns:
+            tuple[float, float, float] | None: The cost, the largest gradient magnitude
+            and the step I0. None when the search stops here, with
+            :attr:`stop_reason` set.
+        """
+        self._start_search()
+        self._pending = []
+        with torch.enable_grad():
+            loss = self.objective()
+        with torch.no_grad():
+            gradients = self._gradients()
+            values = _read([
+                loss.detach(),
+                _largest_magnitude(gradients),
+                _largest_magnitude(self._parameters),
+                _dot(gradients, gradients),
+            ])
+        cost, largest_gradient, largest_parameter, gradient_norm_squared = values
+        if self.evaluation_callback is not None:
+            self.evaluation_callback(cost)
+        if not all(math.isfinite(value) for value in values):
+            self.stop_reason = "non-finite"
+            return None
+        if largest_gradient <= self.gradient_tolerance:
+            self.stop_reason = "gradient"
+            return None
+
+        with torch.no_grad():
+            self._starts = [
+                parameter.detach().clone() for parameter in self._parameters
+            ]
+            self._previous_gradients = [gradient.clone() for gradient in gradients]
+            self._directions = [-gradient for gradient in gradients]
+        self._origin_slope = -gradient_norm_squared
+        self._largest_direction = largest_gradient
+        typical_magnitude = largest_parameter if largest_parameter > 0.0 else 1.0
+        step = _FIRST_STEP_FRACTION * typical_magnitude / largest_gradient
+        return cost, largest_gradient, step
+
+    def _start_search(self) -> None:
+        """Forget the directions of earlier iterations, as a search starts or
+        restarts.
+        """
+
+    def _first_trial_without_previous_step(
+        self, cost: float, step: float
+    ) -> _TrialStep:
+        """The first trial step of the first line search of a search or of a restart,
+        evaluated. No previous step sets its length, so it is the step I0.
 
         Args:
             cost: The cost at step zero.
@@ -316,8 +363,8 @@ class LineSearchOptimizer(torch.optim.Optimizer, ABC):
     def _first_trial(
         self, cost: float, previous_cost: float, previous_step: float
     ) -> _TrialStep:
-        """The first trial step of a line search after the first iteration, evaluated.
-        The slope at step zero is read with it.
+        """The first trial step of a line search after an accepted iteration,
+        evaluated. The slope at step zero is read with it.
 
         Args:
             cost: The cost at step zero.
@@ -404,9 +451,9 @@ class NonlinearConjugateGradient(LineSearchOptimizer):
     probe step. It is used when that cost is no higher than the cost at step zero and
     the quadratic is convex.
 
-    In the first line search, the probe step is the step I0, and the first trial step
-    is I0 itself without a convex quadratic. Hager and Zhang (2006) take I0 as the first
-    trial step.
+    In the first line search, and in the first after a restart, the probe step is the
+    step I0, and the first trial step is I0 itself without a convex quadratic. Hager and
+    Zhang (2006) take I0 as the first trial step.
 
     In a later line search, the probe step is a tenth of a reference step, and the first
     trial step is twice the reference step without a convex quadratic (Hager and Zhang
@@ -436,7 +483,9 @@ class NonlinearConjugateGradient(LineSearchOptimizer):
             _REFERENCE_STEP_GROWTH * probe.step / _QUADRATIC_PROBE_FRACTION
         )
 
-    def _first_iteration_trial(self, cost: float, step: float) -> _TrialStep:
+    def _first_trial_without_previous_step(
+        self, cost: float, step: float
+    ) -> _TrialStep:
         probe = self._evaluate(step)
         minimizer = self._quadratic_minimizer(cost, probe)
         return probe if minimizer is None else self._evaluate(minimizer)
@@ -488,9 +537,10 @@ class LimitedMemoryBFGS(LineSearchOptimizer):
     ``number_of_pairs`` iterations. It is applied by the two-loop recursion (Nocedal
     and Wright 2006, Algorithm 7.4). The update starts from ``gamma I``, with
     ``gamma = s^T y / y^T y`` of the latest pair (Liu and Nocedal 1989, Eq. 4.1), and
-    the first direction is the negative gradient. Every pair has ``s^T y > 0``, since
-    each accepted step meets the curvature condition. The scalars stay on the device,
-    so a new direction costs no transfer.
+    the first direction is the negative gradient. A restart clears the pairs, so the
+    first direction after it is the negative gradient as well. Every pair has
+    ``s^T y > 0``, since each accepted step meets the curvature condition. The scalars
+    stay on the device, so a new direction costs no transfer.
 
     The first trial step of a later line search is one (Liu and Nocedal 1989, Sec. 2).
     """
