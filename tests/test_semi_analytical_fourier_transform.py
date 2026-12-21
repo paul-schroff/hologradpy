@@ -197,7 +197,9 @@ def test_a_margin_over_one_means_the_lattice_repeats_itself() -> None:
         wrapped = column + 8
         difference = float(frequencies[row, wrapped] - frequencies[row, column])
         assert difference == pytest.approx(2 * torch.pi)
-        assert got[row, wrapped] == pytest.approx(got[row, column], rel=1e-9)
+        assert got[row, wrapped].item() == pytest.approx(
+            got[row, column].item(), rel=1e-9
+        )
 
 
 @pytest.mark.parametrize(

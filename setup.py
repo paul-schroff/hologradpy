@@ -17,7 +17,6 @@ requirements = [
     "opencv-python",
     "checkerboard",
     "pillow",
-    "slmsuite",
     "tqdm",
     "asdf",
     "einops",
@@ -40,6 +39,12 @@ extras = {
     "gui": [
         "pyqtgraph >= 0.14",
         "PyQt5",
+    ],
+    # slmsuite's drivers, through the adapters in hologradpy.hardware.slmsuite.
+    # 0.5 removed Camera.default_shape and made the shape and woi of a camera
+    # read-only, which is set by the slmsuite adapter.
+    "slmsuite": [
+        "slmsuite<0.5",
     ],
 }
 

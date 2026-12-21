@@ -369,7 +369,9 @@ def test_a_markers_file_reads_back_as_it_was_written(tmp_path):
         ("zeroth order", True, placed),
         ("first order", False, None),
     ]
-    assert [(m.x, m.y) for m in read] == pytest.approx([(m.x, m.y) for m in markers])
+    assert np.array([(m.x, m.y) for m in read]) == pytest.approx(
+        np.array([(m.x, m.y) for m in markers])
+    )
 
 
 def test_a_markers_file_without_boxes_or_times_ticks_the_boxes(tmp_path):

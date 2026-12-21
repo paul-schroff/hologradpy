@@ -17,7 +17,6 @@ from hologradpy.hardware import as_camera
 from hologradpy.hardware.camera import background_at
 from hologradpy.roi import ROI
 from tests.native_camera_fakes import CroppingCamera
-from tests.test_device_interface import _raw_camera
 
 SENSOR_RESOLUTION = (16, 24)
 
@@ -161,6 +160,10 @@ def test_every_adapter_of_one_camera_shares_whether_it_is_overexposed() -> None:
     """A consumer coerces the camera passed to it into an adapter of its own, so the
     flag is kept on the camera itself.
     """
+    # The raw camera is built on slmsuite, installed by the slmsuite extra.
+    pytest.importorskip("slmsuite")
+    from tests.test_device_interface import _raw_camera
+
     raw = _raw_camera()
     raw._sensor[2, 3] = 255
 

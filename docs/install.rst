@@ -29,6 +29,13 @@ installs pyqtgraph and PyQt5 ::
 
    pip install -e .[gui]
 
+Opening slmsuite's camera and SLM drivers through the adapters in
+``hologradpy.hardware.slmsuite`` needs slmsuite, an optional dependency. slmsuite
+releases before 0.5 are supported by the adapters and installed by the ``slmsuite``
+extra ::
+
+   pip install -e .[slmsuite]
+
 The example scripts are in the
 `hologradpy-examples <https://github.com/paul-schroff/hologradpy-examples>`_ repository.
 Its ``requirements.txt`` installs the HoloGradPy commit the gallery was rendered with.

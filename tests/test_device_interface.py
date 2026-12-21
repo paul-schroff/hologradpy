@@ -43,6 +43,9 @@ from hologradpy.hardware import (
     register_camera_backend,
     register_slm_backend,
 )
+
+# The raw devices are built on slmsuite, installed by the slmsuite extra.
+pytest.importorskip("slmsuite")
 from slmsuite.hardware.cameras.camera import Camera as SLMSuiteCamera
 from slmsuite.hardware.slms.slm import SLM as SLMSuiteSLM
 from hologradpy.optics.complex_amplitude import (

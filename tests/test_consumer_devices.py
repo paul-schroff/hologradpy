@@ -23,6 +23,9 @@ import numpy as np
 import pytest
 import torch
 from numpy.typing import NDArray
+
+# The raw devices are built on slmsuite, installed by the slmsuite extra.
+pytest.importorskip("slmsuite")
 from slmsuite.hardware.cameras.camera import Camera as SLMSuiteCamera
 
 from hologradpy.calibration.camera_mapping import (

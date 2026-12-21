@@ -14,14 +14,11 @@ import math
 import operator
 import warnings
 from datetime import datetime
-from typing import Any, Generic, TypeVar, overload
+from typing import TYPE_CHECKING, Any, Generic, TypeVar, overload
 
 import numpy as np
 import torch
 from numpy.typing import NDArray
-
-from slmsuite.hardware.cameras.camera import Camera as SLMSuiteCamera
-from slmsuite.hardware.slms.slm import SLM as SLMSuiteSLM
 
 from ...geometry import ArrayTransform
 from ...phase_levels import LinearResponse, PhaseResponse
@@ -29,6 +26,11 @@ from ...roi import ROI
 from ..camera import CapturedFrame, Camera, CameraOrientation
 from ..slm import SLM
 from .conversions import pixel_size_from_pitch_um, wavelength_from_wav_um
+
+# slmsuite is optional, so it is imported for the annotations only.
+if TYPE_CHECKING:
+    from slmsuite.hardware.cameras.camera import Camera as SLMSuiteCamera
+    from slmsuite.hardware.slms.slm import SLM as SLMSuiteSLM
 
 
 # The value a delegated property holds.

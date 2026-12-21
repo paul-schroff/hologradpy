@@ -40,7 +40,7 @@ def _array_types(annotation: Any, namespace: dict[str, Any]) -> tuple[type, ...]
             annotation = eval(annotation, namespace)
         except Exception:
             return ()
-    if isinstance(annotation, (types.UnionType, typing._UnionGenericAlias)):
+    if typing.get_origin(annotation) in (typing.Union, types.UnionType):
         members = typing.get_args(annotation)
     else:
         members = (annotation,)

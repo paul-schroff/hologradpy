@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import sys
 from collections.abc import Generator
 from contextlib import contextmanager
 from ctypes import wintypes
@@ -65,6 +66,8 @@ def _taskbar_icon_filter(widget):
     """Return a filter of the application's native events that sends the shown window
     ``widget`` its icon again once Windows has made its taskbar button.
     """
+    # Called only on Windows.
+    assert sys.platform == "win32"
     window = int(widget.winId())
     button_made = ctypes.windll.user32.RegisterWindowMessageW("TaskbarButtonCreated")
 
