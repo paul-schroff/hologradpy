@@ -211,6 +211,10 @@ def _synthetic_mapping(
 
 
 def test_speckle_calibrator_runs_end_to_end(tmp_path) -> None:
+    # On a rare draw the beam fit fails to converge, so every draw is seeded.
+    # The shot noise of the sensor and the batch order of the fit come from
+    # torch's global generator, the patterns from the seed of calibrate().
+    torch.manual_seed(0)
     slm, camera = _build_hardware()
     mapping = _synthetic_mapping()
 
@@ -229,6 +233,7 @@ def test_speckle_calibrator_runs_end_to_end(tmp_path) -> None:
 
     result = calibrator.calibrate(
         speckle_pattern_extent=(5e-4, 5e-4),
+        seed=0,
         number_of_epochs=2,
         batch_size=1,
     )
